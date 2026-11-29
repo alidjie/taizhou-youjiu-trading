@@ -705,8 +705,12 @@ export default function AdminDashboard() {
           }
         }
         if (urls.length) {
-          updatedRows[rowIndex] = { ...row, hero_image: row.hero_image || urls[0],
-            gallery: [row.gallery, ...urls].filter(Boolean).join("\n") };
+          const heroImage = row.hero_image || urls[0];
+          // Keep the hero image out of the gallery list to avoid duplicate display.
+          const galleryUrls = urls.filter(url => url !== heroImage);
+          const existingGallery = lines(row.gallery).filter(url => url !== heroImage);
+          updatedRows[rowIndex] = { ...row, hero_image: heroImage,
+            gallery: [...existingGallery, ...galleryUrls].filter(Boolean).join("\n") };
           setBulkRows([...updatedRows]);
         }
       }
