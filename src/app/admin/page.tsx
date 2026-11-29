@@ -735,9 +735,8 @@ export default function AdminDashboard() {
     finally { setBulkAiBusy(false); }
   }
 
-  async function importBulkProducts(publishAll: boolean) {
+  async function importBulkProducts() {
     if (!bulkRows.length) return;
-    if (publishAll && !window.confirm(`确认将 ${bulkRows.length} 条产品资料批量导入并立即发布到网站？`)) return;
     setBulkBusy(true);
     setError("");
     setNotice("");
@@ -756,7 +755,7 @@ export default function AdminDashboard() {
           description: row.description || null,
           specs: Object.entries(specifications).map(([key, value]) => `${key}: ${value}`),
           specifications, features: lines(row.features), certifications: lines(row.certifications),
-          featured: row.featured, published: publishAll ? true : false,
+          featured: row.featured, published: false,
           sort_order: row.sort_order, seo_title: row.seo_title || null,
           seo_description: row.seo_description || null, updated_at: new Date().toISOString()
         };
@@ -787,7 +786,7 @@ export default function AdminDashboard() {
       await loadAll(accessToken);
       setBulkRows([]);
       setBulkFileName("");
-      setNotice(`批量导入完成：新增 ${created} 条，更新 ${updated} 条。${publishAll ? " 已全部发布。" : " 已全部保存为草稿，可在产品目录中检查后发布。"}`);
+      setNotice(`批量导入完成：新增 ${created} 条，更新 ${updated} 条。全部保存为草稿，需逐条检查后手动发布。`);
     } catch (err) {
       await loadAll(accessToken);
       setError(err instanceof Error ? err.message : "批量导入失败。已完成的记录已保存，请修正问题后重新导入。");
@@ -1000,7 +999,7 @@ export default function AdminDashboard() {
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2">
                 <button type="button" onClick={() => void generateBulkProductCopy()} disabled={bulkBusy||bulkAiBusy} className="border border-[#7ca51c] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkAiBusy ? "AI 文案生成中…" : "AI 生成英文文案 / SEO"}</button>
-                <button type="button" onClick={() => void importBulkProducts(false)} disabled={bulkBusy} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
+                <button type="button" onClick={() => void importBulkProducts()} disabled={bulkBusy} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
 
               </div>
             </>}
