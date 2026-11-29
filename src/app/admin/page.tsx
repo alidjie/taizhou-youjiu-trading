@@ -741,8 +741,10 @@ export default function AdminDashboard() {
     setBulkBusy(true);
     setError("");
     setNotice("");
+    const successfulSlugs: string[] = [];
+    const failures: string[] = [];
+    const draftSyncWarnings: string[] = [];
     let created = 0;
-    let updated = 0;
     try {
       const normalizedSlugs = bulkRows.map(row => slugify(row.slug));
       if (bulkRows.some(row => !row.name.trim() || !slugify(row.slug))) {
@@ -752,53 +754,64 @@ export default function AdminDashboard() {
       if (duplicateSlugs.length) {
         throw new Error(`导入前校验失败：Excel 中存在重复 Slug：${[...new Set(duplicateSlugs)].join(", ")}。请先修正。`);
       }
+      const collisions = bulkRows.filter(row => products.some(product => product.slug === slugify(row.slug)));
+      if (collisions.length) {
+        throw new Error(`为避免覆盖已有产品（包括已发布产品及其营销内容），本批次已停止。以下 Slug 已存在：${collisions.map(row => row.slug).join(", ")}。请先从 Excel 中移除这些产品；已有产品请通过单品编辑功能更新。`);
+      }
       for (const row of bulkRows) {
-        const existing = products.find(product => product.slug === row.slug);
+        const productId = crypto.randomUUID();
         const specifications = parseSpecifications(row.specifications);
         const heroImage = row.hero_image || "";
         const payload = {
-          ...(existing ? { id: existing.id } : { id: crypto.randomUUID() }),
-          name: row.name.trim(), slug: row.slug, model_code: row.model_code || null,
+          id: productId, name: row.name.trim(), slug: slugify(row.slug), model_code: row.model_code || null,
           category: row.category, image: heroImage || null, hero_image: heroImage || null,
           gallery: lines(row.gallery), short_description: row.short_description || null,
           description: row.description || null,
           specs: Object.entries(specifications).map(([key, value]) => `${key}: ${value}`),
           specifications, features: lines(row.features), certifications: lines(row.certifications),
-          featured: row.featured, published: false,
-          sort_order: row.sort_order, seo_title: row.seo_title || null,
-          seo_description: row.seo_description || null, updated_at: new Date().toISOString()
+          featured: row.featured, published: false, sort_order: row.sort_order,
+          seo_title: row.seo_title || null, seo_description: row.seo_description || null,
+          updated_at: new Date().toISOString()
         };
-        const response = await fetch(
-          existing ? `${apiUrl}/rest/v1/products?id=eq.${encodeURIComponent(existing.id)}` : `${apiUrl}/rest/v1/products`,
-          {
-            method: existing ? "PATCH" : "POST",
-            headers: { ...jsonHeaders(accessToken), Prefer: "return=minimal" },
+        try {
+          const response = await fetch(`${apiUrl}/rest/v1/products`, {
+            method: "POST", headers: { ...jsonHeaders(accessToken), Prefer: "return=minimal" },
             body: JSON.stringify(payload)
+          });
+          if (!response.ok) {
+            failures.push(`${row.name}: 产品写入失败（${await response.text() || response.statusText}）`);
+            continue;
           }
-        );
-        if (!response.ok) {
-          const detail = await response.text();
-          throw new Error(`导入在产品「${row.name}」处中止：${detail || response.statusText}`);
+          // Product row is persisted; even if draft sync fails, do not blindly retry and create a duplicate.
+          const draftResponse = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
+            method: "POST", headers: jsonHeaders(accessToken),
+            body: JSON.stringify({ p_product_id: productId, p_marketing_blocks: [] })
+          });
+          if (!draftResponse.ok) {
+            draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${await draftResponse.text()}）。请在产品编辑页检查。`);
+          }
+          successfulSlugs.push(row.slug);
+          created += 1;
+        } catch (rowError) {
+          failures.push(`${row.name}: ${rowError instanceof Error ? rowError.message : "未知错误"}`);
         }
-        // Persist website-content draft snapshot using the existing guarded RPC.
-        const productId = existing ? existing.id : payload.id;
-        const draftResponse = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
-          method: "POST", headers: jsonHeaders(accessToken),
-          body: JSON.stringify({ p_product_id: productId, p_marketing_blocks: [] })
-        });
-        if (!draftResponse.ok) {
-          const draftDetail = await draftResponse.text();
-          throw new Error(`产品「${row.name}」资料已写入，但网站内容草稿同步失败：${draftDetail}`);
-        }
-        if (existing) updated += 1; else created += 1;
       }
       await loadAll(accessToken);
-      setBulkRows([]);
-      setBulkFileName("");
-      setNotice(`批量导入完成：新增 ${created} 条，更新 ${updated} 条。全部保存为草稿，需逐条检查后手动发布。`);
+      if (successfulSlugs.length) {
+        setBulkRows(current => current.filter(row => !successfulSlugs.includes(row.slug)));
+      }
+      const resultLines = [
+        `批量导入结果：成功新增 ${created} 条，失败 ${failures.length} 条。`,
+        failures.length ? `失败项目：${failures.join("；")}` : "",
+        draftSyncWarnings.length ? `草稿同步警告：${draftSyncWarnings.join("；")}` : "",
+        successfulSlugs.length ? "成功项目已从待导入列表移除；失败项目保留，便于修正后重试。" : ""
+      ].filter(Boolean);
+      setNotice(resultLines.join("\\n"));
+      if (!failures.length && !draftSyncWarnings.length) {
+        setBulkFileName("");
+      }
     } catch (err) {
-      await loadAll(accessToken);
-      setError(err instanceof Error ? err.message : "批量导入失败。已完成的记录已保存，请修正问题后重新导入。");
+      setError(err instanceof Error ? err.message : "批量导入失败。未执行写入。");
     } finally {
       setBulkBusy(false);
     }
