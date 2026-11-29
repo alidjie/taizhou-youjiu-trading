@@ -242,7 +242,28 @@ export default function AdminDashboard() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {\n    try {\n      const stored = window.localStorage.getItem(DRAFT_SYNC_QUEUE_KEY);\n      if (stored) {\n        const parsed = JSON.parse(stored) as unknown;\n        if (Array.isArray(parsed)) {\n          const valid = parsed.filter((item): item is {id:string;name:string} => !!item && typeof item.id === "string" && typeof item.name === "string");\n          setDraftSyncPending(valid);\n        }\n      }\n    } catch {\n      window.localStorage.removeItem(DRAFT_SYNC_QUEUE_KEY);\n    } finally { setDraftSyncQueueLoaded(true); }\n  }, []);\n\n  useEffect(() => {\n    if (!draftSyncQueueLoaded) return;\n    try { window.localStorage.setItem(DRAFT_SYNC_QUEUE_KEY, JSON.stringify(draftSyncPending)); }\n    catch { setNotice("本浏览器无法保存草稿同步重试队列；请勿关闭页面，完成重试后再退出。"); }\n  }, [draftSyncPending, draftSyncQueueLoaded]);\n\n  function applyAuthSession(result: AuthResponse) {
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(DRAFT_SYNC_QUEUE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((item): item is {id:string;name:string} => !!item && typeof item.id === "string" && typeof item.name === "string");
+          setDraftSyncPending(valid);
+        }
+      }
+    } catch {
+      window.localStorage.removeItem(DRAFT_SYNC_QUEUE_KEY);
+    } finally { setDraftSyncQueueLoaded(true); }
+  }, []);
+
+  useEffect(() => {
+    if (!draftSyncQueueLoaded) return;
+    try { window.localStorage.setItem(DRAFT_SYNC_QUEUE_KEY, JSON.stringify(draftSyncPending)); }
+    catch { setNotice("本浏览器无法保存草稿同步重试队列；请勿关闭页面，完成重试后再退出。"); }
+  }, [draftSyncPending, draftSyncQueueLoaded]);
+
+  function applyAuthSession(result: AuthResponse) {
     if (!result.access_token || !result.refresh_token) {
       throw new Error("登录成功，但认证会话不完整。请重新登录。");
     }
