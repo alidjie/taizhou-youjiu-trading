@@ -226,6 +226,11 @@ export default function AdminDashboard() {
   const [bulkRows, setBulkRows] = useState<BulkProductRow[]>([]);
   const [bulkFileName, setBulkFileName] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkImageFiles, setBulkImageFiles] = useState<File[]>([]);
+  const [bulkImageBusy, setBulkImageBusy] = useState(false);
+  const [bulkAiBusy, setBulkAiBusy] = useState(false);
+  const [draftSyncPending, setDraftSyncPending] = useState<{id:string;name:string}[]>([]);
+
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
   const [filterCategory, setFilterCategory] = useState("all");
@@ -543,7 +548,7 @@ export default function AdminDashboard() {
       setProductDraft(current => ({
         ...current,
         hero_image: current.hero_image || uploadedUrls[0],
-        gallery_text: [...lines(current.gallery_text), ...uploadedUrls].join("\\n")
+        gallery_text: [...lines(current.gallery_text), ...uploadedUrls].join("\n")
       }));
       setNotice(`成功上传 ${uploadedUrls.length} 张 WebP 图片；${formatImageCompression(originalBytes, compressedBytes)}。保存产品后即会显示在网站上。`);
     } catch (err) {
@@ -654,55 +659,199 @@ export default function AdminDashboard() {
     }
   }
 
-  async function importBulkProducts(publishAll: boolean) {
+  async function readBulkImages(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    setBulkImageFiles(files);
+    setError("");
+    setNotice(files.length ? `已选择 ${files.length} 张图片。文件名需包含对应产品 slug 或型号代码，上传前会预览匹配。` : "");
+  }
+
+  function bulkImageMatch(row: BulkProductRow, file: File) {
+    const stem = slugify(file.name.replace(/\.[^.]+$/, ""));
+    const slug = slugify(row.slug);
+    const model = slugify(row.model_code || "");
+    if (!stem || (!slug && !model)) return false;
+    // Avoid substring collisions (e.g. model-A matching model-AB).
+    const slugMatch = Boolean(slug && (stem === slug || stem.startsWith(`${slug}-`)));
+    const modelMatch = Boolean(model && (stem === model || stem.startsWith(`${model}-`)));
+    return slugMatch || modelMatch;
+  }
+
+  async function uploadBulkImagesAndImportDrafts() {
+    if (!bulkRows.length || !bulkImageFiles.length) return;
+    setBulkImageBusy(true); setError(""); setNotice("");
+    let uploaded = 0;
+    const issues: string[] = [];
+    const updatedRows = [...bulkRows];
+    try {
+      for (const rowIndex of updatedRows.keys()) {
+        const row = updatedRows[rowIndex];
+        const matched = bulkImageFiles.filter(file => bulkImageMatch(row, file));
+        if (!matched.length) continue;
+        const urls: string[] = [];
+        for (const file of matched) {
+          try {
+            const webp = await convertImageToWebP(file);
+            const folder = slugify(row.slug) || "product";
+            const path = `bulk/${folder}/${crypto.randomUUID()}.webp`;
+            const response = await fetch(`${apiUrl}/storage/v1/object/products/${path}`, {
+              method: "POST", headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`,
+                "Content-Type": "image/webp", "x-upsert": "false" }, body: webp
+            });
+            if (!response.ok) { issues.push(`${file.name}: 上传失败（${await response.text()}）`); continue; }
+            urls.push(`${apiUrl}/storage/v1/object/public/products/${path}`); uploaded++;
+          } catch (fileError) {
+            issues.push(`${file.name}: ${fileError instanceof Error ? fileError.message : "上传异常"}`);
+          }
+        }
+        if (urls.length) {
+          const heroImage = row.hero_image || urls[0];
+          // Keep the hero image out of the gallery list to avoid duplicate display.
+          const galleryUrls = urls.filter(url => url !== heroImage);
+          const existingGallery = lines(row.gallery).filter(url => url !== heroImage);
+          updatedRows[rowIndex] = { ...row, hero_image: heroImage,
+            gallery: [...existingGallery, ...galleryUrls].filter(Boolean).join("\n") };
+          setBulkRows([...updatedRows]);
+        }
+      }
+      setBulkRows(updatedRows);
+      setNotice(`已上传 ${uploaded} 张图片并逐项保存匹配结果到当前预览。${issues.length ? `部分失败：${issues.join("；")}` : "全部上传成功。"} 图片如果未关联成功，可能留在 Storage 中；请勿自动删除，避免误删共用资源。`);
+    } catch (err) { setError(err instanceof Error ? err.message : "批量图片上传异常。"); }
+    finally { setBulkImageBusy(false); }
+  }
+
+  async function generateBulkProductCopy() {
     if (!bulkRows.length) return;
-    if (publishAll && !window.confirm(`确认将 ${bulkRows.length} 条产品资料批量导入并立即发布到网站？`)) return;
+    setBulkAiBusy(true); setError(""); setNotice("");
+    let completed = 0;
+    try {
+      const updated = [...bulkRows];
+      for (let i = 0; i < updated.length; i++) {
+        const row = updated[i];
+        const response = await fetch("/api/products/generate-copy", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({ product: { name: row.name, model_code: row.model_code, category: row.category,
+            specifications: parseSpecifications(row.specifications), features: lines(row.features),
+            existing_short_description: row.short_description, existing_description: row.description } })
+        });
+        const result = await response.json() as { generated?: {short_description:string;description:string;features:string[];seo_title:string;seo_description:string}; error?:string };
+        if (!response.ok || !result.generated) throw new Error(`AI 文案生成失败（${row.name}）：${result.error || response.statusText}`);
+        const g = result.generated;
+        updated[i] = { ...row, short_description: g.short_description, description: g.description,
+          features: Array.isArray(g.features) ? g.features.join("\n") : row.features,
+          seo_title: g.seo_title, seo_description: g.seo_description };
+        completed++;
+        setBulkRows([...updated]);
+      }
+      setNotice(`AI 文案生成完成：${completed} 款。请检查文案与参数后，再批量导入草稿。`);
+    } catch (err) { setError(err instanceof Error ? err.message : "AI 文案生成中断。已完成部分产品文案留在预览中。"); }
+    finally { setBulkAiBusy(false); }
+  }
+
+  async function importBulkProducts() {
+    if (!bulkRows.length) return;
     setBulkBusy(true);
     setError("");
     setNotice("");
+    const successfulSlugs: string[] = [];
+    const failures: string[] = [];
+    const draftSyncWarnings: string[] = [];
     let created = 0;
-    let updated = 0;
     try {
+      const normalizedSlugs = bulkRows.map(row => slugify(row.slug));
+      if (bulkRows.some(row => !row.name.trim() || !slugify(row.slug))) {
+        throw new Error("导入前校验失败：所有产品必须填写名称和有效 Slug。");
+      }
+      const duplicateSlugs = normalizedSlugs.filter((slug, index) => normalizedSlugs.indexOf(slug) !== index);
+      if (duplicateSlugs.length) {
+        throw new Error(`导入前校验失败：Excel 中存在重复 Slug：${[...new Set(duplicateSlugs)].join(", ")}。请先修正。`);
+      }
+      const collisions = bulkRows.filter(row => products.some(product => product.slug === slugify(row.slug)));
+      if (collisions.length) {
+        throw new Error(`为避免覆盖已有产品（包括已发布产品及其营销内容），本批次已停止。以下 Slug 已存在：${collisions.map(row => row.slug).join(", ")}。请先从 Excel 中移除这些产品；已有产品请通过单品编辑功能更新。`);
+      }
       for (const row of bulkRows) {
-        const existing = products.find(product => product.slug === row.slug);
+        const productId = crypto.randomUUID();
         const specifications = parseSpecifications(row.specifications);
         const heroImage = row.hero_image || "";
         const payload = {
-          ...(existing ? { id: existing.id } : { id: crypto.randomUUID() }),
-          name: row.name.trim(), slug: row.slug, model_code: row.model_code || null,
+          id: productId, name: row.name.trim(), slug: slugify(row.slug), model_code: row.model_code || null,
           category: row.category, image: heroImage || null, hero_image: heroImage || null,
           gallery: lines(row.gallery), short_description: row.short_description || null,
           description: row.description || null,
           specs: Object.entries(specifications).map(([key, value]) => `${key}: ${value}`),
           specifications, features: lines(row.features), certifications: lines(row.certifications),
-          featured: row.featured, published: publishAll ? true : false,
-          sort_order: row.sort_order, seo_title: row.seo_title || null,
-          seo_description: row.seo_description || null, updated_at: new Date().toISOString()
+          featured: row.featured, published: false, sort_order: row.sort_order,
+          seo_title: row.seo_title || null, seo_description: row.seo_description || null,
+          updated_at: new Date().toISOString()
         };
-        const response = await fetch(
-          existing ? `${apiUrl}/rest/v1/products?id=eq.${encodeURIComponent(existing.id)}` : `${apiUrl}/rest/v1/products`,
-          {
-            method: existing ? "PATCH" : "POST",
-            headers: { ...jsonHeaders(accessToken), Prefer: "return=minimal" },
+        try {
+          const response = await fetch(`${apiUrl}/rest/v1/products`, {
+            method: "POST", headers: { ...jsonHeaders(accessToken), Prefer: "return=minimal" },
             body: JSON.stringify(payload)
+          });
+          if (!response.ok) {
+            failures.push(`${row.name}: 产品写入失败（${await response.text() || response.statusText}）`);
+            continue;
           }
-        );
-        if (!response.ok) {
-          const detail = await response.text();
-          throw new Error(`导入在产品「${row.name}」处中止：${detail || response.statusText}`);
+          // Product row is persisted; even if draft sync fails, do not blindly retry and create a duplicate.
+          const draftResponse = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
+            method: "POST", headers: jsonHeaders(accessToken),
+            body: JSON.stringify({ p_product_id: productId, p_marketing_blocks: [] })
+          });
+          if (!draftResponse.ok) {
+            draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${await draftResponse.text()}）。已加入可重试队列。`);
+            setDraftSyncPending(current => [...current, { id: productId, name: row.name }]);
+          }
+          successfulSlugs.push(row.slug);
+          created += 1;
+        } catch (rowError) {
+          failures.push(`${row.name}: ${rowError instanceof Error ? rowError.message : "未知错误"}`);
         }
-        if (existing) updated += 1; else created += 1;
       }
       await loadAll(accessToken);
-      setBulkRows([]);
-      setBulkFileName("");
-      setNotice(`批量导入完成：新增 ${created} 条，更新 ${updated} 条。${publishAll ? " 已全部发布。" : " 已全部保存为草稿，可在产品目录中检查后发布。"}`);
+      if (successfulSlugs.length) {
+        setBulkRows(current => current.filter(row => !successfulSlugs.includes(row.slug)));
+      }
+      const resultLines = [
+        `批量导入结果：成功新增 ${created} 条，失败 ${failures.length} 条。`,
+        failures.length ? `失败项目：${failures.join("；")}` : "",
+        draftSyncWarnings.length ? `草稿同步警告：${draftSyncWarnings.join("；")}` : "",
+        successfulSlugs.length ? "成功项目已从待导入列表移除；失败项目保留，便于修正后重试。" : ""
+      ].filter(Boolean);
+      setNotice(resultLines.join("\n"));
+      if (!failures.length && !draftSyncWarnings.length) {
+        setBulkFileName("");
+      }
     } catch (err) {
-      await loadAll(accessToken);
-      setError(err instanceof Error ? err.message : "批量导入失败。已完成的记录已保存，请修正问题后重新导入。");
+      setError(err instanceof Error ? err.message : "批量导入失败。未执行写入。");
     } finally {
       setBulkBusy(false);
     }
+  }
+
+  async function retryDraftSync() {
+    if (!draftSyncPending.length) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    const pending = [...draftSyncPending];
+    const remaining: {id:string;name:string}[] = [];
+    const completed: string[] = [];
+    try {
+      for (const item of pending) {
+        try {
+          const response = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
+            method: "POST", headers: jsonHeaders(accessToken),
+            body: JSON.stringify({ p_product_id: item.id, p_marketing_blocks: [] })
+          });
+          if (response.ok) completed.push(item.name);
+          else remaining.push(item);
+        } catch { remaining.push(item); }
+      }
+      setDraftSyncPending(remaining);
+      setNotice(`草稿同步重试：成功 ${completed.length} 项，仍待处理 ${remaining.length} 项。${remaining.length ? "失败项保留待重试。" : ""}`);
+      await loadAll(accessToken);
+    } finally { setBulkBusy(false); }
   }
 
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
@@ -891,14 +1040,44 @@ export default function AdminDashboard() {
               <input type="file" accept=".xlsx,.xls" onChange={readBulkWorkbook} disabled={bulkBusy} className="hidden" />
             </label>
             {bulkFileName && <div className="mt-2 text-[11px] text-slate-600 break-all">{bulkFileName} · {bulkRows.length} 条待导入</div>}
+            <div className="mt-3 border-t border-slate-200 pt-3">
+              <div className="font-bold text-sm">批量图片上传与自动匹配</div>
+              <p className="text-[11px] text-slate-500 mt-1">选取多张图片。文件名建议使用产品 slug（如 model-a.jpg）或型号代码；仅在文件名可匹配时自动关联。</p>
+              <label className="mt-2 inline-flex cursor-pointer items-center border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold">
+                选择产品图片（多选）
+                <input type="file" accept="image/*" multiple onChange={readBulkImages} disabled={bulkBusy||bulkImageBusy} className="hidden"/>
+              </label>
+              {bulkImageFiles.length>0 && <div className="mt-2 text-xs text-slate-600">{bulkImageFiles.length} 张图片待匹配；预计匹配 {bulkRows.filter(row=>bulkImageFiles.some(file=>bulkImageMatch(row,file))).length} 个产品</div>}
+              <button type="button" onClick={()=>void uploadBulkImagesAndImportDrafts()} disabled={!bulkRows.length||!bulkImageFiles.length||bulkImageBusy||bulkBusy} className="mt-2 w-full border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkImageBusy?"图片上传中…":"上传并自动关联图片"}</button>
+              {bulkImageFiles.length>0 && <button type="button" onClick={()=>setBulkImageFiles([])} disabled={bulkImageBusy} className="mt-2 text-xs underline">清除所选图片</button>}
+            </div>
+            {draftSyncPending.length > 0 && <div className="mt-3 border border-amber-300 bg-amber-50 p-3">
+              <div className="font-bold text-sm text-amber-900">网站草稿同步待恢复：{draftSyncPending.length} 项</div>
+              <ul className="mt-2 text-xs list-disc pl-5">{draftSyncPending.map(item=><li key={item.id}>{item.name} (产品ID已保存)</li>)}</ul>
+              <button type="button" onClick={()=>void retryDraftSync()} disabled={bulkBusy} className="mt-2 border border-amber-400 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">{bulkBusy?"同步重试中…":"重新同步网站草稿"}</button>
+            </div>}
             {bulkRows.length > 0 && <>
-              <div className="mt-3 max-h-40 overflow-auto border border-slate-200 bg-white text-[11px]">
-                {bulkRows.slice(0, 8).map((row, index) => <div key={row.slug} className="flex justify-between gap-2 border-b border-slate-100 px-2 py-2"><span className="truncate">{index + 1}. {row.name}</span><span className="shrink-0 text-slate-500">{row.category}</span></div>)}
-                {bulkRows.length > 8 && <div className="px-2 py-2 text-slate-500">另有 {bulkRows.length - 8} 条…</div>}
+              <div className="mt-3 max-h-[520px] overflow-auto border border-slate-200 bg-white text-[11px]">
+                {bulkRows.map((row, index) => <details key={row.slug} className="border-b border-slate-100 px-3 py-2" open={index===0}>
+                  <summary className="cursor-pointer font-bold flex justify-between gap-2"><span>{index + 1}. {row.name} <span className="font-normal text-slate-500">({row.model_code||row.slug})</span></span><span className="text-slate-500">{row.category}</span></summary>
+                  <div className="mt-2 space-y-2">
+                    {row.hero_image && <img src={row.hero_image} alt={row.name} className="max-h-40 object-contain border border-slate-100"/>}
+                    <div><span className="font-bold">图片 URL:</span> {row.hero_image||"未关联主图"}</div>
+                    <div><span className="font-bold">图片集:</span><pre className="whitespace-pre-wrap">{row.gallery||"无"}</pre></div>
+                    <div><span className="font-bold">简述:</span> {row.short_description||"未生成"}</div>
+                    <div><span className="font-bold">详情:</span><pre className="whitespace-pre-wrap">{row.description||"未生成"}</pre></div>
+                    <div><span className="font-bold">技术参数:</span><pre className="whitespace-pre-wrap">{row.specifications||"无"}</pre></div>
+                    <div><span className="font-bold">Features:</span><pre className="whitespace-pre-wrap">{row.features||"无"}</pre></div>
+                    <div><span className="font-bold">SEO Title:</span> {row.seo_title||"未生成"}</div>
+                    <div><span className="font-bold">SEO Description:</span> {row.seo_description||"未生成"}</div>
+                    <div><span className="font-bold">认证:</span> {row.certifications||"无"}</div>
+                  </div>
+                </details>)}
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2">
-                <button type="button" onClick={() => void importBulkProducts(false)} disabled={bulkBusy} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
-                <button type="button" onClick={() => void importBulkProducts(true)} disabled={bulkBusy} className="bg-[#b8ed36] px-3 py-2.5 text-xs font-black text-[#101923] disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入并发布"}</button>
+                <button type="button" onClick={() => void generateBulkProductCopy()} disabled={bulkBusy||bulkAiBusy} className="border border-[#7ca51c] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkAiBusy ? "AI 文案生成中…" : "AI 生成英文文案 / SEO"}</button>
+                <button type="button" onClick={() => void importBulkProducts()} disabled={bulkBusy} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
+
               </div>
             </>}
           </div>
