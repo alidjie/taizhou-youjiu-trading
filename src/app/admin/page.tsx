@@ -315,6 +315,18 @@ export default function AdminDashboard() {
     applyAuthSession(result);
   }
 
+  const productImageAudit = useMemo(() => {
+    const missingHero = products.filter(product => !(product.hero_image || product.image || "").trim());
+    const missingGallery = products.filter(product => !(product.gallery || []).filter(Boolean).length);
+    const imageGroups = new Map<string, Product[]>();
+    products.forEach(product => {
+      const url = (product.hero_image || product.image || "").trim();
+      if (url) imageGroups.set(url, [...(imageGroups.get(url) || []), product]);
+    });
+    const duplicateHero = Array.from(imageGroups.entries()).filter(([,group]) => group.length > 1);
+    return { missingHero, missingGallery, duplicateHero, total: products.length };
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
     return products.filter(product => {
@@ -1162,7 +1174,7 @@ export default function AdminDashboard() {
               </div>
             </>}
           </div>
-          <div className="p-4 space-y-3"><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索产品名称、型号或 Slug" className="w-full border border-slate-300 px-3 py-3 text-sm"/><select value={filterCategory} onChange={event=>setFilterCategory(event.target.value)} className="w-full border border-slate-300 px-3 py-3 text-sm bg-white"><option value="all">全部产品分类</option>{categories.map(category=><option key={category.value} value={category.value}>{category.label}</option>)}</select></div>
+          <div className="mx-4 mb-4 border border-slate-200 p-3 space-y-3"><div className="font-bold text-sm">产品图片检查 · {productImageAudit.total} 款产品</div><div className="grid grid-cols-3 gap-2 text-xs"><div className="bg-slate-50 p-2"><div className="text-slate-500">缺主图</div><div className="font-bold text-lg">{productImageAudit.missingHero.length}</div></div><div className="bg-slate-50 p-2"><div className="text-slate-500">缺图片集</div><div className="font-bold text-lg">{productImageAudit.missingGallery.length}</div></div><div className="bg-slate-50 p-2"><div className="text-slate-500">重复主图URL</div><div className="font-bold text-lg">{productImageAudit.duplicateHero.length}</div></div></div>{productImageAudit.missingHero.length>0&&<details><summary className="cursor-pointer text-xs font-bold text-amber-700">查看缺主图产品</summary><ul className="mt-2 list-disc pl-5 text-xs space-y-1">{productImageAudit.missingHero.map(product=><li key={product.id}>{product.name} · {product.model_code||product.slug}</li>)}</ul></details>}{productImageAudit.missingGallery.length>0&&<details><summary className="cursor-pointer text-xs font-bold">查看缺图片集产品</summary><ul className="mt-2 list-disc pl-5 text-xs space-y-1">{productImageAudit.missingGallery.map(product=><li key={product.id}>{product.name} · {product.model_code||product.slug}</li>)}</ul></details>}{productImageAudit.duplicateHero.length>0&&<details><summary className="cursor-pointer text-xs font-bold">查看重复主图 URL（{productImageAudit.duplicateHero.length} 组）</summary><div className="mt-2 space-y-2">{productImageAudit.duplicateHero.map(([url,group])=><div key={url} className="border p-2 text-xs"><ul className="list-disc pl-5">{group.map(product=><li key={product.id}>{product.name} · {product.model_code||product.slug}</li>)}</ul><a href={url} target="_blank" rel="noopener noreferrer" className="mt-1 block break-all text-blue-700 underline">查看图片</a></div>)}</div></details>}</div><div className="p-4 space-y-3"><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索产品名称、型号或 Slug" className="w-full border border-slate-300 px-3 py-3 text-sm"/><select value={filterCategory} onChange={event=>setFilterCategory(event.target.value)} className="w-full border border-slate-300 px-3 py-3 text-sm bg-white"><option value="all">全部产品分类</option>{categories.map(category=><option key={category.value} value={category.value}>{category.label}</option>)}</select></div>
           <div className="mx-4 my-4 border border-slate-200 bg-slate-50 p-3 space-y-3">
 <div className="flex items-center justify-between text-xs font-bold"><span>批量管理 · 已选择 {selectedProductIds.length} 款</span><button type="button" className="underline" onClick={()=>setSelectedProductIds([])}>清空选择</button></div>
 <button type="button" className="text-xs underline" onClick={()=>setSelectedProductIds(current=>current.length===filteredProducts.length?[]:filteredProducts.map(p=>p.id))}>{selectedProductIds.length===filteredProducts.length&&filteredProducts.length?"取消当前筛选全选":"选择当前筛选全部产品"}</button>
