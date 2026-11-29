@@ -1001,7 +1001,7 @@ export default function AdminDashboard() {
               <div className="mt-3 grid grid-cols-1 gap-2">
                 <button type="button" onClick={() => void generateBulkProductCopy()} disabled={bulkBusy||bulkAiBusy} className="border border-[#7ca51c] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkAiBusy ? "AI 文案生成中…" : "AI 生成英文文案 / SEO"}</button>
                 <button type="button" onClick={() => void importBulkProducts(false)} disabled={bulkBusy} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
-                <button type="button" onClick={() => void importBulkProducts(true)} disabled={bulkBusy} className="bg-[#b8ed36] px-3 py-2.5 text-xs font-black text-[#101923] disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入并发布"}</button>
+
               </div>
             </>}
           </div>
