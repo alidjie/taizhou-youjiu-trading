@@ -1125,7 +1125,7 @@ export default function AdminDashboard() {
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2">
                 <button type="button" onClick={() => void generateBulkProductCopy()} disabled={bulkBusy||bulkAiBusy} className="border border-[#7ca51c] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkAiBusy ? "AI 文案生成中…" : "AI 生成英文文案 / SEO"}</button>
-                <button type="button" onClick={() => void importBulkProducts()} disabled={bulkBusy || bulkRows.some(row => !(row.hero_image || "").trim())} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
+                {bulkRows.length > 0 && bulkRows.some(row => !(row.hero_image || "").trim()) && <div className="mt-2 border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">缺少主图：{bulkRows.filter(row => !(row.hero_image || "").trim()).length} 个产品。关联图片后才能导入。</div>}\n                <button type="button" onClick={() => void importBulkProducts()} disabled={bulkBusy || bulkRows.some(row => !(row.hero_image || "").trim())} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
 
               </div>
             </>}
