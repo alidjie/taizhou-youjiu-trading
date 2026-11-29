@@ -171,7 +171,7 @@ function emptyProduct(): ProductDraft {
 
 function normalizeImageMatch(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
 function suggestImageMatch(fileName: string, products: Product[]) {
-  const base = normalizeImageMatch(fileName.replace(/\\.[^.]+$/, ""));
+  const base = normalizeImageMatch(fileName.replace(/\.[^.]+$/, ""));
   if (!base) return null;
   const matches = products.map(product => {
     const keys = [product.model_code, product.slug, product.name].filter(Boolean).map(value => normalizeImageMatch(value || ""));
