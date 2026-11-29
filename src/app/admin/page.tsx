@@ -671,8 +671,9 @@ export default function AdminDashboard() {
     const slug = slugify(row.slug);
     const model = slugify(row.model_code || "");
     if (!stem || (!slug && !model)) return false;
-    const slugMatch = Boolean(slug && (stem === slug || stem.includes(slug)));
-    const modelMatch = Boolean(model && (stem === model || stem.includes(model)));
+    // Avoid substring collisions (e.g. model-A matching model-AB).
+    const slugMatch = Boolean(slug && (stem === slug || stem.startsWith(`${slug}-`)));
+    const modelMatch = Boolean(model && (stem === model || stem.startsWith(`${model}-`)));
     return slugMatch || modelMatch;
   }
 
