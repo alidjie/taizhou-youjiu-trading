@@ -994,9 +994,22 @@ export default function AdminDashboard() {
               {bulkImageFiles.length>0 && <button type="button" onClick={()=>setBulkImageFiles([])} disabled={bulkImageBusy} className="mt-2 text-xs underline">清除所选图片</button>}
             </div>
             {bulkRows.length > 0 && <>
-              <div className="mt-3 max-h-40 overflow-auto border border-slate-200 bg-white text-[11px]">
-                {bulkRows.slice(0, 8).map((row, index) => <div key={row.slug} className="flex justify-between gap-2 border-b border-slate-100 px-2 py-2"><span className="truncate">{index + 1}. {row.name}</span><span className="shrink-0 text-slate-500">{row.category}</span></div>)}
-                {bulkRows.length > 8 && <div className="px-2 py-2 text-slate-500">另有 {bulkRows.length - 8} 条…</div>}
+              <div className="mt-3 max-h-[520px] overflow-auto border border-slate-200 bg-white text-[11px]">
+                {bulkRows.map((row, index) => <details key={row.slug} className="border-b border-slate-100 px-3 py-2" open={index===0}>
+                  <summary className="cursor-pointer font-bold flex justify-between gap-2"><span>{index + 1}. {row.name} <span className="font-normal text-slate-500">({row.model_code||row.slug})</span></span><span className="text-slate-500">{row.category}</span></summary>
+                  <div className="mt-2 space-y-2">
+                    {row.hero_image && <img src={row.hero_image} alt={row.name} className="max-h-40 object-contain border border-slate-100"/>}
+                    <div><span className="font-bold">图片 URL:</span> {row.hero_image||"未关联主图"}</div>
+                    <div><span className="font-bold">图片集:</span><pre className="whitespace-pre-wrap">{row.gallery||"无"}</pre></div>
+                    <div><span className="font-bold">简述:</span> {row.short_description||"未生成"}</div>
+                    <div><span className="font-bold">详情:</span><pre className="whitespace-pre-wrap">{row.description||"未生成"}</pre></div>
+                    <div><span className="font-bold">技术参数:</span><pre className="whitespace-pre-wrap">{row.specifications||"无"}</pre></div>
+                    <div><span className="font-bold">Features:</span><pre className="whitespace-pre-wrap">{row.features||"无"}</pre></div>
+                    <div><span className="font-bold">SEO Title:</span> {row.seo_title||"未生成"}</div>
+                    <div><span className="font-bold">SEO Description:</span> {row.seo_description||"未生成"}</div>
+                    <div><span className="font-bold">认证:</span> {row.certifications||"无"}</div>
+                  </div>
+                </details>)}
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2">
                 <button type="button" onClick={() => void generateBulkProductCopy()} disabled={bulkBusy||bulkAiBusy} className="border border-[#7ca51c] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkAiBusy ? "AI 文案生成中…" : "AI 生成英文文案 / SEO"}</button>
