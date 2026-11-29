@@ -593,7 +593,7 @@ export default function AdminDashboard() {
     }
   }
 
-  async async function readBulkWorkbook(event: React.ChangeEvent<HTMLInputElement>) {
+  async function readBulkWorkbook(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -706,7 +706,7 @@ export default function AdminDashboard() {
         }
         if (urls.length) {
           updatedRows[rowIndex] = { ...row, hero_image: row.hero_image || urls[0],
-            gallery: [row.gallery, ...urls].filter(Boolean).join("\\n") };
+            gallery: [row.gallery, ...urls].filter(Boolean).join("\n") };
           setBulkRows([...updatedRows]);
         }
       }
