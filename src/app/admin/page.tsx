@@ -669,7 +669,10 @@ export default function AdminDashboard() {
     const stem = slugify(file.name.replace(/\.[^.]+$/, ""));
     const slug = slugify(row.slug);
     const model = slugify(row.model_code || "");
-    return stem === slug || (model && stem.includes(model)) || stem.includes(slug);
+    if (!stem || (!slug && !model)) return false;
+    const slugMatch = Boolean(slug && (stem === slug || stem.includes(slug)));
+    const modelMatch = Boolean(model && (stem === model || stem.includes(model)));
+    return slugMatch || modelMatch;
   }
 
   async function uploadBulkImagesAndImportDrafts() {
