@@ -106,6 +106,7 @@ type XlsxApi = {
 };
 
 const CMS_SESSION_KEY = "youjiu-cms-session";
+const DRAFT_SYNC_QUEUE_KEY = "youjiu-draft-sync-retry-v1";
 
 const apiUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -230,6 +231,7 @@ export default function AdminDashboard() {
   const [bulkImageBusy, setBulkImageBusy] = useState(false);
   const [bulkAiBusy, setBulkAiBusy] = useState(false);
   const [draftSyncPending, setDraftSyncPending] = useState<{id:string;name:string}[]>([]);
+  const [draftSyncQueueLoaded, setDraftSyncQueueLoaded] = useState(false);
 
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
@@ -240,7 +242,7 @@ export default function AdminDashboard() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  function applyAuthSession(result: AuthResponse) {
+  useEffect(() => {\n    try {\n      const stored = window.localStorage.getItem(DRAFT_SYNC_QUEUE_KEY);\n      if (stored) {\n        const parsed = JSON.parse(stored) as unknown;\n        if (Array.isArray(parsed)) {\n          const valid = parsed.filter((item): item is {id:string;name:string} => !!item && typeof item.id === "string" && typeof item.name === "string");\n          setDraftSyncPending(valid);\n        }\n      }\n    } catch {\n      window.localStorage.removeItem(DRAFT_SYNC_QUEUE_KEY);\n    } finally { setDraftSyncQueueLoaded(true); }\n  }, []);\n\n  useEffect(() => {\n    if (!draftSyncQueueLoaded) return;\n    try { window.localStorage.setItem(DRAFT_SYNC_QUEUE_KEY, JSON.stringify(draftSyncPending)); }\n    catch { setNotice("本浏览器无法保存草稿同步重试队列；请勿关闭页面，完成重试后再退出。"); }\n  }, [draftSyncPending, draftSyncQueueLoaded]);\n\n  function applyAuthSession(result: AuthResponse) {
     if (!result.access_token || !result.refresh_token) {
       throw new Error("登录成功，但认证会话不完整。请重新登录。");
     }
@@ -802,7 +804,7 @@ export default function AdminDashboard() {
           });
           if (!draftResponse.ok) {
             draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${await draftResponse.text()}）。已加入可重试队列。`);
-            setDraftSyncPending(current => [...current, { id: productId, name: row.name }]);
+            setDraftSyncPending(current => current.some(item => item.id === productId) ? current : [...current, { id: productId, name: row.name }]);
           }
           successfulSlugs.push(row.slug);
           created += 1;
@@ -1054,7 +1056,7 @@ export default function AdminDashboard() {
             {draftSyncPending.length > 0 && <div className="mt-3 border border-amber-300 bg-amber-50 p-3">
               <div className="font-bold text-sm text-amber-900">网站草稿同步待恢复：{draftSyncPending.length} 项</div>
               <ul className="mt-2 text-xs list-disc pl-5">{draftSyncPending.map(item=><li key={item.id}>{item.name} (产品ID已保存)</li>)}</ul>
-              <button type="button" onClick={()=>void retryDraftSync()} disabled={bulkBusy} className="mt-2 border border-amber-400 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">{bulkBusy?"同步重试中…":"重新同步网站草稿"}</button>
+              <button type="button" onClick={()=>void retryDraftSync()} disabled={bulkBusy} className="mt-2 border border-amber-400 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">{bulkBusy?"同步重试中…":"重新同步网站草稿"}</button> <button type="button" onClick={()=>{if(window.confirm("确认清空这些失败记录？不会删除产品，只清除重试队列。"))setDraftSyncPending([]);}} disabled={bulkBusy} className="mt-2 ml-2 border px-3 py-2 text-xs disabled:opacity-50">清空队列</button>
             </div>}
             {bulkRows.length > 0 && <>
               <div className="mt-3 max-h-[520px] overflow-auto border border-slate-200 bg-white text-[11px]">
