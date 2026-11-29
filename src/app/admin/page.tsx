@@ -232,6 +232,7 @@ export default function AdminDashboard() {
   const [bulkAiBusy, setBulkAiBusy] = useState(false);
   const [draftSyncPending, setDraftSyncPending] = useState<{id:string;name:string}[]>([]);
   const [draftSyncQueueLoaded, setDraftSyncQueueLoaded] = useState(false);
+  const [bulkImportReport, setBulkImportReport] = useState<{name:string;slug:string;status:string;detail:string;image:string}[]>([]);
 
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
@@ -772,6 +773,17 @@ export default function AdminDashboard() {
     finally { setBulkAiBusy(false); }
   }
 
+  function exportBulkImportReport() {
+    if (!bulkImportReport.length) return;
+    const headers = ["Product Name","Slug","Status","Detail","Image URL"];
+    const escapeCsv = (value: string) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const csv = [headers, ...bulkImportReport.map(item => [item.name,item.slug,item.status,item.detail,item.image])].map(row => row.map(escapeCsv).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = "youjiu-import-report-" + new Date().toISOString().slice(0,10) + ".csv"; link.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function importBulkProducts() {
     if (!bulkRows.length) return;
     setBulkBusy(true);
@@ -780,6 +792,7 @@ export default function AdminDashboard() {
     const successfulSlugs: string[] = [];
     const failures: string[] = [];
     const draftSyncWarnings: string[] = [];
+    const reportRows: {name:string;slug:string;status:string;detail:string;image:string}[] = [];
     let created = 0;
     try {
       const normalizedSlugs = bulkRows.map(row => slugify(row.slug));
@@ -815,7 +828,9 @@ export default function AdminDashboard() {
             body: JSON.stringify(payload)
           });
           if (!response.ok) {
-            failures.push(`${row.name}: 产品写入失败（${await response.text() || response.statusText}）`);
+            const detail = await response.text() || response.statusText;
+            failures.push(`${row.name}: 产品写入失败（${detail}）`);
+            reportRows.push({ name: row.name, slug: slugify(row.slug), status: "FAILED", detail, image: heroImage });
             continue;
           }
           // Product row is persisted; even if draft sync fails, do not blindly retry and create a duplicate.
@@ -824,15 +839,21 @@ export default function AdminDashboard() {
             body: JSON.stringify({ p_product_id: productId, p_marketing_blocks: [] })
           });
           if (!draftResponse.ok) {
-            draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${await draftResponse.text()}）。已加入可重试队列。`);
+            const syncDetail = await draftResponse.text();
+            draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${syncDetail}）。已加入可重试队列。`);
+            reportRows.push({ name: row.name, slug: slugify(row.slug), status: "CREATED_SYNC_PENDING", detail: syncDetail, image: heroImage });
             setDraftSyncPending(current => current.some(item => item.id === productId) ? current : [...current, { id: productId, name: row.name }]);
           }
           successfulSlugs.push(row.slug);
           created += 1;
+          if (draftResponse.ok) reportRows.push({ name: row.name, slug: slugify(row.slug), status: "CREATED_DRAFT_SYNCED", detail: "Product created; website draft synced", image: heroImage });
         } catch (rowError) {
-          failures.push(`${row.name}: ${rowError instanceof Error ? rowError.message : "未知错误"}`);
+          const detail = rowError instanceof Error ? rowError.message : "未知错误";
+          failures.push(`${row.name}: ${detail}`);
+          reportRows.push({ name: row.name, slug: slugify(row.slug), status: "FAILED", detail, image: heroImage });
         }
       }
+      setBulkImportReport(reportRows);
       await loadAll(accessToken);
       if (successfulSlugs.length) {
         setBulkRows(current => current.filter(row => !successfulSlugs.includes(row.slug)));
@@ -1079,6 +1100,7 @@ export default function AdminDashboard() {
               <ul className="mt-2 text-xs list-disc pl-5">{draftSyncPending.map(item=><li key={item.id}>{item.name} (产品ID已保存)</li>)}</ul>
               <button type="button" onClick={()=>void retryDraftSync()} disabled={bulkBusy} className="mt-2 border border-amber-400 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">{bulkBusy?"同步重试中…":"重新同步网站草稿"}</button> <button type="button" onClick={()=>{if(window.confirm("确认清空这些失败记录？不会删除产品，只清除重试队列。"))setDraftSyncPending([]);}} disabled={bulkBusy} className="mt-2 ml-2 border px-3 py-2 text-xs disabled:opacity-50">清空队列</button>
             </div>}
+            {bulkImportReport.length > 0 && <button type="button" onClick={exportBulkImportReport} className="mt-3 w-full border border-slate-300 bg-white px-3 py-2 text-xs font-bold">导出最近一次批量导入报告 CSV（{bulkImportReport.length} 项）</button>}
             {bulkRows.length > 0 && <>
               <div className="mt-3 max-h-[520px] overflow-auto border border-slate-200 bg-white text-[11px]">
                 {bulkRows.map((row, index) => <details key={row.slug} className="border-b border-slate-100 px-3 py-2" open={index===0}>
