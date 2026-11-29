@@ -229,6 +229,7 @@ export default function AdminDashboard() {
   const [bulkImageFiles, setBulkImageFiles] = useState<File[]>([]);
   const [bulkImageBusy, setBulkImageBusy] = useState(false);
   const [bulkAiBusy, setBulkAiBusy] = useState(false);
+  const [draftSyncPending, setDraftSyncPending] = useState<{id:string;name:string}[]>([]);
 
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
@@ -800,7 +801,8 @@ export default function AdminDashboard() {
             body: JSON.stringify({ p_product_id: productId, p_marketing_blocks: [] })
           });
           if (!draftResponse.ok) {
-            draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${await draftResponse.text()}）。请在产品编辑页检查。`);
+            draftSyncWarnings.push(`${row.name}: 产品已保存，但网站草稿同步失败（${await draftResponse.text()}）。已加入可重试队列。`);
+            setDraftSyncPending(current => [...current, { id: productId, name: row.name }]);
           }
           successfulSlugs.push(row.slug);
           created += 1;
@@ -827,6 +829,29 @@ export default function AdminDashboard() {
     } finally {
       setBulkBusy(false);
     }
+  }
+
+  async function retryDraftSync() {
+    if (!draftSyncPending.length) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    const pending = [...draftSyncPending];
+    const remaining: {id:string;name:string}[] = [];
+    const completed: string[] = [];
+    try {
+      for (const item of pending) {
+        try {
+          const response = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
+            method: "POST", headers: jsonHeaders(accessToken),
+            body: JSON.stringify({ p_product_id: item.id, p_marketing_blocks: [] })
+          });
+          if (response.ok) completed.push(item.name);
+          else remaining.push(item);
+        } catch { remaining.push(item); }
+      }
+      setDraftSyncPending(remaining);
+      setNotice(`草稿同步重试：成功 ${completed.length} 项，仍待处理 ${remaining.length} 项。${remaining.length ? "失败项保留待重试。" : ""}`);
+      await loadAll(accessToken);
+    } finally { setBulkBusy(false); }
   }
 
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
@@ -1026,6 +1051,11 @@ export default function AdminDashboard() {
               <button type="button" onClick={()=>void uploadBulkImagesAndImportDrafts()} disabled={!bulkRows.length||!bulkImageFiles.length||bulkImageBusy||bulkBusy} className="mt-2 w-full border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkImageBusy?"图片上传中…":"上传并自动关联图片"}</button>
               {bulkImageFiles.length>0 && <button type="button" onClick={()=>setBulkImageFiles([])} disabled={bulkImageBusy} className="mt-2 text-xs underline">清除所选图片</button>}
             </div>
+            {draftSyncPending.length > 0 && <div className="mt-3 border border-amber-300 bg-amber-50 p-3">
+              <div className="font-bold text-sm text-amber-900">网站草稿同步待恢复：{draftSyncPending.length} 项</div>
+              <ul className="mt-2 text-xs list-disc pl-5">{draftSyncPending.map(item=><li key={item.id}>{item.name} (产品ID已保存)</li>)}</ul>
+              <button type="button" onClick={()=>void retryDraftSync()} disabled={bulkBusy} className="mt-2 border border-amber-400 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">{bulkBusy?"同步重试中…":"重新同步网站草稿"}</button>
+            </div>}
             {bulkRows.length > 0 && <>
               <div className="mt-3 max-h-[520px] overflow-auto border border-slate-200 bg-white text-[11px]">
                 {bulkRows.map((row, index) => <details key={row.slug} className="border-b border-slate-100 px-3 py-2" open={index===0}>
