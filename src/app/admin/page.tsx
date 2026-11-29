@@ -681,30 +681,38 @@ export default function AdminDashboard() {
     if (!bulkRows.length || !bulkImageFiles.length) return;
     setBulkImageBusy(true); setError(""); setNotice("");
     let uploaded = 0;
+    const issues: string[] = [];
+    const updatedRows = [...bulkRows];
     try {
-      const updatedRows = [...bulkRows];
       for (const rowIndex of updatedRows.keys()) {
         const row = updatedRows[rowIndex];
         const matched = bulkImageFiles.filter(file => bulkImageMatch(row, file));
         if (!matched.length) continue;
         const urls: string[] = [];
         for (const file of matched) {
-          const webp = await convertImageToWebP(file);
-          const folder = slugify(row.slug) || "product";
-          const path = `bulk/${folder}/${crypto.randomUUID()}.webp`;
-          const response = await fetch(`${apiUrl}/storage/v1/object/products/${path}`, {
-            method: "POST", headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`,
-              "Content-Type": "image/webp", "x-upsert": "false" }, body: webp
-          });
-          if (!response.ok) throw new Error(`「${row.name}」图片上传失败：${await response.text()}`);
-          urls.push(`${apiUrl}/storage/v1/object/public/products/${path}`); uploaded++;
+          try {
+            const webp = await convertImageToWebP(file);
+            const folder = slugify(row.slug) || "product";
+            const path = `bulk/${folder}/${crypto.randomUUID()}.webp`;
+            const response = await fetch(`${apiUrl}/storage/v1/object/products/${path}`, {
+              method: "POST", headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`,
+                "Content-Type": "image/webp", "x-upsert": "false" }, body: webp
+            });
+            if (!response.ok) { issues.push(`${file.name}: 上传失败（${await response.text()}）`); continue; }
+            urls.push(`${apiUrl}/storage/v1/object/public/products/${path}`); uploaded++;
+          } catch (fileError) {
+            issues.push(`${file.name}: ${fileError instanceof Error ? fileError.message : "上传异常"}`);
+          }
         }
-        if (urls.length) updatedRows[rowIndex] = { ...row, hero_image: row.hero_image || urls[0],
-          gallery: [row.gallery, ...urls].filter(Boolean).join("\n") };
+        if (urls.length) {
+          updatedRows[rowIndex] = { ...row, hero_image: row.hero_image || urls[0],
+            gallery: [row.gallery, ...urls].filter(Boolean).join("\\n") };
+          setBulkRows([...updatedRows]);
+        }
       }
       setBulkRows(updatedRows);
-      setNotice(`图片上传完成：${uploaded} 张。已自动匹配产品并填入图片 URL；请检查预览后点击“批量导入为草稿”。`);
-    } catch (err) { setError(err instanceof Error ? err.message : "批量图片上传失败。"); }
+      setNotice(`已上传 ${uploaded} 张图片并逐项保存匹配结果到当前预览。${issues.length ? `部分失败：${issues.join("；")}` : "全部上传成功。"} 图片如果未关联成功，可能留在 Storage 中；请勿自动删除，避免误删共用资源。`);
+    } catch (err) { setError(err instanceof Error ? err.message : "批量图片上传异常。"); }
     finally { setBulkImageBusy(false); }
   }
 
