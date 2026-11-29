@@ -226,6 +226,9 @@ export default function AdminDashboard() {
   const [bulkRows, setBulkRows] = useState<BulkProductRow[]>([]);
   const [bulkFileName, setBulkFileName] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkImageFiles, setBulkImageFiles] = useState<File[]>([]);
+  const [bulkImageBusy, setBulkImageBusy] = useState(false);
+
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
   const [filterCategory, setFilterCategory] = useState("all");
@@ -654,6 +657,52 @@ export default function AdminDashboard() {
     }
   }
 
+  async function readBulkImages(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    setBulkImageFiles(files);
+    setError("");
+    setNotice(files.length ? `已选择 ${files.length} 张图片。文件名需包含对应产品 slug 或型号代码，上传前会预览匹配。` : "");
+  }
+
+  function bulkImageMatch(row: BulkProductRow, file: File) {
+    const stem = slugify(file.name.replace(/\\.[^.]+$/, ""));
+    const slug = slugify(row.slug);
+    const model = slugify(row.model_code || "");
+    return stem === slug || (model && stem.includes(model)) || stem.includes(slug);
+  }
+
+  async function uploadBulkImagesAndImportDrafts() {
+    if (!bulkRows.length || !bulkImageFiles.length) return;
+    setBulkImageBusy(true); setError(""); setNotice("");
+    let uploaded = 0;
+    try {
+      const updatedRows = [...bulkRows];
+      for (const rowIndex of updatedRows.keys()) {
+        const row = updatedRows[rowIndex];
+        const matched = bulkImageFiles.filter(file => bulkImageMatch(row, file));
+        if (!matched.length) continue;
+        const urls: string[] = [];
+        for (const file of matched) {
+          const webp = await convertImageToWebP(file);
+          const folder = slugify(row.slug) || "product";
+          const path = `bulk/${folder}/${crypto.randomUUID()}.webp`;
+          const response = await fetch(`${apiUrl}/storage/v1/object/products/${path}`, {
+            method: "POST", headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "image/webp", "x-upsert": "false" }, body: webp
+          });
+          if (!response.ok) throw new Error(`「${row.name}」图片上传失败：${await response.text()}`);
+          urls.push(`${apiUrl}/storage/v1/object/public/products/${path}`); uploaded++;
+        }
+        if (urls.length) updatedRows[rowIndex] = { ...row, hero_image: row.hero_image || urls[0],
+          gallery: [row.gallery, ...urls].filter(Boolean).join("\\n") };
+      }
+      setBulkRows(updatedRows);
+      setNotice(`图片上传完成：${uploaded} 张。已自动匹配产品并填入图片 URL；请检查预览后点击“批量导入为草稿”。`);
+    } catch (err) { setError(err instanceof Error ? err.message : "批量图片上传失败。"); }
+    finally { setBulkImageBusy(false); }
+  }
+
   async function importBulkProducts(publishAll: boolean) {
     if (!bulkRows.length) return;
     if (publishAll && !window.confirm(`确认将 ${bulkRows.length} 条产品资料批量导入并立即发布到网站？`)) return;
@@ -891,6 +940,17 @@ export default function AdminDashboard() {
               <input type="file" accept=".xlsx,.xls" onChange={readBulkWorkbook} disabled={bulkBusy} className="hidden" />
             </label>
             {bulkFileName && <div className="mt-2 text-[11px] text-slate-600 break-all">{bulkFileName} · {bulkRows.length} 条待导入</div>}
+            <div className="mt-3 border-t border-slate-200 pt-3">
+              <div className="font-bold text-sm">批量图片上传与自动匹配</div>
+              <p className="text-[11px] text-slate-500 mt-1">选取多张图片。文件名建议使用产品 slug（如 model-a.jpg）或型号代码；仅在文件名可匹配时自动关联。</p>
+              <label className="mt-2 inline-flex cursor-pointer items-center border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold">
+                选择产品图片（多选）
+                <input type="file" accept="image/*" multiple onChange={readBulkImages} disabled={bulkBusy||bulkImageBusy} className="hidden"/>
+              </label>
+              {bulkImageFiles.length>0 && <div className="mt-2 text-xs text-slate-600">{bulkImageFiles.length} 张图片待匹配；预计匹配 {bulkRows.filter(row=>bulkImageFiles.some(file=>bulkImageMatch(row,file))).length} 个产品</div>}
+              <button type="button" onClick={()=>void uploadBulkImagesAndImportDrafts()} disabled={!bulkRows.length||!bulkImageFiles.length||bulkImageBusy||bulkBusy} className="mt-2 w-full border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkImageBusy?"图片上传中…":"上传并自动关联图片"}</button>
+              {bulkImageFiles.length>0 && <button type="button" onClick={()=>setBulkImageFiles([])} disabled={bulkImageBusy} className="mt-2 text-xs underline">清除所选图片</button>}
+            </div>
             {bulkRows.length > 0 && <>
               <div className="mt-3 max-h-40 overflow-auto border border-slate-200 bg-white text-[11px]">
                 {bulkRows.slice(0, 8).map((row, index) => <div key={row.slug} className="flex justify-between gap-2 border-b border-slate-100 px-2 py-2"><span className="truncate">{index + 1}. {row.name}</span><span className="shrink-0 text-slate-500">{row.category}</span></div>)}
