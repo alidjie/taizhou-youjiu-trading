@@ -264,7 +264,8 @@ export default function AdminDashboard() {
 
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
-  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);\n  const [imageMatchFiles, setImageMatchFiles] = useState<File[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [imageMatchFiles, setImageMatchFiles] = useState<File[]>([]);
   const [batchCategory, setBatchCategory] = useState(categories[0].value);
   const [filterCategory, setFilterCategory] = useState("all");
   const [search, setSearch] = useState("");
