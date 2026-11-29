@@ -744,6 +744,14 @@ export default function AdminDashboard() {
     let created = 0;
     let updated = 0;
     try {
+      const normalizedSlugs = bulkRows.map(row => slugify(row.slug));
+      if (bulkRows.some(row => !row.name.trim() || !slugify(row.slug))) {
+        throw new Error("导入前校验失败：所有产品必须填写名称和有效 Slug。");
+      }
+      const duplicateSlugs = normalizedSlugs.filter((slug, index) => normalizedSlugs.indexOf(slug) !== index);
+      if (duplicateSlugs.length) {
+        throw new Error(`导入前校验失败：Excel 中存在重复 Slug：${[...new Set(duplicateSlugs)].join(", ")}。请先修正。`);
+      }
       for (const row of bulkRows) {
         const existing = products.find(product => product.slug === row.slug);
         const specifications = parseSpecifications(row.specifications);
