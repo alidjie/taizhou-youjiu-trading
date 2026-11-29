@@ -803,7 +803,11 @@ export default function AdminDashboard() {
       if (duplicateSlugs.length) {
         throw new Error(`导入前校验失败：Excel 中存在重复 Slug：${[...new Set(duplicateSlugs)].join(", ")}。请先修正。`);
       }
-      const missingImages = bulkRows.filter(row => !(row.hero_image || "").trim());\n      if (missingImages.length) {\n        throw new Error(`导入前校验失败：${missingImages.length} 个产品缺少主图。请先关联图片：${missingImages.map(row => row.name || row.slug).join(", ")}`);\n      }\n      const collisions = bulkRows.filter(row => products.some(product => product.slug === slugify(row.slug)));
+      const missingImages = bulkRows.filter(row => !(row.hero_image || "").trim());
+      if (missingImages.length) {
+        throw new Error(`导入前校验失败：${missingImages.length} 个产品缺少主图。请先关联图片：${missingImages.map(row => row.name || row.slug).join(", ")}`);
+      }
+      const collisions = bulkRows.filter(row => products.some(product => product.slug === slugify(row.slug)));
       if (collisions.length) {
         throw new Error(`为避免覆盖已有产品（包括已发布产品及其营销内容），本批次已停止。以下 Slug 已存在：${collisions.map(row => row.slug).join(", ")}。请先从 Excel 中移除这些产品；已有产品请通过单品编辑功能更新。`);
       }
