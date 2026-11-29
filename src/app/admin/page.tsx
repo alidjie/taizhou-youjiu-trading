@@ -593,7 +593,7 @@ export default function AdminDashboard() {
     }
   }
 
-  async function readBulkWorkbook(event: React.ChangeEvent<HTMLInputElement>) {
+  async async function readBulkWorkbook(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
