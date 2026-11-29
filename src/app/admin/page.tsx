@@ -228,6 +228,7 @@ export default function AdminDashboard() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkImageFiles, setBulkImageFiles] = useState<File[]>([]);
   const [bulkImageBusy, setBulkImageBusy] = useState(false);
+  const [bulkAiBusy, setBulkAiBusy] = useState(false);
 
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
@@ -706,6 +707,34 @@ export default function AdminDashboard() {
     finally { setBulkImageBusy(false); }
   }
 
+  async function generateBulkProductCopy() {
+    if (!bulkRows.length) return;
+    setBulkAiBusy(true); setError(""); setNotice("");
+    let completed = 0;
+    try {
+      const updated = [...bulkRows];
+      for (let i = 0; i < updated.length; i++) {
+        const row = updated[i];
+        const response = await fetch("/api/products/generate-copy", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({ product: { name: row.name, model_code: row.model_code, category: row.category,
+            specifications: parseSpecifications(row.specifications), features: lines(row.features),
+            existing_short_description: row.short_description, existing_description: row.description } })
+        });
+        const result = await response.json() as { generated?: {short_description:string;description:string;features:string[];seo_title:string;seo_description:string}; error?:string };
+        if (!response.ok || !result.generated) throw new Error(`AI 文案生成失败（${row.name}）：${result.error || response.statusText}`);
+        const g = result.generated;
+        updated[i] = { ...row, short_description: g.short_description, description: g.description,
+          features: Array.isArray(g.features) ? g.features.join("\n") : row.features,
+          seo_title: g.seo_title, seo_description: g.seo_description };
+        completed++;
+        setBulkRows([...updated]);
+      }
+      setNotice(`AI 文案生成完成：${completed} 款。请检查文案与参数后，再批量导入草稿。`);
+    } catch (err) { setError(err instanceof Error ? err.message : "AI 文案生成中断。已完成部分产品文案留在预览中。"); }
+    finally { setBulkAiBusy(false); }
+  }
+
   async function importBulkProducts(publishAll: boolean) {
     if (!bulkRows.length) return;
     if (publishAll && !window.confirm(`确认将 ${bulkRows.length} 条产品资料批量导入并立即发布到网站？`)) return;
@@ -742,6 +771,16 @@ export default function AdminDashboard() {
         if (!response.ok) {
           const detail = await response.text();
           throw new Error(`导入在产品「${row.name}」处中止：${detail || response.statusText}`);
+        }
+        // Persist website-content draft snapshot using the existing guarded RPC.
+        const productId = existing ? existing.id : payload.id;
+        const draftResponse = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
+          method: "POST", headers: jsonHeaders(accessToken),
+          body: JSON.stringify({ p_product_id: productId, p_marketing_blocks: [] })
+        });
+        if (!draftResponse.ok) {
+          const draftDetail = await draftResponse.text();
+          throw new Error(`产品「${row.name}」资料已写入，但网站内容草稿同步失败：${draftDetail}`);
         }
         if (existing) updated += 1; else created += 1;
       }
@@ -960,6 +999,7 @@ export default function AdminDashboard() {
                 {bulkRows.length > 8 && <div className="px-2 py-2 text-slate-500">另有 {bulkRows.length - 8} 条…</div>}
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2">
+                <button type="button" onClick={() => void generateBulkProductCopy()} disabled={bulkBusy||bulkAiBusy} className="border border-[#7ca51c] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkAiBusy ? "AI 文案生成中…" : "AI 生成英文文案 / SEO"}</button>
                 <button type="button" onClick={() => void importBulkProducts(false)} disabled={bulkBusy} className="bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入为草稿"}</button>
                 <button type="button" onClick={() => void importBulkProducts(true)} disabled={bulkBusy} className="bg-[#b8ed36] px-3 py-2.5 text-xs font-black text-[#101923] disabled:opacity-50">{bulkBusy ? "处理中…" : "批量导入并发布"}</button>
               </div>
