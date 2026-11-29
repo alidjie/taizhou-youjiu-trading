@@ -1120,7 +1120,8 @@ export default function AdminDashboard() {
             {bulkRows.length > 0 && <>
               <div className="mt-3 max-h-[520px] overflow-auto border border-slate-200 bg-white text-[11px]">
                 {bulkRows.map((row, index) => <details key={row.slug} className="border-b border-slate-100 px-3 py-2" open={index===0}>
-                  <summary className="cursor-pointer font-bold flex justify-between gap-2"><span>{index + 1}. {row.name} <span className="font-normal text-slate-500">({row.model_code||row.slug})</span></span><span className="text-slate-500">{row.category}</span></summary>\n                  {(() => { const quality = bulkProductQuality(row); return <div className="mt-2 text-xs border border-slate-200 p-2"><div className="font-bold">资料完整度：{quality.score}%</div><div className="text-slate-600">{quality.missing.length ? "待完善：" + quality.missing.join("、") : "基础检查全部通过"}</div></div>; })()}
+                  <summary className="cursor-pointer font-bold flex justify-between gap-2"><span>{index + 1}. {row.name} <span className="font-normal text-slate-500">({row.model_code||row.slug})</span></span><span className="text-slate-500">{row.category}</span></summary>
+                  {(() => { const quality = bulkProductQuality(row); return <div className="mt-2 text-xs border border-slate-200 p-2"><div className="font-bold">资料完整度：{quality.score}%</div><div className="text-slate-600">{quality.missing.length ? "待完善：" + quality.missing.join("、") : "基础检查全部通过"}</div></div>; })()}
                   <div className="mt-2 space-y-2">
                     {row.hero_image && <img src={row.hero_image} alt={row.name} className="max-h-40 object-contain border border-slate-100"/>}
                     <div><span className="font-bold">图片 URL:</span> {row.hero_image||"未关联主图"}</div>
