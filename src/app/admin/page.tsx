@@ -546,7 +546,7 @@ export default function AdminDashboard() {
       setProductDraft(current => ({
         ...current,
         hero_image: current.hero_image || uploadedUrls[0],
-        gallery_text: [...lines(current.gallery_text), ...uploadedUrls].join("\\n")
+        gallery_text: [...lines(current.gallery_text), ...uploadedUrls].join("\n")
       }));
       setNotice(`成功上传 ${uploadedUrls.length} 张 WebP 图片；${formatImageCompression(originalBytes, compressedBytes)}。保存产品后即会显示在网站上。`);
     } catch (err) {
