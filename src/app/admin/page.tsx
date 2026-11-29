@@ -814,7 +814,7 @@ export default function AdminDashboard() {
         draftSyncWarnings.length ? `草稿同步警告：${draftSyncWarnings.join("；")}` : "",
         successfulSlugs.length ? "成功项目已从待导入列表移除；失败项目保留，便于修正后重试。" : ""
       ].filter(Boolean);
-      setNotice(resultLines.join("\\n"));
+      setNotice(resultLines.join("\n"));
       if (!failures.length && !draftSyncWarnings.length) {
         setBulkFileName("");
       }
