@@ -666,7 +666,7 @@ export default function AdminDashboard() {
   }
 
   function bulkImageMatch(row: BulkProductRow, file: File) {
-    const stem = slugify(file.name.replace(/\\.[^.]+$/, ""));
+    const stem = slugify(file.name.replace(/\.[^.]+$/, ""));
     const slug = slugify(row.slug);
     const model = slugify(row.model_code || "");
     return stem === slug || (model && stem.includes(model)) || stem.includes(slug);
@@ -695,7 +695,7 @@ export default function AdminDashboard() {
           urls.push(`${apiUrl}/storage/v1/object/public/products/${path}`); uploaded++;
         }
         if (urls.length) updatedRows[rowIndex] = { ...row, hero_image: row.hero_image || urls[0],
-          gallery: [row.gallery, ...urls].filter(Boolean).join("\\n") };
+          gallery: [row.gallery, ...urls].filter(Boolean).join("\n") };
       }
       setBulkRows(updatedRows);
       setNotice(`图片上传完成：${uploaded} 张。已自动匹配产品并填入图片 URL；请检查预览后点击“批量导入为草稿”。`);
