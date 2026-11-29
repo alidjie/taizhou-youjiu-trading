@@ -248,6 +248,8 @@ export default function AdminDashboard() {
 
 
   const [contentDraft, setContentDraft] = useState<ContentDraft | null>(null);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [batchCategory, setBatchCategory] = useState(categories[0].value);
   const [filterCategory, setFilterCategory] = useState("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -537,6 +539,23 @@ export default function AdminDashboard() {
       return;
     }
     setInquiries(current => current.map(item => item.id === id ? { ...item, status } : item));
+  }
+
+  async function applyProductBatch(updates: Partial<Pick<Product, "category" | "featured" | "published" | "sort_order">>, label: string) {
+    const ids = selectedProductIds.filter(id => products.some(product => product.id === id));
+    if (!ids.length) { setError("请先选择产品。"); return; }
+    if (!window.confirm(`确认对 ${ids.length} 款产品执行“${label}”操作？`)) return;
+    setLoading(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(`${apiUrl}/rest/v1/products?id=in.(${ids.map(encodeURIComponent).join(",")})`, {
+        method: "PATCH", headers: { ...jsonHeaders(accessToken), Prefer: "return=minimal" }, body: JSON.stringify(updates)
+      });
+      if (!response.ok) throw new Error(await response.text() || "批量修改失败。");
+      setProducts(current => current.map(product => ids.includes(product.id) ? { ...product, ...updates } : product));
+      setSelectedProductIds([]);
+      setNotice(`已完成：${ids.length} 款产品 ${label}。`);
+    } catch (err) { setError(err instanceof Error ? err.message : "批量修改失败。"); }
+    finally { setLoading(false); }
   }
 
   function editProduct(product: Product) {
@@ -1144,7 +1163,12 @@ export default function AdminDashboard() {
             </>}
           </div>
           <div className="p-4 space-y-3"><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索产品名称、型号或 Slug" className="w-full border border-slate-300 px-3 py-3 text-sm"/><select value={filterCategory} onChange={event=>setFilterCategory(event.target.value)} className="w-full border border-slate-300 px-3 py-3 text-sm bg-white"><option value="all">全部产品分类</option>{categories.map(category=><option key={category.value} value={category.value}>{category.label}</option>)}</select></div>
-          <div className="divide-y divide-slate-100 max-h-[760px] overflow-y-auto">{filteredProducts.map(product=><div key={product.id} className={`p-4 flex gap-3 ${productDraft.id===product.id?"bg-[#f4f7e9]":""}`}><div className="w-20 h-20 shrink-0 bg-slate-100">{(product.hero_image||product.image)?<img src={product.hero_image||product.image||""} alt={product.name} className="w-full h-full object-cover"/>:<div className="w-full h-full flex items-center justify-center text-[9px] text-slate-400">NO IMAGE</div>}</div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{product.name}</div><div className="text-[10px] text-slate-500 mt-1">{product.model_code||product.slug}</div><div className="flex gap-2 mt-2"><span className={`text-[9px] px-2 py-1 ${product.published?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500"}`}>{product.published?"已发布":"草稿"}</span>{product.featured&&<span className="text-[9px] px-2 py-1 bg-[#eff5d8] text-[#607f12]">推荐</span>}</div><button onClick={()=>editProduct(product)} className="text-xs font-bold underline mt-3">编辑产品 →</button></div></div>)}{!filteredProducts.length&&<div className="p-8 text-sm text-slate-500 text-center">暂时没有产品记录。点击“新增产品”开始建立目录。</div>}</div>
+          <div className="mx-4 my-4 border border-slate-200 bg-slate-50 p-3 space-y-3">
+<div className="flex items-center justify-between text-xs font-bold"><span>批量管理 · 已选择 {selectedProductIds.length} 款</span><button type="button" className="underline" onClick={()=>setSelectedProductIds([])}>清空选择</button></div>
+<button type="button" className="text-xs underline" onClick={()=>setSelectedProductIds(current=>current.length===filteredProducts.length?[]:filteredProducts.map(p=>p.id))}>{selectedProductIds.length===filteredProducts.length&&filteredProducts.length?"取消当前筛选全选":"选择当前筛选全部产品"}</button>
+<div className="grid grid-cols-2 gap-2"><select value={batchCategory} onChange={e=>setBatchCategory(e.target.value)} className="border px-2 py-2 text-xs bg-white">{categories.map(cat=><option key={cat.value} value={cat.value}>{cat.label}</option>)}</select><button type="button" disabled={!selectedProductIds.length||loading} onClick={()=>void applyProductBatch({category:batchCategory},"修改分类")} className="border bg-white px-2 py-2 text-xs font-bold disabled:opacity-50">批量改分类</button></div>
+<div className="grid grid-cols-2 gap-2"><button type="button" disabled={!selectedProductIds.length||loading} onClick={()=>void applyProductBatch({featured:true},"设为精选")} className="border bg-white px-2 py-2 text-xs font-bold disabled:opacity-50">设为精选</button><button type="button" disabled={!selectedProductIds.length||loading} onClick={()=>void applyProductBatch({featured:false},"取消精选")} className="border bg-white px-2 py-2 text-xs font-bold disabled:opacity-50">取消精选</button><button type="button" disabled={!selectedProductIds.length||loading} onClick={()=>void applyProductBatch({published:true},"发布产品")} className="border bg-white px-2 py-2 text-xs font-bold disabled:opacity-50">批量发布</button><button type="button" disabled={!selectedProductIds.length||loading} onClick={()=>void applyProductBatch({published:false},"下架产品")} className="border bg-white px-2 py-2 text-xs font-bold disabled:opacity-50">批量下架</button></div>
+<label className="flex items-center gap-2 text-xs"><span>排序值：</span><input id="batch-sort" type="number" defaultValue={0} className="w-20 border px-2 py-2"/><button type="button" disabled={!selectedProductIds.length||loading} onClick={()=>{const el=document.getElementById("batch-sort") as HTMLInputElement|null; if(el) void applyProductBatch({sort_order:Number(el.value)},"调整排序");}} className="border bg-white px-2 py-2 font-bold disabled:opacity-50">批量设置</button></label></div><div className="divide-y divide-slate-100 max-h-[760px] overflow-y-auto">{filteredProducts.map(product=><div key={product.id} className={`p-4 flex gap-3 ${productDraft.id===product.id?"bg-[#f4f7e9]":""}`}><input type="checkbox" aria-label={`选择 ${product.name}`} checked={selectedProductIds.includes(product.id)} onChange={e=>setSelectedProductIds(current=>e.target.checked?[...current,product.id]:current.filter(id=>id!==product.id))} className="mt-2"/><div className="w-20 h-20 shrink-0 bg-slate-100">{(product.hero_image||product.image)?<img src={product.hero_image||product.image||""} alt={product.name} className="w-full h-full object-cover"/>:<div className="w-full h-full flex items-center justify-center text-[9px] text-slate-400">NO IMAGE</div>}</div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{product.name}</div><div className="text-[10px] text-slate-500 mt-1">{product.model_code||product.slug}</div><div className="flex gap-2 mt-2"><span className={`text-[9px] px-2 py-1 ${product.published?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500"}`}>{product.published?"已发布":"草稿"}</span>{product.featured&&<span className="text-[9px] px-2 py-1 bg-[#eff5d8] text-[#607f12]">推荐</span>}</div><button onClick={()=>editProduct(product)} className="text-xs font-bold underline mt-3">编辑产品 →</button></div></div>)}{!filteredProducts.length&&<div className="p-8 text-sm text-slate-500 text-center">暂时没有产品记录。点击“新增产品”开始建立目录。</div>}</div>
         </section>
 
         <section className="bg-white border border-slate-200">
