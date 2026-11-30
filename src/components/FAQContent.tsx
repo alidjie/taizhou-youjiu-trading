@@ -34,29 +34,29 @@ export default function FAQContent({ items }: { items: FAQItem[] }) {
     );
   },[items,search,category]);
 
-  return <div>
+  return <div className="youjiu-faq-content">
     <div className="max-w-3xl mx-auto mb-10">
       <label className="block text-sm font-semibold text-slate-700">
         Search buyer questions
-        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Try: battery shipping, BLDC motor, EU approval, CKD…" className="mt-2 w-full border border-slate-300 bg-white px-4 py-4 text-sm outline-none focus:border-[#7ca51c]"/>
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Try: battery shipping, BLDC motor, EU approval, CKD…" className="mt-2 w-full border border-white/20 bg-[#101e30] px-4 py-4 text-sm outline-none focus:border-[#A3E635]"/>
       </label>
     </div>
     <div className="flex flex-wrap justify-center gap-2 mb-10">
-      {categories.map(value=><button key={value} type="button" onClick={()=>setCategory(value)} aria-pressed={category===value} className={`px-4 py-2 text-xs font-bold border transition ${category===value?"bg-[#101923] border-[#101923] text-white":"bg-white border-slate-300 text-slate-600 hover:border-[#7ca51c]"}`}>
+      {categories.map(value=><button key={value} type="button" onClick={()=>setCategory(value)} aria-pressed={category===value} className={`px-4 py-2 text-xs font-bold border transition ${category===value?"bg-[#101e30] border-[#101923] text-white":"bg-white border-slate-300 text-slate-600 hover:border-[#7ca51c]"}`}>
         {value==="All"?"All topics":categoryLabels[value]||value}
       </button>)}
     </div>
-    <div className="max-w-4xl mx-auto divide-y divide-slate-200 border-y border-slate-200">
+    <div className="max-w-4xl mx-auto divide-y divide-slate-200 border-y border-white/10">
       {filtered.map((item,index)=><details key={item.id} className="group py-6" open={search.trim().length>0 && index===0}>
         <summary className="flex cursor-pointer list-none items-start justify-between gap-5 font-bold text-[#101923] marker:hidden">
-          <span className="flex gap-4"><span className="text-[#7ca51c] font-black text-xs pt-1">{String(index+1).padStart(2,"0")}</span><span className="text-base md:text-lg leading-7">{item.question}</span></span>
+          <span className="flex gap-4"><span className="text-[#A3E635] font-black text-xs pt-1">{String(index+1).padStart(2,"0")}</span><span className="text-base md:text-lg leading-7">{item.question}</span></span>
           <span className="shrink-0 w-8 h-8 border border-slate-300 flex items-center justify-center text-lg group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
         </summary>
         <div className="pl-9 md:pl-10 pr-2 pt-5">
           <div className="text-sm md:text-base text-slate-600 leading-8 whitespace-pre-line">{item.answer}</div>
           {item.sources?.length>0&&<div className="mt-5 pt-4 border-t border-slate-100">
             <div className="text-[10px] font-black tracking-widest text-slate-400 uppercase mb-2">References</div>
-            <ul className="space-y-1">{item.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#557b10] underline underline-offset-2">{source.title}{source.publisher? ` — ${source.publisher}`:""}</a></li>)}</ul>
+            <ul className="space-y-1">{item.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#A3E635] underline underline-offset-2">{source.title}{source.publisher? ` — ${source.publisher}`:""}</a></li>)}</ul>
           </div>}
         </div>
       </details>)}

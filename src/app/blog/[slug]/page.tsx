@@ -59,15 +59,15 @@ export default async function BlogArticle({params}:Props){
     "inLanguage":locale,
     "keywords":article.tags?.join(", ")
   };
-  return <><Header/><main className="min-h-screen"><article className="container max-w-4xl py-14 md:py-20">
-    <Link href="/blog" className="text-xs font-bold tracking-widest text-slate-500 hover:text-[#789b1e]">← BACK TO BLOG</Link>
-    <div className="mt-9 text-[10px] font-black tracking-widest uppercase text-[#789b1e]">{article.category}</div>
+  return <><Header/><main className="youjiu-public youjiu-blog-article min-h-screen"><article className="container max-w-4xl py-14 md:py-20">
+    <Link href="/blog" className="text-xs font-bold tracking-widest text-slate-400 hover:text-[#A3E635]">← BACK TO BLOG</Link>
+    <div className="mt-9 text-[10px] font-black tracking-widest uppercase text-[#A3E635]">{article.category}</div>
     <h1 className="text-4xl md:text-6xl font-black tracking-tight leading-tight mt-4">{article.title}</h1>
     <p className="text-lg text-slate-500 leading-8 mt-6">{article.excerpt}</p>
     <div className="flex flex-wrap gap-4 text-xs text-slate-500 mt-7"><span>{article.author||"YOUJIU Editorial Team"}</span><span>{publishedDate?new Date(publishedDate).toLocaleDateString(locale):""}</span></div>
     {(article.cover_image||article.image)&&<img src={article.cover_image||article.image||""} alt={article.title} className="w-full max-h-[560px] object-cover mt-10"/>}
     <div className="max-w-3xl mx-auto mt-10"><BlogContent content={article.content||""}/></div>
-    {!!article.tags?.length&&<div className="max-w-3xl mx-auto flex flex-wrap gap-2 mt-10 pt-7 border-t border-slate-200">{article.tags.map(tag=><span key={tag} className="bg-slate-100 text-slate-600 px-3 py-2 text-xs">#{tag}</span>)}</div>}
+    {!!article.tags?.length&&<div className="max-w-3xl mx-auto flex flex-wrap gap-2 mt-10 pt-7 border-t border-white/10">{article.tags.map(tag=><span key={tag} className="bg-slate-100 text-slate-600 px-3 py-2 text-xs">#{tag}</span>)}</div>}
     <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,"\\u003c")}}/>
   </article></main><Footer/></>;
 }
