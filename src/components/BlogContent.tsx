@@ -20,7 +20,7 @@ function inline(text: string) {
       const href = safeHref(linkMatch[2]);
       if (!href) return <React.Fragment key={index}>{linkMatch[1]}</React.Fragment>;
       const external = /^https?:\/\//i.test(href);
-      return <a key={index} href={href} className="text-[#5f8014] underline underline-offset-2 break-words" {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{linkMatch[1]}</a>;
+      return <a key={index} href={href} className="text-[#A3E635] underline underline-offset-2 break-words" {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{linkMatch[1]}</a>;
     }
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
