@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     if (typeof generated.short_description !== "string" || typeof generated.description !== "string" ||
         !Array.isArray(generated.features) || !generated.features.every(x=>typeof x==="string") ||
         typeof generated.seo_title !== "string" || typeof generated.seo_description !== "string" ||
-        (generated.marketing_blocks !== undefined && (!Array.isArray(generated.marketing_blocks) || generated.marketing_blocks.some(b=>!b||typeof b!=="object"||typeof (b as Record<string,unknown>).type!=="string"||typeof (b as Record<string,unknown>).content!=="object")))
+        (generated.marketing_blocks !== undefined && (!Array.isArray(generated.marketing_blocks) || generated.marketing_blocks.some(b=>!b||typeof b!=="object"||typeof (b as Record<string,unknown>).type!=="string"||typeof (b as Record<string,unknown>).content!=="object"))))
       return NextResponse.json({ error: "AI output does not match expected fields." }, { status: 502 });
     return NextResponse.json({ generated, model: MODEL });
   } catch (error) {
