@@ -60,6 +60,7 @@ export default function CRMApp(){
  const [followupDraft,setFollowupDraft]=useState({method:"email",summary:"",next_followup_at:""}),[customerOwnerId,setCustomerOwnerId]=useState(""),[customerEditOwnerId,setCustomerEditOwnerId]=useState("");
  const [products,setProducts]=useState<Product[]>([]),[productPrices,setProductPrices]=useState<ProductPrice[]>([]),[factories,setFactories]=useState<Factory[]>([]),[attributeDefinitions,setAttributeDefinitions]=useState<AttributeDefinition[]>([]),[productSearch,setProductSearch]=useState(""),[productExactModel,setProductExactModel]=useState(""),[productPowerFilter,setProductPowerFilter]=useState(""),[productBatteryFilter,setProductBatteryFilter]=useState(""),[productFactoryFilter,setProductFactoryFilter]=useState(""),[productOpen,setProductOpen]=useState(false),[productImage,setProductImage]=useState<File|null>(null);
  const [productWebsiteRecords,setProductWebsiteRecords]=useState<ProductWebsiteRecord[]>([]);
+ const [productPublicationFilter,setProductPublicationFilter]=useState("all");
  const [productWebsiteBlocks,setProductWebsiteBlocks]=useState<CmsMarketingBlock[]>([]);
  const [newProductWebsiteBlockType,setNewProductWebsiteBlockType]=useState<CmsMarketingBlock["type"]>("story");
  const [productPreviewOpen,setProductPreviewOpen]=useState(false);
@@ -696,8 +697,8 @@ function addQuoteLine(){
   const powerMatch=!productPowerFilter||/power/i.test(specs+" "+custom)&&((specs+" "+custom).toLowerCase().includes(productPowerFilter.toLowerCase()));
   const batteryValues=[...Object.entries(p.specifications||{}),...Object.entries(p.custom_attributes||{})].filter(([k])=>/battery/i.test(k)).map(([,v])=>String(v??"")).join(" ");
   const batteryMatch=!productBatteryFilter||batteryValues.toLowerCase().includes(productBatteryFilter.toLowerCase());
-  return keywordMatch&&exactMatch&&factoryMatch&&powerMatch&&batteryMatch;
- }),[products,productSearch,productExactModel,productPowerFilter,productBatteryFilter,productFactoryFilter]);
+  const website=productWebsiteRecords.find(x=>x.product_id===p.id);const publicationMatch=productPublicationFilter==="all"||(productPublicationFilter==="published"&&p.published)||(productPublicationFilter==="draft"&&!p.published&&Boolean(website))||(productPublicationFilter==="missing"&&!p.published&&!website);return keywordMatch&&exactMatch&&factoryMatch&&powerMatch&&batteryMatch&&publicationMatch;
+ }),[products,productSearch,productExactModel,productPowerFilter,productBatteryFilter,productFactoryFilter,productPublicationFilter,productWebsiteRecords]);
  const menu:Array<{id:Module;label:string;icon:string;roles:Role[]}>=[
   {id:"dashboard",label:"销售看板",icon:"▦",roles:["admin","sales"]},
   {id:"customers",label:"客户与跟进",icon:"◎",roles:["admin","sales"]},
@@ -887,7 +888,7 @@ function addQuoteLine(){
       </div>
      </div>}
      <div className={panel}>
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-3 flex flex-wrap gap-1.5"><button type="button" onClick={()=>setProductPublicationFilter("all")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="all"?"bg-slate-900 text-white":"border border-slate-200 text-slate-600")}>全部 {products.length}</button><button type="button" onClick={()=>setProductPublicationFilter("published")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="published"?"bg-emerald-700 text-white":"border border-slate-200 text-slate-600")}>已发布 {products.filter(p=>p.published).length}</button><button type="button" onClick={()=>setProductPublicationFilter("draft")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="draft"?"bg-amber-600 text-white":"border border-slate-200 text-slate-600")}>官网草稿 {products.filter(p=>!p.published&&productWebsiteRecords.some(w=>w.product_id===p.id)).length}</button><button type="button" onClick={()=>setProductPublicationFilter("missing")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="missing"?"bg-slate-700 text-white":"border border-slate-200 text-slate-600")}>未建内容 {products.filter(p=>!p.published&&!productWebsiteRecords.some(w=>w.product_id===p.id)).length}</button></div><div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
        <label className="text-xs font-semibold text-slate-600">关键词<input value={productSearch} onChange={e=>setProductSearch(e.target.value)} placeholder="名称、型号或分类" className={input+" mt-1"}/></label>
        <label className="text-xs font-semibold text-slate-600">ITEM 精确型号<input value={productExactModel} onChange={e=>setProductExactModel(e.target.value)} placeholder="Exact model code" className={input+" mt-1"}/></label>
        <label className="text-xs font-semibold text-slate-600">功率关键词<input value={productPowerFilter} onChange={e=>setProductPowerFilter(e.target.value)} placeholder="e.g. 1500W" className={input+" mt-1"}/></label>
