@@ -65,7 +65,8 @@ export default function CRMApp(){
  const [schedulePanelOpen,setSchedulePanelOpen]=useState(false);
  const [productWebsiteBlocks,setProductWebsiteBlocks]=useState<CmsMarketingBlock[]>([]);
  const [newProductWebsiteBlockType,setNewProductWebsiteBlockType]=useState<CmsMarketingBlock["type"]>("story");
- const [productPreviewOpen,setProductPreviewOpen]=useState(false);\n const [aiCopyBusy,setAiCopyBusy]=useState(false),[aiCopyMessage,setAiCopyMessage]=useState("");
+ const [productPreviewOpen,setProductPreviewOpen]=useState(false);
+ const [aiCopyBusy,setAiCopyBusy]=useState(false),[aiCopyMessage,setAiCopyMessage]=useState("");
  const [productDraft,setProductDraft]=useState({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
  const [productCustomAttributes,setProductCustomAttributes]=useState<Record<string,unknown>>({});
  const [attributeOpen,setAttributeOpen]=useState(false),[attributeDraft,setAttributeDraft]=useState({factory_id:"",field_key:"",label:"",data_type:"text" as "text"|"number"|"select",options:"",is_required:false,sort_order:"0"});
@@ -121,7 +122,17 @@ export default function CRMApp(){
   return()=>{active=false;};
  },[establish]);
 
- async function generateProductWebsiteCopy(){\n  if(!token||!productDraft.name.trim()){setAiCopyMessage("请先填写产品名称，并保持登录状态。");return;}\n  setAiCopyBusy(true);setAiCopyMessage("");\n  try{const facts={name:productDraft.name,model_code:productDraft.model_code,category:productDraft.category,short_description:productDraft.short_description,description:productDraft.description,specifications:productDraft.specifications_text.split("\\n").filter(Boolean),features:productDraft.features_text.split("\\n").filter(Boolean),certifications:productDraft.certifications_text.split("\\n").filter(Boolean),custom_attributes:productCustomAttributes,hero_image:productDraft.hero_image,gallery:productDraft.gallery_text.split("\\n").filter(Boolean)};const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:facts})});const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};if(!response.ok||!data.generated)throw new Error(data.error||"生成失败");const g=data.generated;setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,features_text:Array.isArray(g.features)?g.features.join("\\n"):v.features_text,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));if(Array.isArray(g.marketing_blocks)&&g.marketing_blocks.length)setProductWebsiteBlocks(g.marketing_blocks);setAiCopyMessage("已生成并填入编辑器。请核实技术事实，保存为草稿后再审核发布。");}catch(e){setAiCopyMessage(e instanceof Error?e.message:"AI内容生成失败。");}finally{setAiCopyBusy(false);}\n }\n async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{const r=await fetch(API+"/functions/v1/crm-login",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({username:email.trim(),password}),cache:"no-store"});const j=await r.json() as {access_token?:string;refresh_token?:string;error?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error(j.error||"账号或密码错误。");await establish(j.access_token,j.refresh_token);}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
+ async function generateProductWebsiteCopy(){
+  if(!token||!productDraft.name.trim()){setAiCopyMessage("请先填写产品名称，并保持登录状态。");return;}
+  setAiCopyBusy(true);setAiCopyMessage("");
+  try{const facts={name:productDraft.name,model_code:productDraft.model_code,category:productDraft.category,short_description:productDraft.short_description,description:productDraft.description,specifications:productDraft.specifications_text.split("\
+").filter(Boolean),features:productDraft.features_text.split("\
+").filter(Boolean),certifications:productDraft.certifications_text.split("\
+").filter(Boolean),custom_attributes:productCustomAttributes,hero_image:productDraft.hero_image,gallery:productDraft.gallery_text.split("\
+").filter(Boolean)};const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:facts})});const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};if(!response.ok||!data.generated)throw new Error(data.error||"生成失败");const g=data.generated;setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,features_text:Array.isArray(g.features)?g.features.join("\
+"):v.features_text,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));if(Array.isArray(g.marketing_blocks)&&g.marketing_blocks.length)setProductWebsiteBlocks(g.marketing_blocks);setAiCopyMessage("已生成并填入编辑器。请核实技术事实，保存为草稿后再审核发布。");}catch(e){setAiCopyMessage(e instanceof Error?e.message:"AI内容生成失败。");}finally{setAiCopyBusy(false);}
+ }
+ async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{const r=await fetch(API+"/functions/v1/crm-login",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({username:email.trim(),password}),cache:"no-store"});const j=await r.json() as {access_token?:string;refresh_token?:string;error?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error(j.error||"账号或密码错误。");await establish(j.access_token,j.refresh_token);}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
  async function logout(){try{if(token)await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+token}});}finally{localStorage.removeItem(SESSION_KEY);setToken("");setUserId("");setProfile(null);setCustomers([]);setProducts([]);setSelected(null);setNotice("已安全退出。");}}
 
  const loadDashboard=useCallback(async()=>{try{
@@ -333,9 +344,13 @@ export default function CRMApp(){
   setProductDraft({
    id:product.id,name:product.name,model_code:product.model_code||"",category:product.category,factory_id:product.factory_id||"",
    short_description:product.short_description||"",description:product.description||"",hero_image:product.hero_image||product.image||"",
-   gallery_text:(product.gallery||[]).join("\n"),
-   specifications_text:Object.entries(product.specifications||{}).map(([k,v])=>k+": "+v).join("\n"),
-   features_text:(product.features||[]).join("\n"),certifications_text:(product.certifications||[]).join("\n"),
+   gallery_text:(product.gallery||[]).join("
+"),
+   specifications_text:Object.entries(product.specifications||{}).map(([k,v])=>k+": "+v).join("
+"),
+   features_text:(product.features||[]).join("
+"),certifications_text:(product.certifications||[]).join("
+"),
    featured:Boolean(product.featured),sort_order:String(product.sort_order??0),seo_title:product.seo_title||"",seo_description:product.seo_description||"",
    skd_price_usd:p?.skd_price_usd==null?"":String(p.skd_price_usd),skd_price_cny:p?.skd_price_cny==null?"":String(p.skd_price_cny),
    ckd_price_usd:p?.ckd_price_usd==null?"":String(p.ckd_price_usd),ckd_price_cny:p?.ckd_price_cny==null?"":String(p.ckd_price_cny),
@@ -402,7 +417,8 @@ export default function CRMApp(){
    const id=productDraft.id||crypto.randomUUID();
    const factoryId=profile.role==="factory"?profile.factory_id:productDraft.factory_id;
    if(!factoryId)throw new Error("请先选择所属工厂，工厂账号自动使用本厂。");
-   const parseLines=(value:string)=>value.split("\n").map(x=>x.trim()).filter(Boolean);
+   const parseLines=(value:string)=>value.split("
+").map(x=>x.trim()).filter(Boolean);
    const specifications=Object.fromEntries(parseLines(productDraft.specifications_text).map(line=>{
     const i=line.indexOf(":");return i<0?[line,""]:[line.slice(0,i).trim(),line.slice(i+1).trim()];
    }).filter(([k])=>Boolean(k)));
@@ -655,7 +671,8 @@ async function openQuote(quote:Quote){
     "Payment Terms: "+String(selectedQuote.payment_terms||""),
     "","Please review the quotation PDF and let us know your comments.","",
     "Best regards,",String(selectedQuote.seller_snapshot?.company_name||"YOUJIU")
-   ].join("\n");
+   ].join("
+");
    setBusy(true);setError("");
    try{
     await req("crm_quote_email_logs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({quote_id:selectedQuote.id,customer_id:selectedQuote.customer_id,logged_by:userId,recipient,subject,body,method:"email_client",sent_at:new Date().toISOString(),metadata:{delivery_confirmed:false,note:"Email draft opened in the user's mail client; actual sending is not confirmed."}})});
@@ -808,7 +825,8 @@ function addQuoteLine(){
      </div>
      {productOpen&&<form onSubmit={saveProduct} className={panel+" space-y-5"}>
       <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">{productDraft.id?"编辑产品":"新增工厂产品"}</h3><p className="mt-1 text-xs text-slate-500">CRM 是唯一产品资料入口。官网内容独立保存为草稿，需管理员发布后才更新线上页面。</p></div><div className="flex gap-2"><button type="button" onClick={()=>setProductPreviewOpen(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">预览官网内容</button><button type="button" onClick={()=>setProductOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭</button></div></div>
-      <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-indigo-900">AI 产品内容生成</h4><p className="text-xs text-slate-500">生成英文详情、SEO、卖点及官网模块草稿；不自动发布。</p></div><button type="button" disabled={aiCopyBusy||!productDraft.name.trim()} onClick={()=>void generateProductWebsiteCopy()} className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{aiCopyBusy?"生成中…":"✨ 生成 / 更新内容"}</button></div>{aiCopyMessage&&<p className="mt-2 text-xs text-indigo-800">{aiCopyMessage}</p>}</div>\n      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-indigo-900">AI 产品内容生成</h4><p className="text-xs text-slate-500">生成英文详情、SEO、卖点及官网模块草稿；不自动发布。</p></div><button type="button" disabled={aiCopyBusy||!productDraft.name.trim()} onClick={()=>void generateProductWebsiteCopy()} className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{aiCopyBusy?"生成中…":"✨ 生成 / 更新内容"}</button></div>{aiCopyMessage&&<p className="mt-2 text-xs text-indigo-800">{aiCopyMessage}</p>}</div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
        <label className="text-sm font-semibold">产品名称<input required className={input+" mt-1.5"} value={productDraft.name} onChange={e=>setProductDraft(v=>({...v,name:e.target.value}))}/></label>
        <label className="text-sm font-semibold">ITEM 型号<input required className={input+" mt-1.5"} value={productDraft.model_code} onChange={e=>setProductDraft(v=>({...v,model_code:e.target.value}))}/></label>
        <label className="text-sm font-semibold">产品分类<select className={input+" mt-1.5"} value={productDraft.category} onChange={e=>setProductDraft(v=>({...v,category:e.target.value}))}>{cats.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
@@ -829,7 +847,9 @@ function addQuoteLine(){
       <div className="border-t border-slate-200 pt-4">
        <h4 className="font-bold">技术参数与卖点</h4>
        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">技术参数（每行：参数名: 参数值）<textarea rows={6} value={productDraft.specifications_text} onChange={e=>setProductDraft(v=>({...v,specifications_text:e.target.value}))} placeholder={"Motor Power: 1500W\nRated Voltage: 72V\nBattery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
+        <label className="text-sm">技术参数（每行：参数名: 参数值）<textarea rows={6} value={productDraft.specifications_text} onChange={e=>setProductDraft(v=>({...v,specifications_text:e.target.value}))} placeholder={"Motor Power: 1500W
+Rated Voltage: 72V
+Battery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
         <label className="text-sm">产品卖点（每行一项）<textarea rows={6} value={productDraft.features_text} onChange={e=>setProductDraft(v=>({...v,features_text:e.target.value}))} className={input+" mt-1"}/></label>
         <label className="text-sm sm:col-span-2">证书 / 文件（只填写已核实资料，每行一项）<textarea rows={3} value={productDraft.certifications_text} onChange={e=>setProductDraft(v=>({...v,certifications_text:e.target.value}))} className={input+" mt-1"}/></label>
        </div>
@@ -847,7 +867,11 @@ function addQuoteLine(){
           {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">图片 URL<input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="https://..." className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
           {block.type==="video"&&<label className="text-sm sm:col-span-2">YouTube / Vimeo 视频链接<input value={block.content.video_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"video_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={input+" mt-1.5"}/></label>}
           {block.type==="comparison_table"&&<label className="text-sm sm:col-span-2">表格表头（用 | 分隔）<input value={block.content.headers||""} onChange={e=>updateProductWebsiteBlock(block.id,"headers",e.target.value)} placeholder="Parameter | This model | Alternative" className={input+" mt-1.5"}/></label>}
-          {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W\nRange | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching\nDurable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
+          {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer
+Question | Answer":block.type==="downloads"?"Specification Sheet | https://...
+User Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W
+Range | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching
+Durable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
           {block.type==="cta"&&<><label className="text-sm">按钮文字<input value={block.content.button_label||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_label",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">按钮链接<input value={block.content.button_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_url",e.target.value)} placeholder="/inquiry" className={input+" mt-1.5"}/></label></>}
          </div>
         </section>)}
