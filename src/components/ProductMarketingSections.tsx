@@ -37,7 +37,7 @@ export default function ProductMarketingSections({ blocks }: Props) {
   const visible = (blocks || []).filter((block) => block.enabled !== false).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
   if (!visible.length) return null;
 
-  return <div className="product-marketing-content">
+  return <div className="product-marketing-content youjiu-content-preview">
     {visible.map((block) => {
       const c = block.content || {};
       const title = c.title || "";
