@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- existing workflow payloads use dynamic Supabase JSON; validated by runtime guards */
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
