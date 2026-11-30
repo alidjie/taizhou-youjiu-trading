@@ -890,10 +890,10 @@ function addQuoteLine(){
       </div>
      </form>}
      {productPreviewOpen&&productOpen&&<div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/80 p-3 sm:p-8">
-      <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"><div><h3 className="font-bold">官网产品内容预览</h3><p className="text-xs text-slate-500">显示当前编辑器中的营销模块；保存后仍需管理员发布才会影响正式网站。</p></div><button type="button" onClick={()=>setProductPreviewOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭预览</button></div>
-       <div className="bg-[#101923] px-6 py-10 text-white"><div className="mx-auto max-w-5xl"><div className="eyebrow !text-[#b8ed36] mb-3">{productDraft.model_code||"PRODUCT MODEL"}</div><h1 className="text-3xl md:text-5xl font-black">{productDraft.name||"Product name"}</h1><p className="mt-4 max-w-3xl text-slate-300 leading-7 whitespace-pre-line">{productDraft.short_description||"Short product introduction"}</p></div></div>
-       <div className="container mx-auto max-w-6xl px-4 py-8"><h2 className="text-2xl font-black text-[#101923]">Product overview</h2><p className="mt-3 max-w-4xl whitespace-pre-line text-slate-600 leading-7">{productDraft.description||"Product description"}</p></div>
+      <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-white/10 bg-[#07111F] text-white shadow-2xl">
+       <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#0B1726] px-5 py-4"><div><h3 className="font-bold text-white">官网产品内容预览</h3><p className="text-xs text-slate-400">显示当前编辑器中的营销模块；保存后仍需管理员发布才会影响正式网站。</p></div><button type="button" onClick={()=>setProductPreviewOpen(false)} className="rounded-lg border border-white/20 px-3 py-2 text-sm text-white hover:border-[#A3E635]">关闭预览</button></div>
+       <div className="bg-[#07111F] px-6 py-10 text-white"><div className="mx-auto max-w-5xl"><div className="eyebrow !text-[#A3E635] mb-3">{productDraft.model_code||"PRODUCT MODEL"}</div><h1 className="text-3xl md:text-5xl font-black">{productDraft.name||"Product name"}</h1><p className="mt-4 max-w-3xl text-slate-300 leading-7 whitespace-pre-line">{productDraft.short_description||"Short product introduction"}</p></div></div>
+       <div className="container mx-auto max-w-6xl px-4 py-8 text-white"><h2 className="text-2xl font-black text-white">Product overview</h2><p className="mt-3 max-w-4xl whitespace-pre-line text-[#bdc9d8] leading-7">{productDraft.description||"Product description"}</p></div>
        <ProductMarketingSections blocks={productWebsiteBlocks}/>
       </div>
      </div>}
