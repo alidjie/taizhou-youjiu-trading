@@ -24,7 +24,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json() as { product?: Record<string, unknown>; target?: string; keywords?: string[] };
     if (!body.product || typeof body.product !== "object" || Array.isArray(body.product))
       return NextResponse.json({ error: "Product data required." }, { status: 400 });
-    const target = ["all","description","seo","faq"].includes(body.target||"") ? (body.target||"all") : "all";\n    const keywords = Array.isArray(body.keywords) ? body.keywords.filter(k=>typeof k==="string").slice(0,12).join(", ") : "";\n    const productData = JSON.stringify(body.product);
+    const target = ["all","description","seo","faq"].includes(body.target||"") ? (body.target||"all") : "all";
+    const keywords = Array.isArray(body.keywords) ? body.keywords.filter(k=>typeof k==="string").slice(0,12).join(", ") : "";
+    const productData = JSON.stringify(body.product);
     if (productData.length > MAX_INPUT_CHARS) return NextResponse.json({ error: "Product input is too large." }, { status: 413 });
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "GEMINI_API_KEY is not configured." }, { status: 503 });
