@@ -470,7 +470,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
   if(!window.confirm(`确认将产品“${product.name}”${actionText}？${publish?"发布后访客将看到已审核的官网版本。":"撤回后网站将不再显示该产品，CRM 档案和内部价格保留。"}`))return;
   setBusy(true);setError("");setNotice("");
   try{
-   if(publish){await req("rpc/crm_publish_product_website_content",{method:"POST",body:JSON.stringify({p_product_id:product.id})});const verification=await req<any>("rpc/crm_verify_product_publication",{method:"POST",body:JSON.stringify({p_product_id:product.id})});if(!verification.consistent)throw new Error("发布后核验失败：网站版本与批准快照不一致，已记录异常，不能报告发布成功。");}
+   if(publish){const publication=await req<any>("rpc/crm_publish_product_website_content",{method:"POST",body:JSON.stringify({p_product_id:product.id})});if(publication?.published!==true)throw new Error(publication?.error||"发布失败，数据库已记录异常。");const verification=await req<any>("rpc/crm_verify_product_publication",{method:"POST",body:JSON.stringify({p_product_id:product.id})});if(!verification.consistent)throw new Error("发布后核验失败：网站版本与批准快照不一致，已记录异常，不能报告发布成功。");}
    else await req("rpc/crm_unpublish_product_website_content",{method:"POST",body:JSON.stringify({p_product_id:product.id})});
    await loadProducts();
    setNotice(publish?"官网已发布，且数据库核验确认网站版本与批准版本一致。":"产品已从网站撤回；CRM 产品档案和内部价格均予以保留。");
