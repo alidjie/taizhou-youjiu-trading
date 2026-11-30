@@ -802,6 +802,7 @@ function addQuoteLine(){
       <div><h2 className="text-xl font-black">产品库 / 工厂报价维护</h2><p className="mt-1 text-sm text-slate-500">工厂仅维护本厂产品和价格；销售员只读产品库；管理员管理全部工厂产品。</p></div>
       {profile.role!=="sales"&&<button onClick={resetProductDraft} className={btn}>＋ 新增产品</button>}
      </div>
+     {profile.role!=="sales"&&<ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{setError(kind==="error"?message:"");setNotice(kind==="notice"?message:"");}}/>}
      {profile.role!=="sales"&&<div className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">产品自定义属性</h3><p className="mt-1 text-xs text-slate-500">支持单行文本、数值和下拉单选。属性按工厂隔离，并写入产品自定义属性字段。</p></div><button type="button" onClick={()=>setAttributeOpen(v=>!v)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{attributeOpen?"收起":"＋ 管理属性字段"}</button></div>
       {attributeOpen&&<form onSubmit={saveAttributeDefinition} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -919,7 +920,6 @@ function addQuoteLine(){
        </tbody>
       </table></div>
      </div>
-     {profile.role!=="sales"&&<ProductBulkTools token={token} role={profile.role} products={products} onReload={loadProducts} onMessage={(kind,message)=>{setError(kind==="error"?message:"");setNotice(kind==="notice"?message:"");}}/>}
     </div>}
     {module==="quotes"&&profile.role!=="factory"&&<div className="space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">报价单管理</h2><p className="mt-1 text-sm text-slate-500">从客户档案和工厂产品价格创建 SKD / CKD、多币种报价。草稿保存后可检查并继续推进。</p></div><button onClick={()=>{setQuoteOpen(!quoteOpen);setQuoteItems([]);setError("");}} disabled={!customers.length||!products.length} className={btn}>＋ 新建报价</button></div>
