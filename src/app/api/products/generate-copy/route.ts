@@ -39,11 +39,7 @@ export async function POST(request: NextRequest) {
     let generated: Record<string, unknown>;
     try { generated = JSON.parse(text) as Record<string, unknown>; }
     catch { return NextResponse.json({ error: "AI returned invalid JSON." }, { status: 502 }); }
-    if (typeof generated.short_description !== "string" || typeof generated.description !== "string" ||
-        !Array.isArray(generated.features) || !generated.features.every(x=>typeof x==="string") ||
-        typeof generated.seo_title !== "string" || typeof generated.seo_description !== "string")
-      return NextResponse.json({ error: "AI output does not match expected fields." }, { status: 502 });
-    return NextResponse.json({ generated, model: MODEL });
+    if (typeof generated.short_description !== "string" || typeof generated.description !== "string" ||\n        !Array.isArray(generated.features) || !generated.features.every(x=>typeof x==="string") ||\n        typeof generated.seo_title !== "string" || typeof generated.seo_description !== "string" ||\n        (generated.marketing_blocks !== undefined && (!Array.isArray(generated.marketing_blocks) || generated.marketing_blocks.some(b=>!b||typeof b!=="object"||typeof (b as Record<string,unknown>).type!=="string"||typeof (b as Record<string,unknown>).content!=="object")))\n      return NextResponse.json({ error: "AI output does not match expected fields." }, { status: 502 });\n    return NextResponse.json({ generated, model: MODEL });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Generation failed." }, { status: 500 });
   }
