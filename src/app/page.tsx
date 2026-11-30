@@ -50,10 +50,10 @@ export default async function Home() {
   const hero = { ...fallbackHero, ...heroContent };
   const why = { eyebrow: "WHY YOUJIU", headline: "More than a supplier. A partner in execution.", body: "We coordinate product sourcing and manufacturing resources to help overseas buyers build competitive mobility businesses with dependable product and component support.", ...whyContent };
   const cta = { eyebrow: "LET'S BUILD YOUR MARKET", headline: "Looking for a reliable mobility supply partner?", primary_label: "Send Your Inquiry", primary_href: "/inquiry", ...ctaContent };
-  return <><Header/><main>
+  return <><Header/><main className="youjiu-public youjiu-home">
     <section className="hero"><Image src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=2200&q=85" alt="" fill priority quality={75} sizes="100vw" className="hero-media object-cover object-[center_55%]" /><div className="container hero-grid"><div className="max-w-[650px] py-20">
-      <div className="eyebrow !text-[#b8ed36] mb-7">{hero.eyebrow}</div>
-      <h1 className="text-5xl md:text-[76px] leading-[.98] tracking-[-.055em] font-black">{hero.headline_before}<br/><span className="text-[#b8ed36]">{hero.headline_accent}</span><br/>{hero.headline_after}</h1>
+      <div className="eyebrow !text-[#A3E635] mb-7">{hero.eyebrow}</div>
+      <h1 className="text-5xl md:text-[76px] leading-[.98] tracking-[-.055em] font-black">{hero.headline_before}<br/><span className="text-[#A3E635]">{hero.headline_accent}</span>{hero.headline_after && <><br/>{hero.headline_after}</>}</h1>
       <p className="text-slate-300 text-base md:text-lg leading-8 max-w-xl mt-8 whitespace-pre-line">{hero.body}</p>
       <div className="flex flex-wrap gap-3 mt-9"><Link href={hero.primary_href || "/products"} className="btn-primary">{hero.primary_label || "Explore Products"} <span>↗</span></Link><Link href={hero.secondary_href || "/inquiry"} className="btn-outline">{hero.secondary_label || "Talk to Our Team"}</Link></div>
       <div className="mt-14 flex items-center gap-4 text-[10px] tracking-[.2em] text-slate-400 uppercase"><span className="w-10 h-px bg-[#b8ed36]"/> Engineered supply. Global ambition.</div>
