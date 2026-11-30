@@ -797,7 +797,7 @@ function addQuoteLine(){
       </div>}
      </div>}
 
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    {module==="products"&&<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
      <section className="min-w-0 space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-black">产品库 / 工厂报价维护</h2><p className="mt-1 text-sm text-slate-500">工厂仅维护本厂产品和价格；销售员只读产品库；管理员管理全部工厂产品。</p></div>
