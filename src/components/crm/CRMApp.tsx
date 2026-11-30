@@ -349,7 +349,7 @@ export default function CRMApp(){
    packing_quantity_40hq:p?.packing_quantity_40hq==null?"":String(p.packing_quantity_40hq)
   });
   setProductCustomAttributes(product.custom_attributes||{});
-  setProductImage(null);setProductOpen(true);setError("");setNotice("");
+  setProductImage(null);setProductOpen(true);setError("");setNotice("");void loadProductWorkflow(product.id);
  }
  function updateProductWebsiteBlock(blockId:string,key:string,value:string){
   setProductWebsiteBlocks(rows=>rows.map(block=>block.id===blockId?{...block,content:{...block.content,[key]:value}}:block));
@@ -469,10 +469,10 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
   if(!window.confirm(`确认将产品“${product.name}”${actionText}？${publish?"发布后访客将看到已审核的官网版本。":"撤回后网站将不再显示该产品，CRM 档案和内部价格保留。"}`))return;
   setBusy(true);setError("");setNotice("");
   try{
-   if(publish)await req("rpc/crm_publish_product_website_content",{method:"POST",body:JSON.stringify({p_product_id:product.id})});
+   if(publish){await req("rpc/crm_publish_product_website_content",{method:"POST",body:JSON.stringify({p_product_id:product.id})});const verification=await req<any>("rpc/crm_verify_product_publication",{method:"POST",body:JSON.stringify({p_product_id:product.id})});if(!verification.consistent)throw new Error("发布后核验失败：网站版本与批准快照不一致，已记录异常，不能报告发布成功。");}
    else await req("rpc/crm_unpublish_product_website_content",{method:"POST",body:JSON.stringify({p_product_id:product.id})});
    await loadProducts();
-   setNotice(publish?"官网产品内容已发布。":"产品已从网站撤回；CRM 产品档案和内部价格均予以保留。");
+   setNotice(publish?"官网已发布，且数据库核验确认网站版本与批准版本一致。":"产品已从网站撤回；CRM 产品档案和内部价格均予以保留。");
   }catch(e){setError(e instanceof Error?e.message:"产品网站发布操作失败。请确认草稿完整并检查管理员权限。");}
   finally{setBusy(false);}
  }
