@@ -919,7 +919,7 @@ function addQuoteLine(){
        </tbody>
       </table></div>
      </div>
-     {profile.role!=="sales"&&<ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{setError(kind==="error"?message:"");setNotice(kind==="notice"?message:"");}}/>}
+     {profile.role!=="sales"&&<ProductBulkTools token={token} role={profile.role} products={products} onReload={loadProducts} onMessage={(kind,message)=>{setError(kind==="error"?message:"");setNotice(kind==="notice"?message:"");}}/>}
     </div>}
     {module==="quotes"&&profile.role!=="factory"&&<div className="space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">报价单管理</h2><p className="mt-1 text-sm text-slate-500">从客户档案和工厂产品价格创建 SKD / CKD、多币种报价。草稿保存后可检查并继续推进。</p></div><button onClick={()=>{setQuoteOpen(!quoteOpen);setQuoteItems([]);setError("");}} disabled={!customers.length||!products.length} className={btn}>＋ 新建报价</button></div>
