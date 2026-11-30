@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductMarketingSections from "../ProductMarketingSections";
+import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
 
@@ -799,6 +800,7 @@ function addQuoteLine(){
     {module==="products"&&<div className="space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-black">产品库 / 工厂报价维护</h2><p className="mt-1 text-sm text-slate-500">工厂仅维护本厂产品和价格；销售员只读产品库；管理员管理全部工厂产品。</p></div>
+     <ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/>
       {profile.role!=="sales"&&<button onClick={resetProductDraft} className={btn}>＋ 新增产品</button>}
      </div>
      {profile.role!=="sales"&&<div className={panel}>
