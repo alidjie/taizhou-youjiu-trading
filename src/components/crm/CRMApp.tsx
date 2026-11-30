@@ -125,7 +125,7 @@ export default function CRMApp(){
  async function generateProductWebsiteCopy(){
   if(!token||!productDraft.name.trim()){setAiCopyMessage("请先填写产品名称，并保持登录状态。");return;}
   setAiCopyBusy(true);setAiCopyMessage("");
-  try{const facts={name:productDraft.name,model_code:productDraft.model_code,category:productDraft.category,short_description:productDraft.short_description,description:productDraft.description,specifications:productDraft.specifications_text.split(""\\n").filter(Boolean),features:productDraft.features_text.split(""\\n").filter(Boolean),certifications:productDraft.certifications_text.split(""\\n").filter(Boolean),custom_attributes:productCustomAttributes,hero_image:productDraft.hero_image,gallery:productDraft.gallery_text.split(""\\n").filter(Boolean)};const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:facts})});const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};if(!response.ok||!data.generated)throw new Error(data.error||"生成失败");const g=data.generated;setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,features_text:Array.isArray(g.features)?g.features.join(""\\n"):v.features_text,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));if(Array.isArray(g.marketing_blocks)&&g.marketing_blocks.length)setProductWebsiteBlocks(g.marketing_blocks);setAiCopyMessage("已生成并填入编辑器。请核实技术事实，保存为草稿后再审核发布。");}catch(e){setAiCopyMessage(e instanceof Error?e.message:"AI内容生成失败。");}finally{setAiCopyBusy(false);}
+  try{const facts={name:productDraft.name,model_code:productDraft.model_code,category:productDraft.category,short_description:productDraft.short_description,description:productDraft.description,specifications:productDraft.specifications_text.split("\\n").filter(Boolean),features:productDraft.features_text.split("\\n").filter(Boolean),certifications:productDraft.certifications_text.split("\\n").filter(Boolean),custom_attributes:productCustomAttributes,hero_image:productDraft.hero_image,gallery:productDraft.gallery_text.split("\\n").filter(Boolean)};const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:facts})});const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};if(!response.ok||!data.generated)throw new Error(data.error||"生成失败");const g=data.generated;setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,features_text:Array.isArray(g.features)?g.features.join("\\n"):v.features_text,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));if(Array.isArray(g.marketing_blocks)&&g.marketing_blocks.length)setProductWebsiteBlocks(g.marketing_blocks);setAiCopyMessage("已生成并填入编辑器。请核实技术事实，保存为草稿后再审核发布。");}catch(e){setAiCopyMessage(e instanceof Error?e.message:"AI内容生成失败。");}finally{setAiCopyBusy(false);}
  }
  async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{const r=await fetch(API+"/functions/v1/crm-login",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({username:email.trim(),password}),cache:"no-store"});const j=await r.json() as {access_token?:string;refresh_token?:string;error?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error(j.error||"账号或密码错误。");await establish(j.access_token,j.refresh_token);}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
  async function logout(){try{if(token)await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+token}});}finally{localStorage.removeItem(SESSION_KEY);setToken("");setUserId("");setProfile(null);setCustomers([]);setProducts([]);setSelected(null);setNotice("已安全退出。");}}
@@ -339,13 +339,9 @@ export default function CRMApp(){
   setProductDraft({
    id:product.id,name:product.name,model_code:product.model_code||"",category:product.category,factory_id:product.factory_id||"",
    short_description:product.short_description||"",description:product.description||"",hero_image:product.hero_image||product.image||"",
-   gallery_text:(product.gallery||[]).join("
-"),
-   specifications_text:Object.entries(product.specifications||{}).map(([k,v])=>k+": "+v).join("
-"),
-   features_text:(product.features||[]).join("
-"),certifications_text:(product.certifications||[]).join("
-"),
+   gallery_text:(product.gallery||[]).join("\\n"),
+   specifications_text:Object.entries(product.specifications||{}).map(([k,v])=>k+": "+v).join("\\n"),
+   features_text:(product.features||[]).join("\\n"),certifications_text:(product.certifications||[]).join("\\n"),
    featured:Boolean(product.featured),sort_order:String(product.sort_order??0),seo_title:product.seo_title||"",seo_description:product.seo_description||"",
    skd_price_usd:p?.skd_price_usd==null?"":String(p.skd_price_usd),skd_price_cny:p?.skd_price_cny==null?"":String(p.skd_price_cny),
    ckd_price_usd:p?.ckd_price_usd==null?"":String(p.ckd_price_usd),ckd_price_cny:p?.ckd_price_cny==null?"":String(p.ckd_price_cny),
@@ -666,8 +662,7 @@ async function openQuote(quote:Quote){
     "Payment Terms: "+String(selectedQuote.payment_terms||""),
     "","Please review the quotation PDF and let us know your comments.","",
     "Best regards,",String(selectedQuote.seller_snapshot?.company_name||"YOUJIU")
-   ].join("
-");
+   ].join("\\n");
    setBusy(true);setError("");
    try{
     await req("crm_quote_email_logs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({quote_id:selectedQuote.id,customer_id:selectedQuote.customer_id,logged_by:userId,recipient,subject,body,method:"email_client",sent_at:new Date().toISOString(),metadata:{delivery_confirmed:false,note:"Email draft opened in the user's mail client; actual sending is not confirmed."}})});
