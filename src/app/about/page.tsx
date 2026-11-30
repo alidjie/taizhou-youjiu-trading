@@ -21,7 +21,7 @@ export default async function About() {
   const hero = { ...fallbacks.hero, ...heroContent };
   const intro = { ...fallbacks.intro, ...introContent };
   const quality = { ...fallbacks.quality, ...qualityContent };
-  return <><Header/><main>
+  return <><Header/><main className="youjiu-public">
     <section className="bg-[#101923] text-white py-24"><div className="container"><div className="eyebrow !text-[#b8ed36] mb-5">{hero.eyebrow}</div><h1 className="text-5xl md:text-6xl font-black max-w-3xl whitespace-pre-line">{hero.headline}</h1><p className="text-slate-300 leading-8 max-w-2xl mt-7 whitespace-pre-line">{hero.body}</p></div></section>
     <section className="container py-20 grid md:grid-cols-2 gap-12 items-center"><img src={intro.image_url} alt="Industrial manufacturing" className="w-full aspect-[4/3] object-cover"/><div><div className="eyebrow mb-4">{intro.eyebrow}</div><h2 className="section-title whitespace-pre-line">{intro.headline}</h2><p className="text-slate-500 leading-8 mt-6 whitespace-pre-line">{intro.body}</p><p className="text-slate-500 leading-8 mt-4 whitespace-pre-line">{intro.secondary_body}</p></div></section>
     <section className="bg-[#e9edef] py-20"><div className="container"><div className="eyebrow mb-4">{quality.eyebrow}</div><h2 className="section-title whitespace-pre-line">{quality.headline}</h2><p className="text-slate-600 mt-5 max-w-2xl leading-7 whitespace-pre-line">{quality.body}</p><Link href={quality.primary_href || "/inquiry"} className="btn-primary mt-8">{quality.primary_label || "Discuss Your Requirements"} ↗</Link></div></section>
