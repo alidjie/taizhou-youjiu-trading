@@ -3,7 +3,15 @@ import { useMemo, useState } from "react";
 type P={id:string;name:string;slug:string;model_code:string|null;category:string;hero_image:string|null;image:string|null;gallery?:string[];published:boolean;featured?:boolean};
 type F={id:string;name:string;factory_code:string;status:string};
 type Row={name:string;model_code:string;category:string;factory_id:string;short_description:string;description:string;hero_image:string;gallery:string;specifications:string;features:string;certifications:string;skd_price_usd:string;skd_price_cny:string;ckd_price_usd:string;ckd_price_cny:string;packing_quantity_40hq:string;sort_order:string};
-declare global{interface Window{XLSX?:any}}
+type XlsxWorksheet = Record<string, unknown>;
+type XlsxWorkbook = { SheetNames: string[]; Sheets: Record<string, XlsxWorksheet> };
+type XlsxLibrary = {
+ read: (data: ArrayBuffer, options: { type: "array" }) => XlsxWorkbook;
+ utils: {
+  sheet_to_json: <T>(sheet: XlsxWorksheet, options: { defval: string; raw: boolean }) => T[];
+ };
+};
+declare global { interface Window { XLSX?: XlsxLibrary } }
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const slug=(s:string)=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
