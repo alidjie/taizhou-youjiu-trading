@@ -174,3 +174,40 @@ button, input, textarea, select { font: inherit; }
 }
 html[dir="rtl"] body { direction: rtl; }
 html[dir="rtl"] .site-header-inner, html[dir="rtl"] .site-header-actions, html[dir="rtl"] .desktop-primary-nav { direction: rtl; }
+
+
+/* Public marketing pages inherit the same dark, high-contrast YOUJIU surface system. */
+.youjiu-public { color: var(--yu-text); background: var(--yu-bg); }
+.youjiu-public .bg-white { background: var(--yu-surface) !important; color: var(--yu-text); }
+.youjiu-public .bg-slate-50,
+.youjiu-public .bg-slate-100 { background: var(--yu-surface-soft) !important; }
+.youjiu-public [class*="border-slate-"] { border-color: var(--yu-border) !important; }
+.youjiu-public .text-slate-900,
+.youjiu-public .text-\[\\#101923\] { color: var(--yu-text) !important; }
+.youjiu-public .text-slate-700,
+.youjiu-public .text-slate-600 { color: #bdc9d8 !important; }
+.youjiu-public .text-slate-500 { color: var(--yu-muted) !important; }
+.youjiu-public .text-slate-400 { color: #8497ad !important; }
+.youjiu-public .bg-\[\\#eef1f1\],
+.youjiu-public .bg-\[\\#f2f4f4\],
+.youjiu-public .bg-\[\\#f7f8f6\] { background: var(--yu-surface) !important; }
+.youjiu-public input,
+.youjiu-public select,
+.youjiu-public textarea {
+  background: var(--yu-surface); color: var(--yu-text);
+  border-color: var(--yu-border);
+}
+.youjiu-public input::placeholder,
+.youjiu-public textarea::placeholder { color: #8497ad; }
+.youjiu-public table th { background: var(--yu-surface-soft); color: var(--yu-muted); }
+.youjiu-public table td { border-color: var(--yu-border); }
+.youjiu-public .youjiu-card { background: linear-gradient(155deg, var(--yu-surface), #0a1524); }
+.youjiu-blog-list article { overflow: hidden; border-radius: var(--yu-radius-md); transition: border-color .2s, transform .2s; }
+.youjiu-blog-list article:hover { border-color: rgba(163,230,53,.5); transform: translateY(-3px); }
+.youjiu-blog-article article > img { border-radius: var(--yu-radius-md); }
+.youjiu-blog-article article > div > div:last-child { border-color: var(--yu-border); }
+.youjiu-faq-content details[open] summary { color: var(--yu-lime); }
+.youjiu-faq-content summary > span:last-child { border-color: var(--yu-border); }
+.youjiu-faq-content .bg-\[\\#101e30\] { background: var(--yu-surface); }
+.youjiu-content-preview { padding-block: 1px; }
+.youjiu-content-preview section { background: transparent; }
