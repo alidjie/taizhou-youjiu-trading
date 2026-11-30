@@ -67,7 +67,8 @@ export default function CRMApp(){
  const [newProductWebsiteBlockType,setNewProductWebsiteBlockType]=useState<CmsMarketingBlock["type"]>("story");
  const [productPreviewOpen,setProductPreviewOpen]=useState(false);
  const [aiCopyBusy,setAiCopyBusy]=useState(false),[aiCopyMessage,setAiCopyMessage]=useState("");
- const [aiKeywords,setAiKeywords]=useState("");const [aiReviewStatus,setAiReviewStatus]=useState("generated");\n const [workflow,setWorkflow]=useState<any>(null),[reviewNote,setReviewNote]=useState(""),[reviewLog,setReviewLog]=useState<any[]>([]),[workflowBusy,setWorkflowBusy]=useState(false);
+ const [aiKeywords,setAiKeywords]=useState("");const [aiReviewStatus,setAiReviewStatus]=useState("generated");
+ const [workflow,setWorkflow]=useState<any>(null),[reviewNote,setReviewNote]=useState(""),[reviewLog,setReviewLog]=useState<any[]>([]),[workflowBusy,setWorkflowBusy]=useState(false);
  const [productDraft,setProductDraft]=useState({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
  const [productCustomAttributes,setProductCustomAttributes]=useState<Record<string,unknown>>({});
  const [attributeOpen,setAttributeOpen]=useState(false),[attributeDraft,setAttributeDraft]=useState({factory_id:"",field_key:"",label:"",data_type:"text" as "text"|"number"|"select",options:"",is_required:false,sort_order:"0"});
