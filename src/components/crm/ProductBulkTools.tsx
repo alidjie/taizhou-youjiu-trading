@@ -1,8 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 type P={id:string;name:string;slug:string;model_code:string|null;category:string;hero_image:string|null;image:string|null;gallery?:string[];published:boolean;featured?:boolean};
-type F={id:string;name:string;factory_code:string};
-export default function ProductBulkTools({token,role,factories,products,onReload,onMessage}:{token:string;role:"admin"|"sales"|"factory";factories:F[];products:P[];onReload:()=>Promise<void>;onMessage:(kind:"error"|"notice",message:string)=>void}){
+export default function ProductBulkTools({token,role,products,onReload,onMessage}:{token:string;role:"admin"|"sales"|"factory";products:P[];onReload:()=>Promise<void>;onMessage:(kind:"error"|"notice",message:string)=>void}){
  const [selected,setSelected]=useState<string[]>([]),[category,setCategory]=useState("electric-motorcycles"),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false);
  const missing=useMemo(()=>products.filter(p=>!(p.hero_image||p.image||"").trim()),[products]);
  const noGallery=useMemo(()=>products.filter(p=>!(p.gallery||[]).length),[products]);
