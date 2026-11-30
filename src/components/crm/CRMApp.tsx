@@ -842,9 +842,7 @@ function addQuoteLine(){
       <div className="border-t border-slate-200 pt-4">
        <h4 className="font-bold">技术参数与卖点</h4>
        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">技术参数（每行：参数名: 参数值）<textarea rows={6} value={productDraft.specifications_text} onChange={e=>setProductDraft(v=>({...v,specifications_text:e.target.value}))} placeholder={"Motor Power: 1500W
-Rated Voltage: 72V
-Battery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
+        <label className="text-sm">技术参数（每行：参数名: 参数值）<textarea rows={6} value={productDraft.specifications_text} onChange={e=>setProductDraft(v=>({...v,specifications_text:e.target.value}))} placeholder={"Motor Power: 1500W\nRated Voltage: 72V\nBattery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
         <label className="text-sm">产品卖点（每行一项）<textarea rows={6} value={productDraft.features_text} onChange={e=>setProductDraft(v=>({...v,features_text:e.target.value}))} className={input+" mt-1"}/></label>
         <label className="text-sm sm:col-span-2">证书 / 文件（只填写已核实资料，每行一项）<textarea rows={3} value={productDraft.certifications_text} onChange={e=>setProductDraft(v=>({...v,certifications_text:e.target.value}))} className={input+" mt-1"}/></label>
        </div>
