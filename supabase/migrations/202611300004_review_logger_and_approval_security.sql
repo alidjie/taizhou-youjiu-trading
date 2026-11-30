@@ -1,4 +1,7 @@
 -- Corrective security and reliability migration for product publication workflow.
+-- Allow the failure state used by publish/verification routines.
+alter table public.product_content_workflow drop constraint if exists product_content_workflow_status_check;
+alter table public.product_content_workflow add constraint product_content_workflow_status_check check (status in ('generated','reviewing','needs_revision','approved','published','publish_failed'));
 -- Align live error logger permissions with invoker-mode publishing RPC.
 alter table public.product_publish_errors enable row level security;
 drop policy if exists publish_errors_admin_insert on public.product_publish_errors;
