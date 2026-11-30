@@ -797,25 +797,12 @@ function addQuoteLine(){
       </div>}
      </div>}
 
-    {module==="products"&&<div className="space-y-4">
+    {module==="products"&&<div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+     <section className="min-w-0 space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-black">产品库 / 工厂报价维护</h2><p className="mt-1 text-sm text-slate-500">工厂仅维护本厂产品和价格；销售员只读产品库；管理员管理全部工厂产品。</p></div>
-     <ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/>
       {profile.role!=="sales"&&<button onClick={resetProductDraft} className={btn}>＋ 新增产品</button>}
      </div>
-     {profile.role!=="sales"&&<div className={panel}>
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">产品自定义属性</h3><p className="mt-1 text-xs text-slate-500">支持单行文本、数值和下拉单选。属性按工厂隔离，并写入产品自定义属性字段。</p></div><button type="button" onClick={()=>setAttributeOpen(v=>!v)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{attributeOpen?"收起":"＋ 管理属性字段"}</button></div>
-      {attributeOpen&&<form onSubmit={saveAttributeDefinition} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-       {profile.role==="admin"&&<label className="text-sm">所属工厂<select required value={attributeDraft.factory_id} onChange={e=>setAttributeDraft(v=>({...v,factory_id:e.target.value}))} className={input+" mt-1"}><option value="">请选择工厂</option>{factories.filter(x=>x.status==="active").map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
-       <label className="text-sm">字段代码<input required value={attributeDraft.field_key} onChange={e=>setAttributeDraft(v=>({...v,field_key:e.target.value}))} placeholder="motor_power" className={input+" mt-1"}/></label>
-       <label className="text-sm">显示名称<input required value={attributeDraft.label} onChange={e=>setAttributeDraft(v=>({...v,label:e.target.value}))} placeholder="Motor Power" className={input+" mt-1"}/></label>
-       <label className="text-sm">字段类型<select value={attributeDraft.data_type} onChange={e=>setAttributeDraft(v=>({...v,data_type:e.target.value as "text"|"number"|"select"}))} className={input+" mt-1"}><option value="text">单行文本</option><option value="number">数值</option><option value="select">下拉单选</option></select></label>
-       {attributeDraft.data_type==="select"&&<label className="text-sm sm:col-span-2">可选项（英文逗号分隔）<input required value={attributeDraft.options} onChange={e=>setAttributeDraft(v=>({...v,options:e.target.value}))} placeholder="Lithium, Lead-acid" className={input+" mt-1"}/></label>}
-       <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" checked={attributeDraft.is_required} onChange={e=>setAttributeDraft(v=>({...v,is_required:e.target.checked}))}/>必填字段</label>
-       <div className="flex items-end"><button disabled={busy} className={btn}>保存属性定义</button></div>
-      </form>}
-      <div className="mt-3 flex flex-wrap gap-2">{attributeDefinitions.filter(x=>profile.role==="admin"||x.factory_id===profile.factory_id).map(x=><span key={x.id} className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs">{x.label} · {x.data_type}<button type="button" onClick={()=>void deleteAttributeDefinition(x)} className="font-bold text-red-700" aria-label={"删除"+x.label}>×</button></span>)}{!attributeDefinitions.length&&<span className="text-xs text-slate-400">尚未建立自定义属性字段</span>}</div>
-     </div>}
      {productOpen&&<form onSubmit={saveProduct} className={panel+" space-y-5"}>
       <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">{productDraft.id?"编辑产品":"新增工厂产品"}</h3><p className="mt-1 text-xs text-slate-500">CRM 是唯一产品资料入口。官网内容独立保存为草稿，需管理员发布后才更新线上页面。</p></div><div className="flex gap-2"><button type="button" onClick={()=>setProductPreviewOpen(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">预览官网内容</button><button type="button" onClick={()=>setProductOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭</button></div></div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -920,8 +907,26 @@ function addQuoteLine(){
        </tbody>
       </table></div>
      </div>
-    </div>}
-    {module==="quotes"&&profile.role!=="factory"&&<div className="space-y-4">
+
+     </section>
+<aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+      <div className="rounded-xl border border-slate-200 bg-white p-3"><h3 className="mb-3 font-bold">批量导入与产品工具</h3><ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/></div>
+           {profile.role!=="sales"&&<div className={panel}>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">产品自定义属性</h3><p className="mt-1 text-xs text-slate-500">支持单行文本、数值和下拉单选。属性按工厂隔离，并写入产品自定义属性字段。</p></div><button type="button" onClick={()=>setAttributeOpen(v=>!v)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{attributeOpen?"收起":"＋ 管理属性字段"}</button></div>
+      {attributeOpen&&<form onSubmit={saveAttributeDefinition} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+       {profile.role==="admin"&&<label className="text-sm">所属工厂<select required value={attributeDraft.factory_id} onChange={e=>setAttributeDraft(v=>({...v,factory_id:e.target.value}))} className={input+" mt-1"}><option value="">请选择工厂</option>{factories.filter(x=>x.status==="active").map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+       <label className="text-sm">字段代码<input required value={attributeDraft.field_key} onChange={e=>setAttributeDraft(v=>({...v,field_key:e.target.value}))} placeholder="motor_power" className={input+" mt-1"}/></label>
+       <label className="text-sm">显示名称<input required value={attributeDraft.label} onChange={e=>setAttributeDraft(v=>({...v,label:e.target.value}))} placeholder="Motor Power" className={input+" mt-1"}/></label>
+       <label className="text-sm">字段类型<select value={attributeDraft.data_type} onChange={e=>setAttributeDraft(v=>({...v,data_type:e.target.value as "text"|"number"|"select"}))} className={input+" mt-1"}><option value="text">单行文本</option><option value="number">数值</option><option value="select">下拉单选</option></select></label>
+       {attributeDraft.data_type==="select"&&<label className="text-sm sm:col-span-2">可选项（英文逗号分隔）<input required value={attributeDraft.options} onChange={e=>setAttributeDraft(v=>({...v,options:e.target.value}))} placeholder="Lithium, Lead-acid" className={input+" mt-1"}/></label>}
+       <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" checked={attributeDraft.is_required} onChange={e=>setAttributeDraft(v=>({...v,is_required:e.target.checked}))}/>必填字段</label>
+       <div className="flex items-end"><button disabled={busy} className={btn}>保存属性定义</button></div>
+      </form>}
+      <div className="mt-3 flex flex-wrap gap-2">{attributeDefinitions.filter(x=>profile.role==="admin"||x.factory_id===profile.factory_id).map(x=><span key={x.id} className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs">{x.label} · {x.data_type}<button type="button" onClick={()=>void deleteAttributeDefinition(x)} className="font-bold text-red-700" aria-label={"删除"+x.label}>×</button></span>)}{!attributeDefinitions.length&&<span className="text-xs text-slate-400">尚未建立自定义属性字段</span>}</div>
+     </div>}
+
+     </aside>
+    </div>}{module==="quotes"&&profile.role!=="factory"&&<div className="space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">报价单管理</h2><p className="mt-1 text-sm text-slate-500">从客户档案和工厂产品价格创建 SKD / CKD、多币种报价。草稿保存后可检查并继续推进。</p></div><button onClick={()=>{setQuoteOpen(!quoteOpen);setQuoteItems([]);setError("");}} disabled={!customers.length||!products.length} className={btn}>＋ 新建报价</button></div>
      {quoteOpen&&<form onSubmit={saveQuote} className={panel+" space-y-4"}>
       <h3 className="font-bold">新建英文报价单</h3>
