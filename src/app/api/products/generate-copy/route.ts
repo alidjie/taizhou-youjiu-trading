@@ -43,4 +43,4 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Generation failed." }, { status: 500 });
   }
-}      typeof generated.seo_title !== "string" || typeof generated.seo_description !== "string" ||\n        (generated.marketing_blocks !== undefined && (!Array.isArray(generated.marketing_blocks) || generated.marketing_blocks.some(b=>!b||typeof b!=="object"||typeof (b as Record<string,unknown>).type!=="string"||typeof (b as Record<string,unknown>).content!=="object")))\n      return NextResponse.json({ error: "AI output does not match expected fields." }, { status: 502 });\n
+}
