@@ -95,7 +95,7 @@ export default function EVSavingsCalculator({ products }: Props) {
           <div className="mt-4 flex min-h-[250px] items-center justify-center overflow-hidden rounded-2xl bg-[#eaf1f6] p-6">
             {selected?.hero_image || selected?.image
               ? <img src={selected.hero_image || selected.image || ""} alt={selected.name} loading="lazy" className="max-h-[260px] w-full object-contain"/>
-              : <div className="text-center text-sm font-bold tracking-widest text-slate-400">YOUJIU ELECTRIC MOBILITY</div><div className="mt-2 text-xs text-slate-400">Model image appears after a product is published</div>}
+              : <div className="text-center"><div className="text-sm font-bold tracking-widest text-slate-400">YOUJIU ELECTRIC MOBILITY</div><div className="mt-2 text-xs text-slate-400">Model image appears after a product is published</div></div>}
           </div>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div><div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Selected model</div><div className="mt-1 text-lg font-black text-slate-900">{selected?.name || "Illustrative electric motorcycle"}</div></div>
