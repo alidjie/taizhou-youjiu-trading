@@ -15,11 +15,12 @@ type Product = {
   specifications?: Record<string, string> | null;
 };
 
-type FilterKey = "speed" | "range" | "battery" | "tire" | "price" | "container";
+type FilterKey = "power" | "speed" | "range" | "battery" | "tire" | "price" | "container";
 
 function valueFor(product: Product, key: FilterKey): string {
   const specs = product.specifications || {};
   const patterns: Record<FilterKey, RegExp[]> = {
+    power: [/motor.?power/i, /rated.?power/i, /power/i],
     speed: [/top.?speed/i, /max(?:imum)?.?speed/i, /speed/i],
     range: [/range/i, /distance.*charge/i, /mileage/i],
     battery: [/battery.*type/i, /battery/i],
@@ -44,6 +45,7 @@ function uniqueValues(products: Product[], key: FilterKey) {
 }
 
 export default function MotorcycleProductSelector({ products }: { products: Product[] }) {
+  const [power, setPower] = useState("all");
   const [speed, setSpeed] = useState("all");
   const [range, setRange] = useState("all");
   const [battery, setBattery] = useState("all");
@@ -54,6 +56,7 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
 
   const models = useMemo(() => products.filter(product => product.category === "electric-motorcycles"), [products]);
   const options = useMemo(() => ({
+    power: uniqueValues(models, "power"),
     speed: uniqueValues(models, "speed"),
     range: uniqueValues(models, "range"),
     battery: uniqueValues(models, "battery"),
@@ -63,6 +66,7 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
 
   const filtered = useMemo(() => models.filter(product => {
     const checks: Array<[string, string, FilterKey]> = [
+      [power, valueFor(product, "power"), "power"],
       [speed, valueFor(product, "speed"), "speed"],
       [range, valueFor(product, "range"), "range"],
       [battery, valueFor(product, "battery"), "battery"],
@@ -81,10 +85,10 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
       }
       return actual === selected;
     });
-  }), [models, speed, range, battery, tire, container, priceMin, priceMax]);
+  }), [models, power, speed, range, battery, tire, container, priceMin, priceMax]);
 
   const clearFilters = () => {
-    setSpeed("all"); setRange("all"); setBattery("all");
+    setPower("all"); setSpeed("all"); setRange("all"); setBattery("all");
     setTire("all"); setPriceMin(""); setPriceMax(""); setContainer("all");
   };
 
@@ -114,6 +118,7 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
           <button type="button" onClick={clearFilters} className="text-xs font-bold text-slate-500 underline underline-offset-4 hover:text-slate-900">Reset filters</button>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Filter label="Motor power" value={power} onChange={setPower} items={options.power} placeholder="Any motor power"/>
           <Filter label="Top speed" value={speed} onChange={setSpeed} items={options.speed} placeholder="Any top speed"/>
           <Filter label="Range per charge" value={range} onChange={setRange} items={options.range} placeholder="Any range"/>
           <Filter label="Battery type" value={battery} onChange={setBattery} items={options.battery} placeholder="Any battery type"/>
@@ -143,7 +148,7 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
           </Link>
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 px-5 py-4">
             {([
-              ["Top speed", "speed"], ["Range", "range"], ["Battery", "battery"],
+              ["Motor power", "power"], ["Top speed", "speed"], ["Range", "range"], ["Battery", "battery"],
               ["Tire size", "tire"], ["40HQ qty", "container"]
             ] as Array<[string, FilterKey]>).map(([label, key]) => <div key={key} className="min-w-0">
               <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
