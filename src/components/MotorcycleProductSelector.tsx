@@ -48,7 +48,8 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
   const [range, setRange] = useState("all");
   const [battery, setBattery] = useState("all");
   const [tire, setTire] = useState("all");
-  const [price, setPrice] = useState("all");
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
   const [container, setContainer] = useState("all");
 
   const models = useMemo(() => products.filter(product => product.category === "electric-motorcycles"), [products]);
@@ -57,7 +58,6 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
     range: uniqueValues(models, "range"),
     battery: uniqueValues(models, "battery"),
     tire: uniqueValues(models, "tire"),
-    price: uniqueValues(models, "price"),
     container: uniqueValues(models, "container")
   }), [models]);
 
@@ -67,10 +67,13 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
       [range, valueFor(product, "range"), "range"],
       [battery, valueFor(product, "battery"), "battery"],
       [tire, valueFor(product, "tire"), "tire"],
-      [price, valueFor(product, "price"), "price"],
       [container, valueFor(product, "container"), "container"]
     ];
-    return checks.every(([selected, actual, key]) => {
+    const actualPrice = numeric(valueFor(product, "price"));
+    const minPrice = priceMin === "" ? null : Number(priceMin);
+    const maxPrice = priceMax === "" ? null : Number(priceMax);
+    const priceMatches = (minPrice === null && maxPrice === null) || (actualPrice !== null && (minPrice === null || actualPrice >= minPrice) && (maxPrice === null || actualPrice <= maxPrice));
+    return priceMatches && checks.every(([selected, actual, key]) => {
       if (selected === "all") return true;
       if (key === "speed" || key === "range") {
         const wanted = numeric(selected), found = numeric(actual);
@@ -78,11 +81,11 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
       }
       return actual === selected;
     });
-  }), [models, speed, range, battery, tire, price, container]);
+  }), [models, speed, range, battery, tire, container, priceMin, priceMax]);
 
   const clearFilters = () => {
     setSpeed("all"); setRange("all"); setBattery("all");
-    setTire("all"); setPrice("all"); setContainer("all");
+    setTire("all"); setPriceMin(""); setPriceMax(""); setContainer("all");
   };
 
   function Filter({ label, value, onChange, items, placeholder }: {
@@ -115,7 +118,7 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
           <Filter label="Range per charge" value={range} onChange={setRange} items={options.range} placeholder="Any range"/>
           <Filter label="Battery type" value={battery} onChange={setBattery} items={options.battery} placeholder="Any battery type"/>
           <Filter label="Tire size" value={tire} onChange={setTire} items={options.tire} placeholder="Any tire size"/>
-          <Filter label="Price range / unit price" value={price} onChange={setPrice} items={options.price} placeholder="Any price / request quote"/>
+          <div className="block min-w-0"><span className="mb-2 block text-[10px] font-black uppercase tracking-[.14em] text-slate-500">Target price range (USD)</span><div className="grid grid-cols-2 gap-2"><input aria-label="Minimum target price in USD" type="number" min="0" value={priceMin} onChange={event => setPriceMin(event.target.value)} placeholder="Min USD" className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#a3e635]"/><input aria-label="Maximum target price in USD" type="number" min="0" value={priceMax} onChange={event => setPriceMax(event.target.value)} placeholder="Max USD" className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#a3e635]"/></div></div>
           <Filter label="40HQ loading quantity" value={container} onChange={setContainer} items={options.container} placeholder="Any loading quantity"/>
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
@@ -141,12 +144,13 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 px-5 py-4">
             {([
               ["Top speed", "speed"], ["Range", "range"], ["Battery", "battery"],
-              ["Tire size", "tire"], ["Price", "price"], ["40HQ qty", "container"]
+              ["Tire size", "tire"], ["40HQ qty", "container"]
             ] as Array<[string, FilterKey]>).map(([label, key]) => <div key={key} className="min-w-0">
               <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
               <div className="mt-1 truncate text-xs font-bold text-slate-800">{valueFor(product, key) || (key === "price" ? "Request quote" : "Contact us")}</div>
             </div>)}
           </div>
+          <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-600"><span className="font-bold text-slate-400">Price:</span> {valueFor(product, "price") || "Request quotation"}</div>
           <div className="px-5 pb-5">
             <Link href={`/inquiry?product=${encodeURIComponent(product.name)}&model=${encodeURIComponent(product.model_code || "")}`} className="flex w-full items-center justify-center rounded-lg bg-[#a3e635] px-4 py-3 text-xs font-black tracking-widest text-[#101923] hover:bg-[#b8ed36]">REQUEST A QUOTE ↗</Link>
           </div>
