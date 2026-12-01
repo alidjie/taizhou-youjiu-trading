@@ -95,13 +95,13 @@ export default function EVSavingsCalculator({ products }: Props) {
           <div className="mt-4 flex min-h-[250px] items-center justify-center overflow-hidden rounded-2xl bg-[#eaf1f6] p-6">
             {selected?.hero_image || selected?.image
               ? <img src={selected.hero_image || selected.image || ""} alt={selected.name} loading="lazy" className="max-h-[260px] w-full object-contain"/>
-              : <div className="text-center text-sm font-bold tracking-widest text-slate-400">YOUJIU ELECTRIC MOBILITY</div>}
+              : <div className="text-center text-sm font-bold tracking-widest text-slate-400">YOUJIU ELECTRIC MOBILITY</div><div className="mt-2 text-xs text-slate-400">Model image appears after a product is published</div>}
           </div>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div><div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Selected model</div><div className="mt-1 text-lg font-black text-slate-900">{selected?.name || "Illustrative electric motorcycle"}</div></div>
             <div className="flex gap-6 text-right">
-              <div><div className="text-[10px] text-slate-500">Estimated range</div><div className="font-black text-slate-900">{Math.round(range)} km</div></div>
-              <div><div className="text-[10px] text-slate-500">Energy use</div><div className="font-black text-slate-900">{energy} kWh/100km</div></div>
+              <div><div className="text-[10px] text-slate-500">{selected ? "Published range" : "Sample range"}</div><div className="font-black text-slate-900">{Math.round(range)} km</div></div>
+              <div><div className="text-[10px] text-slate-500">{selected ? "Published energy use" : "Sample energy use"}</div><div className="font-black text-slate-900">{energy} kWh/100km</div></div>
             </div>
           </div>
           <p className="mt-3 text-[10px] leading-5 text-slate-500">{selected ? "Vehicle specifications are based on the selected published product when available. Running costs are estimates and vary by riding conditions and local tariffs." : "Illustrative assumptions only. Publish an electric motorcycle or e-bike in the website product catalogue to display its actual image and specifications here."}</p>
