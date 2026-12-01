@@ -34,14 +34,14 @@ function findSpec(specs: Record<string, string> | null | undefined, patterns: Re
   return fallback;
 }
 
-const money = (value: number) => Math.round(value).toLocaleString("en-US");
+const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
 export default function EVSavingsCalculator({ products }: Props) {
   const models = useMemo(() => products.filter(p => /electric[-_ ]?(motorcycle|bicycle)|e[-_ ]?bike/i.test(p.category)), [products]);
   const [distance, setDistance] = useState(30);
-  const [petrolPrice, setPetrolPrice] = useState(280);
+  const [petrolPrice, setPetrolPrice] = useState(1.00);
   const [petrolMileage, setPetrolMileage] = useState(40);
-  const [electricityPrice, setElectricityPrice] = useState(60);
+  const [electricityPrice, setElectricityPrice] = useState(0.20);
   const [selectedId, setSelectedId] = useState(models[0]?.id || "");
   const selected = models.find(p => p.id === selectedId) || models[0];
 
@@ -61,12 +61,12 @@ export default function EVSavingsCalculator({ products }: Props) {
   }) {
     return <label className="block min-w-0">
       <span className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-800">
-        <span>{label}</span><span className="text-sm font-black tabular-nums">{value.toLocaleString("en-US")} {unit}</span>
+        <span>{label}</span><span className="text-sm font-black tabular-nums">{unit.startsWith("USD") ? `${value.toFixed(2)} ${unit.slice(3)}` : `${value.toLocaleString("en-US")} ${unit}`}</span>
       </span>
       <input aria-label={label} type="range" min={min} max={max} step={step} value={value}
         onChange={event => onChange(Number(event.target.value))}
         className="mt-3 h-2 w-full cursor-pointer accent-[#86c65b]" />
-      <span className="mt-1 flex justify-between text-[9px] text-slate-500"><span>{min} {unit}</span><span>{max} {unit}</span></span>
+      <span className="mt-1 flex justify-between text-[9px] text-slate-500"><span>{unit.startsWith("USD") ? `${min.toFixed(2)} ${unit.slice(3)}` : `${min} ${unit}`}</span><span>{unit.startsWith("USD") ? `${max.toFixed(2)} ${unit.slice(3)}` : `${max} ${unit}`}</span></span>
     </label>;
   }
 
@@ -80,9 +80,9 @@ export default function EVSavingsCalculator({ products }: Props) {
 
       <div className="grid gap-6 border-b border-slate-300 pb-8 md:grid-cols-4 md:gap-7">
         <Slider label="Daily distance" value={distance} min={5} max={150} unit="km" onChange={setDistance}/>
-        <Slider label="Petrol price / litre" value={petrolPrice} min={50} max={500} step={5} unit="Rs" onChange={setPetrolPrice}/>
+        <Slider label="Petrol price / litre" value={petrolPrice} min={0.20} max={2.00} step={0.01} unit="USD/L" onChange={setPetrolPrice}/>
         <Slider label="Petrol bike mileage" value={petrolMileage} min={10} max={100} unit="km/L" onChange={setPetrolMileage}/>
-        <Slider label="Electricity price / unit" value={electricityPrice} min={5} max={200} unit="Rs" onChange={setElectricityPrice}/>
+        <Slider label="Electricity price / unit" value={electricityPrice} min={0.02} max={1.00} step={0.01} unit="USD/kWh" onChange={setElectricityPrice}/>
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:gap-10">
@@ -109,18 +109,18 @@ export default function EVSavingsCalculator({ products }: Props) {
 
         <div className="min-w-0">
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-[#83c65e] p-6 text-[#102018] md:p-7">
-            <div><div className="text-[10px] font-black tracking-[.16em]">YOU SAVE EVERY MONTH</div><div className="mt-1 text-4xl font-black tabular-nums md:text-5xl">Rs {money(monthlySavings)}</div></div>
-            <div className="text-right"><div className="text-[10px] font-black tracking-widest">PER YEAR</div><div className="mt-1 text-xl font-black tabular-nums">Rs {money(monthlySavings * 12)}</div></div>
+            <div><div className="text-[10px] font-black tracking-[.16em]">YOU SAVE EVERY MONTH</div><div className="mt-1 text-4xl font-black tabular-nums md:text-5xl">${money(monthlySavings)}</div></div>
+            <div className="text-right"><div className="text-[10px] font-black tracking-widest">PER YEAR</div><div className="mt-1 text-xl font-black tabular-nums">${money(monthlySavings * 12)}</div></div>
           </div>
 
           <div className="mt-10">
             <div className="eyebrow mb-4">MONTHLY RUNNING COST</div>
             <div className="mb-5">
-              <div className="mb-2 flex justify-between gap-3 text-xs font-bold"><span>Petrol motorcycle</span><span className="tabular-nums">Rs {money(monthlyPetrol)}</span></div>
+              <div className="mb-2 flex justify-between gap-3 text-xs font-bold"><span>Petrol motorcycle</span><span className="tabular-nums">${money(monthlyPetrol)}</span></div>
               <div className="h-3 overflow-hidden rounded-full bg-slate-300"><div className="h-full rounded-full bg-red-600" style={{width: `${monthlyPetrol / maxCost * 100}%`}}/></div>
             </div>
             <div>
-              <div className="mb-2 flex justify-between gap-3 text-xs font-bold"><span>Electric · {selected?.name || "Sample electric model"}</span><span className="tabular-nums">Rs {money(monthlyElectric)}</span></div>
+              <div className="mb-2 flex justify-between gap-3 text-xs font-bold"><span>Electric · {selected?.name || "Sample electric model"}</span><span className="tabular-nums">${money(monthlyElectric)}</span></div>
               <div className="h-3 overflow-hidden rounded-full bg-slate-300"><div className="h-full rounded-full bg-[#83c65e]" style={{width: `${monthlyElectric / maxCost * 100}%`}}/></div>
             </div>
           </div>
@@ -129,7 +129,7 @@ export default function EVSavingsCalculator({ products }: Props) {
             <div className="eyebrow mb-4">TOTAL SAVINGS OVER TIME</div>
             <div className="grid grid-cols-2 divide-x divide-y divide-slate-300 border-y border-slate-300 sm:grid-cols-4 sm:divide-y-0">
               {[["3 months", 3], ["6 months", 6], ["1 year", 12], ["3 years", 36]].map(([label, months]) =>
-                <div key={label} className="px-3 py-4 first:pl-0"><div className="text-[10px] text-slate-600">{label}</div><div className="mt-1 text-lg font-black tabular-nums text-slate-900">Rs {money(monthlySavings * Number(months))}</div></div>
+                <div key={label} className="px-3 py-4 first:pl-0"><div className="text-[10px] text-slate-600">{label}</div><div className="mt-1 text-lg font-black tabular-nums text-slate-900">${money(monthlySavings * Number(months))}</div></div>
               )}
             </div>
           </div>
