@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 
 type Asset = {
   id: string; public_url: string; original_name: string; collection: string;
@@ -41,10 +42,9 @@ export default function MediaSeoManager({ token }: { token: string }) {
       if (!response.ok) throw new Error("图片资产读取失败：" + response.status);
       const rows = await response.json() as Asset[];
       setAssets(rows);
-      if (selected) setSelected(rows.find(x => x.id === selected.id) || null);
     } catch (e) { setError(e instanceof Error ? e.message : "读取图片失败"); }
     finally { setBusy(false); }
-  }, [token, selected]);
+  }, [token]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -60,7 +60,7 @@ export default function MediaSeoManager({ token }: { token: string }) {
     setError(""); setNotice("");
   };
 
-  const save = async (event: React.FormEvent) => {
+  const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
     setBusy(true); setError(""); setNotice("");
