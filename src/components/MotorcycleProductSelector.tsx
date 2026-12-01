@@ -35,8 +35,7 @@ function valueFor(product: Product, key: FilterKey): string {
 }
 
 function numeric(value: string): number | null {
-  const cleaned = value.replace(/,/g, "");
-  const match = cleaned.match(/[0-9]+(?:\.[0-9]+)?/);
+  const match = value.replace(/,/g, "").match(/[0-9]+(?:\.[0-9]+)?/);
   return match ? Number(match[0]) : null;
 }
 
@@ -96,78 +95,76 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
     label: string; value: string; onChange: (value: string) => void; items: string[]; placeholder: string;
   }) {
     return <label className="block min-w-0">
-      <span className="mb-2 block text-[10px] font-black uppercase tracking-[.14em] text-slate-500">{label}</span>
-      <select value={value} onChange={event => onChange(event.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#a3e635]">
+      <span className="mb-2 block text-[10px] font-extrabold uppercase tracking-[.13em] text-slate-500">{label}</span>
+      <select value={value} onChange={event => onChange(event.target.value)} className="w-full rounded-md border border-slate-200 bg-[#f8faf9] px-3 py-3 text-sm font-semibold text-[#101923] outline-none transition focus:border-[#a3e635] focus:ring-2 focus:ring-[#a3e635]/20">
         <option value="all">{placeholder}</option>
         {items.map(item => <option key={item} value={item}>{item}</option>)}
       </select>
     </label>;
   }
 
-  return <section className="bg-[#f4f6f5] py-16 md:py-24" aria-labelledby="motorcycle-selector-title">
+  const preview = filtered.slice(0, 3);
+  return <section className="bg-[#edf1ef] py-16 md:py-20" aria-labelledby="motorcycle-selector-title">
     <div className="container">
-      <div className="mb-10 max-w-3xl">
-        <div className="eyebrow mb-3">FIND THE RIGHT MODEL FOR YOUR MARKET</div>
-        <h2 id="motorcycle-selector-title" className="text-3xl font-black tracking-tight text-[#101923] md:text-5xl">Electric Motorcycle Product Selector</h2>
-        <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-600 md:text-base">Compare key specifications and container loading capacity to shortlist electric motorcycles for your distribution market.</p>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
+        <div className="max-w-2xl">
+          <div className="eyebrow mb-3">SMART BUYER TOOL · OEM / ODM / WHOLESALE</div>
+          <h2 id="motorcycle-selector-title" className="text-3xl font-black tracking-tight text-[#101923] md:text-5xl">Find the Right Electric Motorcycle</h2>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 md:text-base">Set your market requirements and shortlist models by performance, battery, price and container loading.</p>
+        </div>
+        <Link href="/products/electric-motorcycles" className="border-b-2 border-[#a3e635] pb-2 text-xs font-extrabold tracking-widest text-[#101923]">BROWSE ALL MODELS ↗</Link>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-black tracking-widest text-slate-900">FILTER BY BUYER REQUIREMENTS</div>
-          <button type="button" onClick={clearFilters} className="text-xs font-bold text-slate-500 underline underline-offset-4 hover:text-slate-900">Reset filters</button>
+      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,.85fr)]">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
+          <div className="mb-6 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div><div className="text-[10px] font-black tracking-[.18em] text-[#6d941e]">01 / YOUR REQUIREMENTS</div><h3 className="mt-1 text-lg font-black text-[#101923]">Configure your ideal model</h3></div>
+            <button type="button" onClick={clearFilters} className="text-xs font-bold text-slate-500 underline underline-offset-4 hover:text-[#101923]">Reset</button>
+          </div>
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+            <Filter label="Motor power" value={power} onChange={setPower} items={options.power} placeholder="Any motor power"/>
+            <Filter label="Top speed" value={speed} onChange={setSpeed} items={options.speed} placeholder="Any top speed"/>
+            <Filter label="Range per charge" value={range} onChange={setRange} items={options.range} placeholder="Any range"/>
+            <Filter label="Battery type" value={battery} onChange={setBattery} items={options.battery} placeholder="Any battery type"/>
+            <Filter label="Tire size" value={tire} onChange={setTire} items={options.tire} placeholder="Any tire size"/>
+            <div className="min-w-0">
+              <span className="mb-2 block text-[10px] font-extrabold uppercase tracking-[.13em] text-slate-500">Target price range (USD)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <input aria-label="Minimum target price in USD" type="number" min="0" value={priceMin} onChange={event => setPriceMin(event.target.value)} placeholder="Min USD" className="min-w-0 rounded-md border border-slate-200 bg-[#f8faf9] px-3 py-3 text-sm font-semibold text-[#101923] outline-none focus:border-[#a3e635]"/>
+                <input aria-label="Maximum target price in USD" type="number" min="0" value={priceMax} onChange={event => setPriceMax(event.target.value)} placeholder="Max USD" className="min-w-0 rounded-md border border-slate-200 bg-[#f8faf9] px-3 py-3 text-sm font-semibold text-[#101923] outline-none focus:border-[#a3e635]"/>
+              </div>
+            </div>
+            <Filter label="40HQ loading quantity" value={container} onChange={setContainer} items={options.container} placeholder="Any loading quantity"/>
+          </div>
+          <div className="mt-6 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">Results are matched against specifications of products currently published from the YOUJIU CRM catalogue.</div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Filter label="Motor power" value={power} onChange={setPower} items={options.power} placeholder="Any motor power"/>
-          <Filter label="Top speed" value={speed} onChange={setSpeed} items={options.speed} placeholder="Any top speed"/>
-          <Filter label="Range per charge" value={range} onChange={setRange} items={options.range} placeholder="Any range"/>
-          <Filter label="Battery type" value={battery} onChange={setBattery} items={options.battery} placeholder="Any battery type"/>
-          <Filter label="Tire size" value={tire} onChange={setTire} items={options.tire} placeholder="Any tire size"/>
-          <div className="block min-w-0"><span className="mb-2 block text-[10px] font-black uppercase tracking-[.14em] text-slate-500">Target price range (USD)</span><div className="grid grid-cols-2 gap-2"><input aria-label="Minimum target price in USD" type="number" min="0" value={priceMin} onChange={event => setPriceMin(event.target.value)} placeholder="Min USD" className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#a3e635]"/><input aria-label="Maximum target price in USD" type="number" min="0" value={priceMax} onChange={event => setPriceMax(event.target.value)} placeholder="Max USD" className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#a3e635]"/></div></div>
-          <Filter label="40HQ loading quantity" value={container} onChange={setContainer} items={options.container} placeholder="Any loading quantity"/>
-        </div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          <p className="text-xs text-slate-500"><strong className="text-slate-900">{filtered.length}</strong> matching models</p>
-          <p className="text-[10px] text-slate-400">Specifications are shown as maintained in the product catalogue.</p>
-        </div>
-      </div>
 
-      {filtered.length ? <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {filtered.map(product => <article key={product.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:border-[#a3e635] hover:shadow-lg">
-          <Link href={`/products/${product.category}/${product.slug}`} className="block">
-            <div className="flex aspect-[16/10] items-center justify-center overflow-hidden bg-[#edf1f3]">
-              {product.hero_image || product.image
-                ? <img src={product.hero_image || product.image || ""} alt={product.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-4"/>
-                : <span className="text-xs font-bold tracking-widest text-slate-400">YOUJIU ELECTRIC MOTORCYCLE</span>}
-            </div>
-            <div className="p-5">
-              <div className="text-[9px] font-black tracking-[.16em] text-[#6d941e]">{product.model_code || "ELECTRIC MOTORCYCLE"}</div>
-              <h3 className="mt-2 text-xl font-black text-[#101923]">{product.name}</h3>
-              {product.short_description && <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-500">{product.short_description}</p>}
-            </div>
-          </Link>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 px-5 py-4">
-            {([
-              ["Motor power", "power"], ["Top speed", "speed"], ["Range", "range"], ["Battery", "battery"],
-              ["Tire size", "tire"], ["40HQ qty", "container"]
-            ] as Array<[string, FilterKey]>).map(([label, key]) => <div key={key} className="min-w-0">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
-              <div className="mt-1 truncate text-xs font-bold text-slate-800">{valueFor(product, key) || (key === "price" ? "Request quote" : "Contact us")}</div>
-            </div>)}
+        <aside className="flex flex-col rounded-xl bg-[#07111f] p-5 text-white shadow-sm md:p-7">
+          <div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">02 / MATCHING RESULTS</div>
+          <div className="mt-4 flex items-end gap-3">
+            <div className="text-6xl font-black leading-none tracking-tight text-[#a3e635]">{filtered.length.toString().padStart(2, "0")}</div>
+            <div className="pb-1 text-xs font-bold uppercase tracking-widest text-slate-300">models found</div>
           </div>
-          <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-600"><span className="font-bold text-slate-400">Price:</span> {valueFor(product, "price") || "Request quotation"}</div>
-          <div className="px-5 pb-5">
-            <Link href={`/inquiry?product=${encodeURIComponent(product.name)}&model=${encodeURIComponent(product.model_code || "")}`} className="flex w-full items-center justify-center rounded-lg bg-[#a3e635] px-4 py-3 text-xs font-black tracking-widest text-[#101923] hover:bg-[#b8ed36]">REQUEST A QUOTE ↗</Link>
+          <p className="mt-3 text-sm leading-6 text-slate-400">{filtered.length ? "Models matching your current requirements." : models.length ? "No exact match yet. Adjust your requirements or reset the filters." : "New electric motorcycle models will appear here when published in the CRM."}</p>
+          <div className="my-5 h-px bg-white/10"/>
+          {preview.length > 0 ? <div className="space-y-3">
+            {preview.map((product, index) => <Link key={product.id} href={`/products/${product.category}/${product.slug}`} className="group flex items-center gap-3 rounded-lg border border-white/10 bg-white/[.04] p-3 transition hover:border-[#a3e635]/60 hover:bg-white/[.08]">
+              <div className="h-16 w-20 shrink-0 overflow-hidden rounded-md bg-white/10">
+                {product.hero_image || product.image ? <img src={product.hero_image || product.image || ""} alt={product.name} loading="lazy" decoding="async" className="h-full w-full object-contain"/> : <div className="flex h-full items-center justify-center text-[8px] text-slate-500">YOUJIU</div>}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[9px] font-bold tracking-widest text-[#a3e635]">{product.model_code || `MATCH 0${index + 1}`}</div>
+                <div className="mt-1 truncate text-sm font-extrabold text-white">{product.name}</div>
+                <div className="mt-1 truncate text-[10px] text-slate-400">{valueFor(product, "power") || "—"} · {valueFor(product, "speed") || "—"} · {valueFor(product, "range") || "—"}</div>
+              </div>
+              <span className="text-lg text-[#a3e635] transition group-hover:translate-x-1">↗</span>
+            </Link>)}
+          </div> : <div className="rounded-lg border border-dashed border-white/20 px-4 py-7 text-center text-xs text-slate-400">No matching models to display</div>}
+          <div className="mt-auto pt-6">
+            <Link href="/inquiry?category=electric-motorcycles" className="flex w-full items-center justify-center rounded-md bg-[#a3e635] px-4 py-3.5 text-xs font-black tracking-widest text-[#101923] transition hover:bg-[#b8ed36]">DISCUSS YOUR REQUIREMENTS ↗</Link>
+            <p className="mt-3 text-center text-[10px] text-slate-500">Need a custom specification or target FOB price?</p>
           </div>
-        </article>)}
-      </div> : <div className="mt-8 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-        <h3 className="text-lg font-black text-slate-900">{models.length ? "No models match these filters" : "Electric motorcycle models are being added"}</h3>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">{models.length ? "Try changing one or more requirements, or reset the filters to see all published models." : "Publish electric motorcycle products in the YOUJIU CRM catalogue to make them available in this selector."}</p>
-        <button type="button" onClick={clearFilters} className="mt-5 rounded-lg border border-slate-300 px-5 py-3 text-xs font-bold">RESET FILTERS</button>
-      </div>}
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#07111f] p-6 text-white">
-        <div><div className="eyebrow !text-[#a3e635] mb-2">OEM / ODM & WHOLESALE</div><h3 className="text-xl font-black">Need a specific configuration or target price?</h3><p className="mt-2 text-sm text-slate-400">Send your required specifications, order quantity and destination port to our sales team.</p></div>
-        <Link href="/inquiry?category=electric-motorcycles" className="btn-primary shrink-0">SEND YOUR REQUIREMENTS ↗</Link>
+        </aside>
       </div>
     </div>
   </section>;
