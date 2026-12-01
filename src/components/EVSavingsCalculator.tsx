@@ -98,13 +98,13 @@ export default function EVSavingsCalculator({ products }: Props) {
               : <div className="text-center text-sm font-bold tracking-widest text-slate-400">YOUJIU ELECTRIC MOBILITY</div>}
           </div>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-            <div><div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Selected model</div><div className="mt-1 text-lg font-black text-slate-900">{selected?.name || "Electric motorcycle"}</div></div>
+            <div><div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Selected model</div><div className="mt-1 text-lg font-black text-slate-900">{selected?.name || "Illustrative electric motorcycle"}</div></div>
             <div className="flex gap-6 text-right">
               <div><div className="text-[10px] text-slate-500">Estimated range</div><div className="font-black text-slate-900">{Math.round(range)} km</div></div>
               <div><div className="text-[10px] text-slate-500">Energy use</div><div className="font-black text-slate-900">{energy} kWh/100km</div></div>
             </div>
           </div>
-          <p className="mt-3 text-[10px] leading-5 text-slate-500">Vehicle specifications are based on published product data when available. Running costs are estimates and vary by riding conditions and local tariffs.</p>
+          <p className="mt-3 text-[10px] leading-5 text-slate-500">{selected ? "Vehicle specifications are based on the selected published product when available. Running costs are estimates and vary by riding conditions and local tariffs." : "Illustrative assumptions only. Publish an electric motorcycle or e-bike in the website product catalogue to display its actual image and specifications here."}</p>
         </div>
 
         <div className="min-w-0">
@@ -120,7 +120,7 @@ export default function EVSavingsCalculator({ products }: Props) {
               <div className="h-3 overflow-hidden rounded-full bg-slate-300"><div className="h-full rounded-full bg-red-600" style={{width: `${monthlyPetrol / maxCost * 100}%`}}/></div>
             </div>
             <div>
-              <div className="mb-2 flex justify-between gap-3 text-xs font-bold"><span>Electric · {selected?.name || "YOUJIU model"}</span><span className="tabular-nums">Rs {money(monthlyElectric)}</span></div>
+              <div className="mb-2 flex justify-between gap-3 text-xs font-bold"><span>Electric · {selected?.name || "Sample electric model"}</span><span className="tabular-nums">Rs {money(monthlyElectric)}</span></div>
               <div className="h-3 overflow-hidden rounded-full bg-slate-300"><div className="h-full rounded-full bg-[#83c65e]" style={{width: `${monthlyElectric / maxCost * 100}%`}}/></div>
             </div>
           </div>
@@ -135,7 +135,7 @@ export default function EVSavingsCalculator({ products }: Props) {
           </div>
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-500">{price ? `Indicative listed price: ${price}` : "Ask us for model pricing and fleet quotations."}</span>
-            <Link href={selected ? `/products/${selected.category}/${selected.slug}` : "/products/electric-motorcycles"} className="btn-primary">Explore this model ↗</Link>
+            <Link href={selected ? `/products/${selected.category}/${selected.slug}` : "/products/electric-motorcycles"} className="btn-primary">{selected ? "Explore this model" : "Browse electric motorcycles"} ↗</Link>
           </div>
         </div>
       </div>
