@@ -94,11 +94,13 @@ html:has(.home-scroll-main) {
   flex-direction: column;
   justify-content: center;
 }
-.home-footer-section {
+.home-scroll-main > .home-snap-section.home-footer-section {
   min-height: 0;
+  height: auto;
   scroll-snap-align: start;
   scroll-snap-stop: normal;
   justify-content: flex-start;
+  align-self: start;
   background: #101923;
 }
 .home-footer-section > footer {
