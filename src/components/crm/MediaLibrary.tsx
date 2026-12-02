@@ -7,7 +7,7 @@ type Product={id:string;name:string;model_code:string|null};
 type Folder={id:string;product_id:string|null;folder_name:string;model_code:string|null};
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
-const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["right","右侧图"],["rear","背面图"],["detail","细节图"],["banner","Banner"],["blog-cover","Blog 封面"],["factory","工厂展示"],["logo","Logo"],["other","正文 / 其他"]];
+const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["right","右侧图"],["rear","背面图"],["detail","细节图"],["banner","桌面 Banner"],["mobile-banner","移动 Banner"],["blog-cover","Blog 封面"],["factory","工厂展示"],["logo","Logo"],["other","正文 / 其他"]];
 const collections=[["products","产品"],["content","Blog 内容"],["seo","SEO"],["ai-generated","AI 生成"],["misc","其他"]];
 const headers=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token});
 export default function MediaLibrary({token}:{token:string}){
