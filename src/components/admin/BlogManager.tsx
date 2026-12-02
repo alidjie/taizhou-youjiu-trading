@@ -80,21 +80,32 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
     if(!file) return;
     setUploading(true);setError("");
     try {
-      const webpFile=await convertImageToWebP(file);
-      const formData=new FormData();
-      formData.append("file",webpFile);
-      formData.append("slug",draft.slug||draft.title||"article");
-      const response=await fetch("/api/storage/blog-images",{
-        method:"POST",headers:{Authorization:`Bearer ${accessToken}`},body:formData
-      });
-      const result=await response.json() as {url?:string;error?:string};
-      if(!response.ok||!result.url) throw new Error(result.error||"封面上传失败。");
-      setDraft(d=>({...d,cover_image:result.url||""}));
-      setNotice(`封面已转换为 WebP（${formatImageCompression(file.size,webpFile.size)}）。保存文章后生效。`);
+      const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+      const formData=new FormData();formData.append("file",uploadFile);formData.append("collection","content");formData.append("image_role","blog-cover");
+      const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:formData});
+      const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
+      if(!response.ok||!result.asset?.public_url) throw new Error(result.error||"封面上传失败。");
+      setDraft(d=>({...d,cover_image:result.asset?.public_url||""}));
+      setNotice("封面已转为 WebP，最终约 "+Math.round((result.optimization?.outputBytes||0)/1024)+" KB（"+formatImageCompression(file.size,uploadFile.size)+" 预处理）。保存文章后生效。");
     } catch(e) {setError(e instanceof Error?e.message:"封面上传失败。");}
     finally {setUploading(false);}
   }
 
+  async function uploadBodyImage(event:React.ChangeEvent<HTMLInputElement>) {
+    const input=event.currentTarget,file=input.files?.[0];input.value="";
+    if(!file)return;
+    setUploading(true);setError("");
+    try{
+      const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+      const formData=new FormData();formData.append("file",uploadFile);formData.append("collection","content");
+      const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:formData});
+      const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
+      if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"正文图片上传失败。");
+      setDraft(d=>({...d,content:d.content+"\n\n![Article image]("+result.asset!.public_url+")\n\n"}));
+      setNotice("正文图片已转换为 WebP，最终约 "+Math.round((result.optimization?.outputBytes||0)/1024)+" KB，并插入 Markdown 正文。");
+    }catch(e){setError(e instanceof Error?e.message:"正文图片上传失败。");}
+    finally{setUploading(false);}
+  }
   async function save(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();setBusy(true);setError("");setNotice("");
     try {
@@ -162,8 +173,8 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
           <label className="block text-xs font-bold">标签（英文逗号分隔）<input value={draft.tags} onChange={e=>setDraft(d=>({...d,tags:e.target.value}))} placeholder="electric motorcycle, export, OEM" className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label>
         </div>
         <label className="block text-xs font-bold">文章摘要 / Excerpt<textarea rows={3} value={draft.excerpt} onChange={e=>setDraft(d=>({...d,excerpt:e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label>
-        <div className="border-t border-slate-200 pt-5"><div className="flex flex-wrap justify-between items-center gap-3"><div><h3 className="font-black">文章封面图</h3><p className="text-xs text-slate-500 mt-1">JPG / PNG / WebP / AVIF，上传时自动压缩并转换为 WebP（原图最大 12MB）。</p></div><label className="inline-flex bg-[#101923] text-white px-4 py-3 text-xs font-bold cursor-pointer">{uploading?"正在上传…":"上传封面图"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={uploading} onChange={uploadCover} className="hidden"/></label></div><input value={draft.cover_image} onChange={e=>setDraft(d=>({...d,cover_image:e.target.value}))} placeholder="封面图片 URL" className="w-full border border-slate-300 px-3 py-3 mt-3 text-xs font-normal"/>{draft.cover_image&&<img src={draft.cover_image} alt="封面预览" className="mt-3 max-h-64 w-full object-cover bg-slate-100"/>}</div>
-        <label className="block text-xs font-bold">文章正文 / Markdown<textarea required rows={22} value={draft.content} onChange={e=>setDraft(d=>({...d,content:e.target.value}))} placeholder={"# Main heading\n\nWrite your article here...\n\n## Section heading\n\n- Key point one\n- Key point two"} className="w-full border border-slate-300 px-4 py-4 mt-2 text-sm leading-7 font-mono font-normal"/></label>
+        <div className="border-t border-slate-200 pt-5"><div className="flex flex-wrap justify-between items-center gap-3"><div><h3 className="font-black">文章封面图</h3><p className="text-xs text-slate-500 mt-1">JPG / PNG / WebP / AVIF，自动转换为 WebP 并控制在 200 KB 以内（原图最大 30MB）。</p></div><label className="inline-flex bg-[#101923] text-white px-4 py-3 text-xs font-bold cursor-pointer">{uploading?"正在上传…":"上传封面图"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={uploading} onChange={uploadCover} className="hidden"/></label></div><input value={draft.cover_image} onChange={e=>setDraft(d=>({...d,cover_image:e.target.value}))} placeholder="封面图片 URL" className="w-full border border-slate-300 px-3 py-3 mt-3 text-xs font-normal"/>{draft.cover_image&&<img src={draft.cover_image} alt="封面预览" className="mt-3 max-h-64 w-full object-cover bg-slate-100"/>}</div>
+        <div><div className="flex flex-wrap items-center justify-between gap-3"><label className="block text-xs font-bold">文章正文 / Markdown</label><label className="inline-flex cursor-pointer bg-slate-900 px-3 py-2 text-xs font-bold text-white">{uploading?"正在处理…":"插入正文图片（WebP ≤200 KB）"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={uploading} onChange={uploadBodyImage} className="hidden"/></label></div><textarea required rows={22} value={draft.content} onChange={e=>setDraft(d=>({...d,content:e.target.value}))} placeholder={"# Main heading\n\nWrite your article here...\n\n## Section heading\n\n- Key point one\n- Key point two"} className="w-full border border-slate-300 px-4 py-4 mt-2 text-sm leading-7 font-mono font-normal"/></div>
         <div className="border-t border-slate-200 pt-5"><h3 className="font-black mb-4">搜索引擎设置 / SEO</h3><div className="grid md:grid-cols-2 gap-4"><label className="block text-xs font-bold">SEO Title<input value={draft.seo_title} onChange={e=>setDraft(d=>({...d,seo_title:e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label><label className="block text-xs font-bold">Meta Description<textarea rows={2} value={draft.seo_description} onChange={e=>setDraft(d=>({...d,seo_description:e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label></div></div>
         <div className="border-t border-slate-200 pt-5 flex flex-wrap items-center gap-5"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={e=>setDraft(d=>({...d,featured:e.target.checked}))}/>推荐文章</label><label className="flex items-center gap-2 text-sm"><span>发布状态</span><select value={draft.status} onChange={e=>setDraft(d=>({...d,status:e.target.value as "draft"|"published"}))} className="border border-slate-300 px-3 py-2 bg-white"><option value="draft">保存为草稿</option><option value="published">发布到网站</option></select></label><div className="ml-auto flex gap-2"><button type="button" onClick={()=>setDraft(emptyDraft())} className="border border-slate-300 px-4 py-3 text-xs font-bold">清空</button><button disabled={busy||uploading} className="btn-primary disabled:opacity-50">{busy?"保存中…":"保存文章"}</button></div></div>
       </form>
