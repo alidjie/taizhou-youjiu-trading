@@ -51,7 +51,7 @@ async function authorize(token: string) {
   return profile?.is_active && (profile.role === "admin" || profile.role === "sales") ? { id: user.id, headers } : null;
 }
 async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
-  const source = sharp(input, { failOn: "error", limitInputPixels: 50_000_000, animated: false });
+  const source = sharp(input, { failOn: "error", limitInputPixels: 50_000_000, animated: true });
   const meta = await source.metadata();
   if (!meta.width || !meta.height || !meta.format || !["jpeg","png","webp","avif","gif","tiff"].includes(meta.format)) {
     throw new Error("无法识别图片格式或图片数据损坏，请上传标准图片文件。");
@@ -65,7 +65,7 @@ async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
       .resize({ width, height, fit: "inside", withoutEnlargement: true })
       .webp({ quality, effort: 6, smartSubsample: true, nearLossless: false })
       .toBuffer();
-    if (output.length <= maxBytes) return { buffer: output, width, height, quality, originalWidth: meta.width, originalHeight: meta.height, originalFormat: meta.format };
+    if (output.length <= maxBytes) { const outputMeta = await sharp(output).metadata(); return { buffer: output, width: outputMeta.width || width, height: outputMeta.height || height, quality, originalWidth: meta.width, originalHeight: meta.height, originalFormat: meta.format }; }
     if (quality > 70) quality -= 4;
     else if (width > 640) { width = Math.max(640, Math.round(width * 0.88)); height = Math.max(1, Math.round(meta.height * width / meta.width)); quality = 78; }
     else break;
