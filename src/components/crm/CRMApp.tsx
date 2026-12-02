@@ -453,6 +453,15 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
     await req<string>("rpc/crm_create_product_with_prices",{method:"POST",body:JSON.stringify({p_product:product,p_prices:prices})});
     setNotice("新产品及价格已创建为内部草稿。");
    }
+   if(profile.role!=="factory"){
+    let folderRows=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(id)+"&limit=1");
+    let folderId=folderRows[0]?.id;
+    if(!folderId){const created=await req<Array<{id:string}>>("crm_media_folders?select=id",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({product_id:id,folder_name:(productDraft.model_code||productDraft.name).trim(),model_code:productDraft.model_code.trim()||null})});folderId=created[0]?.id;}
+    if(folderId){
+     const mediaUrls=Array.from(new Set([imageUrl,...gallery,...productWebsiteBlocks.map(b=>b.content.image_url||"")].filter(url=>url&&url.startsWith("https://img.almcp.com/")));
+     for(const url of mediaUrls){const assets=await req<Array<{id:string}>>("crm_media_assets?select=id&public_url=eq."+encodeURIComponent(url)+"&limit=1");if(assets[0])await req("crm_media_assets?id=eq."+encodeURIComponent(assets[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({folder_id:folderId,image_role:url===imageUrl?"hero":"detail"})});}
+    }
+   }
    const marketingBlocks=productWebsiteBlocks.map((block,index)=>({...block,sort_order:index}));
    await req("rpc/crm_save_product_website_draft",{method:"POST",body:JSON.stringify({p_product_id:id,p_marketing_blocks:marketingBlocks})});
    setProductWebsiteBlocks(marketingBlocks);
@@ -851,7 +860,7 @@ function addQuoteLine(){
        <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">上传主图（JPG / PNG / WebP / AVIF，最大 12MB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={e=>setProductImage(e.target.files?.[0]||null)} className="mt-2 block w-full text-xs"/></label>
         <label className="text-sm">主图 URL<input value={productDraft.hero_image} onChange={e=>setProductDraft(v=>({...v,hero_image:e.target.value}))} className={input+" mt-1"}/></label>
-        <label className="text-sm sm:col-span-2">图片集 URL（每行一张）<textarea rows={2} value={productDraft.gallery_text} onChange={e=>setProductDraft(v=>({...v,gallery_text:e.target.value}))} className={input+" mt-1"}/></label>
+        <label className="text-sm sm:col-span-2">上传多角度图片（自动转 WebP，每张 ≤100 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple className="mt-1.5 block w-full text-xs" onChange={async e=>{const input=e.currentTarget;const files=Array.from(input.files||[]);if(!files.length)return;setBusy(true);try{const urls:string[]=[];for(const file of files)urls.push(await uploadProductImage(file,productDraft.id,"detail"));setProductDraft(v=>({...v,gallery_text:[v.gallery_text.trim(),...urls].filter(Boolean).join("\n")}));setNotice("多角度图片已转换为 WebP 并加入图片集。");}catch(err){setError(err instanceof Error?err.message:"多角度图片上传失败。");}finally{setBusy(false);input.value="";}}}/><textarea rows={2} value={productDraft.gallery_text} onChange={e=>setProductDraft(v=>({...v,gallery_text:e.target.value}))} placeholder="每行一张图片 URL" className={input+" mt-1"}/></label>
        </div>
        {productImage&&<p className="mt-2 text-xs text-emerald-700">待上传：{productImage.name}</p>}
       </div>
