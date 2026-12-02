@@ -66,6 +66,18 @@ export async function POST(request: NextRequest) {
     const collectionValue = String(form.get("collection") || "products");
     const collections = new Set(["products", "content", "seo", "ai-generated", "misc"]);
     const collection = collections.has(collectionValue) ? collectionValue : "misc";
+    const folderId = String(form.get("folder_id") || "").trim() || null;
+    const imageRoleValue = String(form.get("image_role") || "other");
+    const imageRoles = new Set(["hero", "front", "left", "right", "rear", "detail", "other"]);
+    const imageRole = imageRoles.has(imageRoleValue) ? imageRoleValue : "other";
+    if (folderId) {
+      const folderCheck = await fetch(SUPABASE_URL + "/rest/v1/crm_media_folders?select=id&id=eq." + encodeURIComponent(folderId) + "&limit=1", {
+        headers: { ...actor.headers }, cache: "no-store"
+      });
+      if (!folderCheck.ok) return NextResponse.json({ error: "无法验证型号文件夹。" }, { status: 400 });
+      const folderRows = await folderCheck.json() as Array<{ id: string }>;
+      if (!folderRows.length) return NextResponse.json({ error: "所选型号文件夹不存在或无权访问。" }, { status: 404 });
+    }
     const originalName = file.name.slice(0, 240);
     const ext = ({ "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp", "image/avif":"avif", "image/gif":"gif" } as Record<string,string>)[file.type];
     const bytes = Buffer.from(await file.arrayBuffer());
@@ -76,7 +88,8 @@ export async function POST(request: NextRequest) {
     const metadata = {
       object_key: objectKey, public_url: publicBase + "/" + objectKey, original_name: originalName,
       mime_type: file.type, file_size: file.size, collection, source: "crm-upload",
-      uploaded_by: actor.id, status: "active", tags: []
+      uploaded_by: actor.id, status: "active", tags: [],
+      folder_id: folderId, image_role: imageRole
     };
     const saved = await fetch(SUPABASE_URL + "/rest/v1/crm_media_assets?select=id,object_key,public_url,original_name,mime_type,file_size,collection,created_at", {
       method: "POST", headers: { ...actor.headers, "Content-Type": "application/json", Prefer: "return=representation" },
