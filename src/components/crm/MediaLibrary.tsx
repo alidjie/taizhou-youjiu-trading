@@ -10,7 +10,7 @@ const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["righ
 const collections=[["products","产品"],["content","Blog 内容"],["seo","SEO"],["ai-generated","AI 生成"],["misc","其他"]];
 const headers=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token});
 export default function MediaLibrary({token}:{token:string}){
- const [rows,setRows]=useState<Asset[]>([]),[products,setProducts]=useState<Product[]>([]),[folders,setFolders]=useState<Folder[]>([]),[folderAssetRefs,setFolderAssetRefs]=useState<Array<{folder_id:string|null}>>([]);
+ const [rows,setRows]=useState<Asset[]>([]),[folders,setFolders]=useState<Folder[]>([]),[folderAssetRefs,setFolderAssetRefs]=useState<Array<{folder_id:string|null}>>([]);
  const [query,setQuery]=useState(""),[collection,setCollection]=useState("products"),[selectedFolder,setSelectedFolder]=useState("all"),[folderQuery,setFolderQuery]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
  const [uploadRole,setUploadRole]=useState("other"),[moveAsset,setMoveAsset]=useState<Asset|null>(null),[moveFolder,setMoveFolder]=useState(""),[moveRole,setMoveRole]=useState("other");
@@ -33,7 +33,7 @@ export default function MediaLibrary({token}:{token:string}){
   }
   const ar=await fetch(API+"/rest/v1/crm_media_assets?select=folder_id&status=eq.active&collection=eq.products",{headers:headers(token),cache:"no-store"});
   if(ar.ok)setFolderAssetRefs(await ar.json() as Array<{folder_id:string|null}>);
-  setProducts(ps);setFolders(fs.sort((a,b)=>a.folder_name.localeCompare(b.folder_name)));
+  setFolders(fs.sort((a,b)=>a.folder_name.localeCompare(b.folder_name)));
  },[token]);
  const load=useCallback(async()=>{
   setBusy(true);setError("");
