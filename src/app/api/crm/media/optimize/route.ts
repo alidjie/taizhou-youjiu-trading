@@ -10,11 +10,11 @@ const hash=(v:Buffer|string)=>createHash("sha256").update(v).digest("hex");
 const hmac=(k:Buffer|string,v:string)=>createHmac("sha256",k).update(v).digest();
 const hex=(v:Buffer)=>v.toString("hex");
 function sign(method:string,url:URL,body:Buffer,type:string,key:string,secret:string){
- const now=new Date(),amz=now.toISOString().replace(/[:-]|\\.\\d{3}/g,""),date=amz.slice(0,8),payload=hash(body),host=url.host;
- const headers="content-type:"+type+"\\nhost:"+host+"\\nx-amz-content-sha256:"+payload+"\\nx-amz-date:"+amz+"\\n";
+ const now=new Date(),amz=now.toISOString().replace(/[:-]|\.\d{3}/g,""),date=amz.slice(0,8),payload=hash(body),host=url.host;
+ const headers="content-type:"+type+"\nhost:"+host+"\nx-amz-content-sha256:"+payload+"\nx-amz-date:"+amz+"\n";
  const signed="content-type;host;x-amz-content-sha256;x-amz-date";
- const canonical=[method,url.pathname,url.searchParams.toString(),headers,signed,payload].join("\\n");
- const scope=date+"/auto/s3/aws4_request",toSign=["AWS4-HMAC-SHA256",amz,scope,hash(Buffer.from(canonical))].join("\\n");
+ const canonical=[method,url.pathname,url.searchParams.toString(),headers,signed,payload].join("\n");
+ const scope=date+"/auto/s3/aws4_request",toSign=["AWS4-HMAC-SHA256",amz,scope,hash(Buffer.from(canonical))].join("\n");
  const dk=hmac("AWS4"+secret,date),rk=hmac(dk,"auto"),sk=hmac(rk,"s3"),ak=hmac(sk,"aws4_request");
  return {Authorization:"AWS4-HMAC-SHA256 Credential="+key+"/"+scope+", SignedHeaders="+signed+", Signature="+hex(hmac(ak,toSign)),"Content-Type":type,"x-amz-content-sha256":payload,"x-amz-date":amz,Host:host};
 }
@@ -22,7 +22,7 @@ async function r2(method:string,keyPath:string,body:Buffer,type:string){
  const account=process.env.R2_ACCOUNT_ID,bucket=process.env.R2_BUCKET_NAME||"youjiu-media",access=process.env.R2_ACCESS_KEY_ID,secret=process.env.R2_SECRET_ACCESS_KEY;
  if(!account||!access||!secret)throw new Error("R2 credentials are not configured.");
  const endpoint=process.env.R2_ENDPOINT||"https://"+account+".r2.cloudflarestorage.com";
- const url=new URL(endpoint.replace(/\\/$/,"")+"/"+bucket+"/"+keyPath.split("/").map(encodeURIComponent).join("/"));
+ const url=new URL(endpoint.replace(/\/$/,"")+"/"+bucket+"/"+keyPath.split("/").map(encodeURIComponent).join("/"));
  return fetch(url,{method,headers:sign(method,url,body,type,access,secret),body:method==="PUT"?body:undefined,cache:"no-store"});
 }
 async function optimize(input:Buffer,max:number,maxWidth:number){
@@ -39,7 +39,7 @@ async function optimize(input:Buffer,max:number,maxWidth:number){
 }
 export async function POST(req:NextRequest){
  try{
-  const token=(req.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+  const token=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
   if(!token)return NextResponse.json({error:"Login required."},{status:401});
   const headers={apikey:SUPABASE_KEY,Authorization:"Bearer "+token};
   const ur=await fetch(SUPABASE_URL+"/auth/v1/user",{headers,cache:"no-store"});if(!ur.ok)return NextResponse.json({error:"Session expired."},{status:401});
@@ -60,7 +60,7 @@ export async function POST(req:NextRequest){
   const newKey=asset.collection+"/"+new Date().toISOString().slice(0,10)+"/"+crypto.randomUUID()+".webp";
   const uploaded=await r2("PUT",newKey,optimized.buffer,"image/webp");
   if(!uploaded.ok)throw new Error("WebP 文件写入 R2 失败："+uploaded.status);
-  const publicBase=(process.env.R2_PUBLIC_URL||"https://img.almcp.com").replace(/\\/$/,"");
+  const publicBase=(process.env.R2_PUBLIC_URL||"https://img.almcp.com").replace(/\/$/,"");
   const patch=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?id=eq."+encodeURIComponent(asset.id),{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({object_key:newKey,original_object_key:asset.original_object_key||asset.object_key,original_file_size:asset.original_file_size||asset.file_size,public_url:publicBase+"/"+newKey,mime_type:"image/webp",file_size:optimized.buffer.length,width:optimized.width,height:optimized.height,optimization_status:"optimized",optimization_quality:optimized.quality}),cache:"no-store"});
   if(!patch.ok){await r2("DELETE",newKey,Buffer.alloc(0),"application/octet-stream").catch(()=>undefined);throw new Error("更新图片资产记录失败："+await patch.text());}
   return NextResponse.json({success:true,format:"webp",file_size:optimized.buffer.length,original_file_size:input.length,quality:optimized.quality,public_url:publicBase+"/"+newKey});
