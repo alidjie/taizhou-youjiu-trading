@@ -28,6 +28,10 @@ export default function MediaSeoManager({ token }: { token: string }) {
   const [targetLanguage, setTargetLanguage] = useState("English");
   const [targetMarket, setTargetMarket] = useState("Global B2B");
   const [extraContext, setExtraContext] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
+  const [bulkDrafts, setBulkDrafts] = useState<Array<{ asset: Asset; generated: { image_title: string; alt_text: string; caption: string; description: string; seo_keywords: string[]; is_decorative: boolean } }>>([]);
   const [draft, setDraft] = useState({
     image_title: "", alt_text: "", caption: "", description: "", seo_keywords: "",
     is_decorative: false, focal_point_x: "", focal_point_y: "", seo_review_status: "needs_review" as Asset["seo_review_status"]
@@ -114,6 +118,46 @@ export default function MediaSeoManager({ token }: { token: string }) {
     finally { setAiBusy(false); }
   };
 
+
+  const toggleSelected = (id: string) => setSelectedIds(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id]);
+
+  const generateBulk = async () => {
+    const targets = assets.filter(x => selectedIds.includes(x.id));
+    if (!targets.length) return;
+    setBulkBusy(true); setError(""); setNotice(""); setBulkDrafts([]); setBulkProgress({ done: 0, total: targets.length });
+    const drafts: typeof bulkDrafts = [];
+    for (const asset of targets) {
+      try {
+        const response = await fetch("/api/crm/media/seo/generate", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ asset_id: asset.id, language: targetLanguage, market: targetMarket, extra_context: extraContext }) });
+        const result = await response.json() as { error?: string; generated?: typeof bulkDrafts[number]["generated"] };
+        if (!response.ok || !result.generated) throw new Error(result.error || "AI 生成失败");
+        drafts.push({ asset, generated: result.generated });
+      } catch (e) { setError(v => v + (v ? "；" : "") + asset.original_name + "：" + (e instanceof Error ? e.message : "生成失败")); }
+      setBulkProgress(v => ({ ...v, done: v.done + 1 }));
+      setBulkDrafts([...drafts]);
+    }
+    setBulkBusy(false);
+    setNotice("批量 AI 处理完成：成功生成 " + drafts.length + "/" + targets.length + " 张草稿。请检查后再批量保存；尚未写入数据库。");
+  };
+
+  const saveBulk = async () => {
+    if (!bulkDrafts.length) return;
+    setBulkBusy(true); setError(""); setNotice("");
+    let saved = 0; const failures: string[] = [];
+    for (const item of bulkDrafts) {
+      try {
+        const g = item.generated;
+        const response = await fetch("/api/crm/media/seo", { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ asset_id: item.asset.id, image_title: g.image_title, alt_text: g.is_decorative ? "" : g.alt_text, caption: g.caption, description: g.description, seo_keywords: g.seo_keywords.slice(0, 12), is_decorative: g.is_decorative, focal_point_x: item.asset.focal_point_x, focal_point_y: item.asset.focal_point_y, seo_review_status: "needs_review" }) });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(result.error || "保存失败");
+        saved++;
+      } catch (e) { failures.push(item.asset.original_name + "：" + (e instanceof Error ? e.message : "保存失败")); }
+    }
+    setBulkBusy(false); setBulkDrafts([]); setSelectedIds([]); await load();
+    setNotice("批量保存完成：成功 " + saved + " 张，失败 " + failures.length + " 张。所有图片均保留“待优化”审核状态，需人工复核后再标记已优化。");
+    if (failures.length) setError(failures.join("；"));
+  };
+
   const filtered = assets.filter(asset =>
     (filter === "all" || asset.seo_review_status === filter) &&
     (!search || [asset.original_name, asset.image_title, asset.alt_text, asset.collection, ...(asset.seo_keywords || [])].join(" ").toLowerCase().includes(search.toLowerCase()))
@@ -127,6 +171,12 @@ export default function MediaSeoManager({ token }: { token: string }) {
     </div>
     {error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice && <div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</div>}
+
+    <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><div className="text-sm font-bold">批量 AI SEO + GEO 优化</div><p className="text-xs text-slate-500">勾选多张图片后逐张识别生成草稿；支持批量保存，默认保留“待优化”状态。</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => setSelectedIds(filtered.map(x => x.id))} className="rounded-lg border px-3 py-2 text-xs">全选当前筛选</button><button type="button" onClick={() => setSelectedIds([])} className="rounded-lg border px-3 py-2 text-xs">清空选择</button><button type="button" onClick={() => void generateBulk()} disabled={!selectedIds.length || bulkBusy || busy} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">{bulkBusy ? "AI 处理中 " + bulkProgress.done + "/" + bulkProgress.total : "批量生成（" + selectedIds.length + "）"}</button></div></div>
+      {bulkDrafts.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-lime-50 p-3"><span className="text-xs text-slate-700">已生成 {bulkDrafts.length} 张待审核草稿，保存前请确认内容。</span><div className="flex gap-2"><button type="button" onClick={() => setBulkDrafts([])} disabled={bulkBusy} className="rounded-lg border px-3 py-2 text-xs">丢弃草稿</button><button type="button" onClick={() => void saveBulk()} disabled={bulkBusy} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">{bulkBusy ? "批量保存中…" : "确认并批量保存（" + bulkDrafts.length + "）"}</button></div></div>}
+      {bulkDrafts.length > 0 && <div className="max-h-52 space-y-2 overflow-y-auto">{bulkDrafts.map(item => <div key={item.asset.id} className="flex items-start gap-2 border-b border-slate-100 pb-2 text-xs"><img src={item.asset.public_url} alt="" className="h-10 w-12 rounded object-contain"/><div className="min-w-0"><div className="font-semibold">{item.asset.original_name}</div><div className="truncate text-slate-600">{item.generated.image_title}</div><div className="truncate text-slate-500">ALT: {item.generated.alt_text}</div></div></div>)}</div>}
+    </div>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(340px,.8fr)]">
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap gap-2">
@@ -137,10 +187,10 @@ export default function MediaSeoManager({ token }: { token: string }) {
           <button onClick={() => void load()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">刷新</button>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {filtered.map(asset => <button key={asset.id} onClick={() => open(asset)} className={"overflow-hidden rounded-lg border text-left "+(selected?.id === asset.id ? "border-emerald-600 ring-2 ring-emerald-100" : "border-slate-200")}>
-            <div className="aspect-[4/3] bg-slate-100"><img src={asset.public_url} alt={asset.is_decorative ? "" : (asset.alt_text || asset.original_name)} className="h-full w-full object-contain" loading="lazy"/></div>
-            <div className="p-2"><div className="truncate text-xs font-semibold">{asset.image_title || asset.original_name}</div><div className="mt-1 text-[11px] text-slate-500">{asset.seo_review_status === "optimized" ? "已优化" : asset.seo_review_status === "not_applicable" ? "不适用" : "待优化"} · {asset.collection}</div></div>
-          </button>)}
+          {filtered.map(asset => <div key={asset.id} className={"overflow-hidden rounded-lg border "+(selected?.id === asset.id ? "border-emerald-600 ring-2 ring-emerald-100" : selectedIds.includes(asset.id) ? "border-lime-500 ring-1 ring-lime-200" : "border-slate-200")}>
+            <label className="flex items-center gap-2 border-b bg-slate-50 px-2 py-1.5 text-[11px] text-slate-600"><input type="checkbox" checked={selectedIds.includes(asset.id)} onChange={() => toggleSelected(asset.id)}/>加入批量优化</label>
+            <button type="button" onClick={() => open(asset)} className="block w-full text-left"><div className="aspect-[4/3] bg-slate-100"><img src={asset.public_url} alt={asset.is_decorative ? "" : (asset.alt_text || asset.original_name)} className="h-full w-full object-contain" loading="lazy"/></div><div className="p-2"><div className="truncate text-xs font-semibold">{asset.image_title || asset.original_name}</div><div className="mt-1 text-[11px] text-slate-500">{asset.seo_review_status === "optimized" ? "已优化" : asset.seo_review_status === "not_applicable" ? "不适用" : "待优化"} · {asset.collection}</div></div></button>
+          </div>)}
           {!filtered.length && <p className="col-span-full py-10 text-center text-sm text-slate-400">{busy ? "正在加载…" : "暂无图片资产；请先在图片资产库上传图片。"}</p>}
         </div>
       </section>
