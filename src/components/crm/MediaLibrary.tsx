@@ -7,7 +7,7 @@ type Product={id:string;name:string;model_code:string|null};
 type Folder={id:string;product_id:string|null;folder_name:string;model_code:string|null};
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
-const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["right","右侧图"],["rear","背面图"],["detail","细节图"],["other","其他"]];
+const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["right","右侧图"],["rear","背面图"],["detail","细节图"],["banner","Banner"],["blog-cover","Blog 封面"],["factory","工厂展示"],["logo","Logo"],["other","正文 / 其他"]];
 const collections=[["products","产品"],["content","Blog 内容"],["seo","SEO"],["ai-generated","AI 生成"],["misc","其他"]];
 const headers=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token});
 export default function MediaLibrary({token}:{token:string}){
@@ -58,11 +58,11 @@ export default function MediaLibrary({token}:{token:string}){
    setProgress("正在上传 "+(i+1)+"/"+list.length+"："+list[i].name);
    const uploadFile=list[i].size<=3.5*1024*1024?list[i]:await convertImageToWebP(list[i],3.5*1024*1024);
    const form=new FormData();form.append("file",uploadFile);form.append("collection",collection);
-   if(collection==="products"){form.append("folder_id",selectedFolder);form.append("image_role",uploadRole);}
+   if(collection==="products")form.append("folder_id",selectedFolder);form.append("image_role",uploadRole);
    try{const r=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const data=await r.json() as {error?:string};if(!r.ok)throw new Error(data.error||"上传失败");ok++;}
    catch(e){setError((e instanceof Error?e.message:"上传失败")+"（"+list[i].name+"）");}
   }
-  setProgress("");setBusy(false);setNotice("成功上传并优化 "+ok+"/"+list.length+" 张图片。产品图片自动限制 100 KB，其他展示图片自动限制 200 KB；原图已备份至 R2。");if(fileRef.current)fileRef.current.value="";await load();
+  setProgress("");setBusy(false);setNotice("成功上传并优化 "+ok+"/"+list.length+" 张图片。产品图片自动限制 100 KB，其他图片按用途限制 80–250 KB；R2 仅保存优化后的 WebP。");if(fileRef.current)fileRef.current.value="";await load();
  };
  const saveMove=async()=>{
   if(!moveAsset)return;setBusy(true);setError("");
