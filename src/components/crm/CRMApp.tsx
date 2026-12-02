@@ -6,6 +6,7 @@ import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import MediaSeoManager from "./MediaSeoManager";
 import MediaLibrary from "./MediaLibrary";
+import ProductMediaPicker from "./ProductMediaPicker";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { convertImageToWebP } from "../../lib/image-upload";
@@ -62,7 +63,7 @@ export default function CRMApp(){
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
  const [customerOpen,setCustomerOpen]=useState(false),[customerDraft,setCustomerDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[customerEditOpen,setCustomerEditOpen]=useState(false),[customerEditDraft,setCustomerEditDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[relatedQuotes,setRelatedQuotes]=useState<Quote[]>([]),[relatedOrders,setRelatedOrders]=useState<Order[]>([]),[relatedEmailLogs,setRelatedEmailLogs]=useState<QuoteEmailLog[]>([]);
  const [followupDraft,setFollowupDraft]=useState({method:"email",summary:"",next_followup_at:""}),[customerOwnerId,setCustomerOwnerId]=useState(""),[customerEditOwnerId,setCustomerEditOwnerId]=useState("");
- const [products,setProducts]=useState<Product[]>([]),[productPrices,setProductPrices]=useState<ProductPrice[]>([]),[factories,setFactories]=useState<Factory[]>([]),[attributeDefinitions,setAttributeDefinitions]=useState<AttributeDefinition[]>([]),[productSearch,setProductSearch]=useState(""),[productExactModel,setProductExactModel]=useState(""),[productPowerFilter,setProductPowerFilter]=useState(""),[productBatteryFilter,setProductBatteryFilter]=useState(""),[productFactoryFilter,setProductFactoryFilter]=useState(""),[productOpen,setProductOpen]=useState(false),[productImage,setProductImage]=useState<File|null>(null);
+ const [products,setProducts]=useState<Product[]>([]),[productPrices,setProductPrices]=useState<ProductPrice[]>([]),[factories,setFactories]=useState<Factory[]>([]),[attributeDefinitions,setAttributeDefinitions]=useState<AttributeDefinition[]>([]),[productSearch,setProductSearch]=useState(""),[productExactModel,setProductExactModel]=useState(""),[productPowerFilter,setProductPowerFilter]=useState(""),[productBatteryFilter,setProductBatteryFilter]=useState(""),[productFactoryFilter,setProductFactoryFilter]=useState(""),[productOpen,setProductOpen]=useState(false),[productMediaPicker,setProductMediaPicker]=useState<"hero"|"gallery"|null>(null);
  const [productWebsiteRecords,setProductWebsiteRecords]=useState<ProductWebsiteRecord[]>([]);
  const [productPublicationFilter,setProductPublicationFilter]=useState("all");
  const [publicationHistory,setPublicationHistory]=useState<Array<{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>>([]);
@@ -326,19 +327,6 @@ export default function CRMApp(){
   }
  async function addFollowup(e:React.FormEvent){e.preventDefault();if(!selected)return;setBusy(true);try{await req("crm_customer_followups",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({customer_id:selected.id,created_by:userId,method:followupDraft.method,summary:followupDraft.summary,followed_at:new Date().toISOString(),next_followup_at:followupDraft.next_followup_at?new Date(followupDraft.next_followup_at).toISOString():null})});await updateCustomer({last_contacted_at:new Date().toISOString(),next_followup_at:followupDraft.next_followup_at?new Date(followupDraft.next_followup_at).toISOString():null});setFollowupDraft({method:"email",summary:"",next_followup_at:""});await openCustomer(selected);setNotice("跟进记录已添加。");}catch(e){setError(e instanceof Error?e.message:"添加跟进记录失败。");}finally{setBusy(false);}}
 
- async function uploadProductImage(file:File,productId:string,imageRole:"hero"|"detail"="hero"){
-  if(!profile)throw new Error("登录状态已失效。");
-  if(!["image/jpeg","image/png","image/webp","image/avif","image/gif"].includes(file.type))throw new Error("产品图片仅支持 JPG、PNG、WebP、AVIF 或静态 GIF。");
-  if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
-  if(profile.role==="factory")throw new Error("工厂账号的产品图片上传尚未切换到统一图床，请由管理员在 CRM 图片资产库上传并选择该型号。");
-  const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
-  const form=new FormData();form.append("file",uploadFile);form.append("collection","products");form.append("image_role",imageRole);
-  if(productId){const folders=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(productId)+"&limit=1");if(folders[0])form.append("folder_id",folders[0].id);}
-  const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
-  const result=await response.json() as {asset?:{public_url:string};error?:string};
-  if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"产品图片 WebP 转换或上传失败。");
-  return result.asset.public_url;
- }
  async function uploadCmsImage(file:File){
   if(!profile||profile.role!=="admin"&&profile.role!=="sales")throw new Error("只有管理员或销售账号可以上传 CMS 图片。");
   if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
@@ -366,7 +354,7 @@ export default function CRMApp(){
    packing_quantity_40hq:p?.packing_quantity_40hq==null?"":String(p.packing_quantity_40hq)
   });
   setProductCustomAttributes(product.custom_attributes||{});
-  setProductImage(null);setProductOpen(true);setError("");setNotice("");void loadProductWorkflow(product.id);
+  setProductMediaPicker(null);setProductOpen(true);setError("");setNotice("");void loadProductWorkflow(product.id);
  }
  function updateProductWebsiteBlock(blockId:string,key:string,value:string){
   setProductWebsiteBlocks(rows=>rows.map(block=>block.id===blockId?{...block,content:{...block.content,[key]:value}}:block));
@@ -383,7 +371,7 @@ export default function CRMApp(){
  }
  function resetProductDraft(){
   setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile?.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
-  setProductCustomAttributes({});setProductImage(null);setProductWebsiteBlocks([]);setProductPreviewOpen(false);setProductOpen(true);setError("");setNotice("");
+  setProductCustomAttributes({});setProductMediaPicker(null);setProductWebsiteBlocks([]);setProductPreviewOpen(false);setProductOpen(true);setError("");setNotice("");
  }
  async function deleteProduct(product:Product){
   if(!window.confirm("确认删除产品 "+product.name+"（"+(product.model_code||product.id)+"）？历史报价和订单将保留快照，但产品关联会被解除。"))return;
@@ -432,7 +420,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
    const specifications=Object.fromEntries(parseLines(productDraft.specifications_text).map(line=>{
     const i=line.indexOf(":");return i<0?[line,""]:[line.slice(0,i).trim(),line.slice(i+1).trim()];
    }).filter(([k])=>Boolean(k)));
-   const imageUrl=productImage?await uploadProductImage(productImage,id):productDraft.hero_image.trim()||null;
+   const imageUrl=productDraft.hero_image.trim()||null;
    const gallery=parseLines(productDraft.gallery_text);
    const prices={
     skd_price_usd:productDraft.skd_price_usd||null,skd_price_cny:productDraft.skd_price_cny||null,
@@ -860,13 +848,18 @@ function addQuoteLine(){
       </div>
       <div className="border-t border-slate-200 pt-4">
        <h4 className="font-bold">产品图片</h4>
-       {productDraft.hero_image&&<img src={productDraft.hero_image} alt="当前产品主图" className="mt-3 max-h-40 max-w-xs object-contain rounded border border-slate-200 bg-slate-50"/>}
-       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">上传主图（JPG / PNG / WebP / AVIF，最大 12MB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={e=>setProductImage(e.target.files?.[0]||null)} className="mt-2 block w-full text-xs"/></label>
-        <label className="text-sm">主图 URL<input value={productDraft.hero_image} onChange={e=>setProductDraft(v=>({...v,hero_image:e.target.value}))} className={input+" mt-1"}/></label>
-        <label className="text-sm sm:col-span-2">上传多角度图片（自动转 WebP，每张 ≤100 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple className="mt-1.5 block w-full text-xs" onChange={async e=>{const input=e.currentTarget;const files=Array.from(input.files||[]);if(!files.length)return;setBusy(true);try{const urls:string[]=[];for(const file of files)urls.push(await uploadProductImage(file,productDraft.id,"detail"));setProductDraft(v=>({...v,gallery_text:[v.gallery_text.trim(),...urls].filter(Boolean).join("\n")}));setNotice("多角度图片已转换为 WebP 并加入图片集。");}catch(err){setError(err instanceof Error?err.message:"多角度图片上传失败。");}finally{setBusy(false);input.value="";}}}/><textarea rows={2} value={productDraft.gallery_text} onChange={e=>setProductDraft(v=>({...v,gallery_text:e.target.value}))} placeholder="每行一张图片 URL" className={input+" mt-1"}/></label>
+       <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 p-3">
+         <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">产品主图</span><button type="button" onClick={()=>setProductMediaPicker("hero")} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">从图片资产库选择</button></div>
+         {productDraft.hero_image?<img src={productDraft.hero_image} alt="当前产品主图" className="mt-3 h-40 w-full rounded-lg border border-slate-200 bg-slate-50 object-contain"/>:<div className="mt-3 flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-300 text-sm text-slate-400">尚未选择主图</div>}
+         <button type="button" disabled={!productDraft.hero_image} onClick={()=>setProductDraft(v=>({...v,hero_image:""}))} className="mt-2 text-xs text-red-600 disabled:opacity-40">移除主图</button>
+        </div>
+        <div className="rounded-xl border border-slate-200 p-3">
+         <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">多角度图片</span><button type="button" onClick={()=>setProductMediaPicker("gallery")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">从图片资产库多选</button></div>
+         <p className="mt-2 text-xs text-slate-500">可一次选择多张已优化的产品图片，自动加入产品图片集。</p>
+         <textarea rows={6} value={productDraft.gallery_text} onChange={e=>setProductDraft(v=>({...v,gallery_text:e.target.value}))} placeholder="已选图片 URL，每行一张；可删除不需要的 URL" className={input+" mt-2"}/>
+        </div>
        </div>
-       {productImage&&<p className="mt-2 text-xs text-emerald-700">待上传：{productImage.name}</p>}
       </div>
       <div className="border-t border-slate-200 pt-4">
        <h4 className="font-bold">技术参数与卖点</h4>
