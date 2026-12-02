@@ -104,7 +104,7 @@ export default function MotorcycleProductSelector({ products }: { products: Prod
   }
 
   const preview = filtered.slice(0, 3);
-  return <section className="bg-[#edf1ef] py-16 md:py-20" aria-labelledby="motorcycle-selector-title">
+  return <section className="home-snap-section bg-[#edf1ef] py-16 md:py-20" aria-labelledby="motorcycle-selector-title">
     <div className="container">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
         <div className="max-w-2xl">
