@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import sharp from "sharp";
 
 export const runtime = "nodejs";
@@ -26,7 +26,7 @@ async function r2(method:string,keyPath:string,body:Buffer,type:string){
  return fetch(url,{method,headers:sign(method,url,body,type,access,secret),body:method==="PUT"?body:undefined,cache:"no-store"});
 }
 async function optimize(input:Buffer,max:number,maxWidth:number){
- const meta=await sharp(input,{failOn:"error",limitInputPixels:50_000_000,animated:false}).metadata();
+ const meta=await sharp(input,{failOn:"error",limitInputPixels:50_000_000,animated:true}).metadata();
  if(!meta.width||!meta.height||!["jpeg","png","webp","avif","gif","tiff"].includes(meta.format||""))throw new Error("无法识别图片格式或图片数据损坏。");
  if(meta.pages&&meta.pages>1)throw new Error("动态 GIF 不支持直接转成静态 WebP，请先导出静态图片。");
  let w=Math.min(meta.width,maxWidth),q=84,out=Buffer.alloc(0),h=meta.height;
@@ -57,7 +57,7 @@ export async function POST(req:NextRequest){
   if(!download.ok)return NextResponse.json({error:"读取 R2 原图失败："+download.status},{status:502});
   const input=Buffer.from(await download.arrayBuffer()),product=asset.collection==="products",limit=product?100*1024:200*1024;
   const optimized=await optimize(input,limit,product?1600:1920);
-  const newKey=asset.collection+"/"+new Date().toISOString().slice(0,10)+"/"+crypto.randomUUID()+".webp";
+  const newKey=asset.collection+"/"+new Date().toISOString().slice(0,10)+"/"+randomUUID()+".webp";
   const uploaded=await r2("PUT",newKey,optimized.buffer,"image/webp");
   if(!uploaded.ok)throw new Error("WebP 文件写入 R2 失败："+uploaded.status);
   const publicBase=(process.env.R2_PUBLIC_URL||"https://img.almcp.com").replace(/\/$/,"");
