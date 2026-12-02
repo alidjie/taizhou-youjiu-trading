@@ -38,7 +38,7 @@ async function authorize(token: string) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+    const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return NextResponse.json({ error: "Login required." }, { status: 401 });
     const actor = await authorize(token);
     if (!actor) return NextResponse.json({ error: "Image SEO access denied." }, { status: 403 });
