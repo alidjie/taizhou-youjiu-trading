@@ -327,14 +327,23 @@ export default function CRMApp(){
 
  async function uploadProductImage(file:File,productId:string){
   if(!profile)throw new Error("登录状态已失效。");
-  if(!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type))throw new Error("产品图片仅支持 JPG、PNG、WebP 或 AVIF。");
-  if(file.size>12*1024*1024)throw new Error("产品图片不能超过 12 MB。");
-  const ext=file.type==="image/jpeg"?"jpg":file.type==="image/png"?"png":file.type==="image/avif"?"avif":"webp";
-  const prefix=profile.role==="factory"?"crm/factory/"+profile.factory_id:"crm/admin";
-  const path=prefix+"/"+productId+"/"+Date.now()+"-"+crypto.randomUUID()+"."+ext;
-  const response=await fetch(API+"/storage/v1/object/products/"+path,{method:"POST",headers:{...hdr(token),"x-upsert":"false","Content-Type":file.type},body:file});
-  if(!response.ok)throw new Error("产品图片上传失败："+await response.text());
-  return API+"/storage/v1/object/public/products/"+path;
+  if(!["image/jpeg","image/png","image/webp","image/avif","image/gif"].includes(file.type))throw new Error("产品图片仅支持 JPG、PNG、WebP、AVIF 或静态 GIF。");
+  if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
+  if(profile.role==="factory")throw new Error("工厂账号的产品图片上传尚未切换到统一图床，请由管理员在 CRM 图片资产库上传并选择该型号。");
+  const form=new FormData();form.append("file",file);form.append("collection","products");form.append("image_role","hero");
+  const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+  const result=await response.json() as {asset?:{public_url:string};error?:string};
+  if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"产品图片 WebP 转换或上传失败。");
+  return result.asset.public_url;
+ }
+ async function uploadCmsImage(file:File){
+  if(!profile||profile.role!=="admin"&&profile.role!=="sales")throw new Error("只有管理员或销售账号可以上传 CMS 图片。");
+  if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
+  const form=new FormData();form.append("file",file);form.append("collection","content");
+  const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+  const result=await response.json() as {asset?:{public_url:string};error?:string};
+  if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"CMS 图片 WebP 转换或上传失败。");
+  return result.asset.public_url;
  }
  function beginEditProduct(product:Product){
   const p=productPrices.find(x=>x.product_id===product.id);
@@ -864,7 +873,7 @@ function addQuoteLine(){
           <label className="text-sm font-semibold">模块标题<input value={block.content.title||""} onChange={e=>updateProductWebsiteBlock(block.id,"title",e.target.value)} className={input+" mt-1.5"}/></label>
           <label className="text-sm">眉题 / 小标题<input value={block.content.eyebrow||""} onChange={e=>updateProductWebsiteBlock(block.id,"eyebrow",e.target.value)} className={input+" mt-1.5"}/></label>
           {block.type!=="video"&&<label className="text-sm sm:col-span-2">正文 / 补充说明<textarea rows={3} value={block.content.body||""} onChange={e=>updateProductWebsiteBlock(block.id,"body",e.target.value)} className={input+" mt-1.5"}/></label>}
-          {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">图片 URL<input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="https://..." className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
+          {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">上传图片（自动转 WebP，≤200 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" className="mt-1.5 block w-full text-xs" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);try{const url=await uploadCmsImage(file);updateProductWebsiteBlock(block.id,"image_url",url);setNotice("CMS 图片已转换为 WebP 并上传。");}catch(err){setError(err instanceof Error?err.message:"图片上传失败。");}finally{setBusy(false);e.currentTarget.value="";}}}/><input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="也可粘贴已有图片 URL" className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
           {block.type==="video"&&<label className="text-sm sm:col-span-2">YouTube / Vimeo 视频链接<input value={block.content.video_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"video_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={input+" mt-1.5"}/></label>}
           {block.type==="comparison_table"&&<label className="text-sm sm:col-span-2">表格表头（用 | 分隔）<input value={block.content.headers||""} onChange={e=>updateProductWebsiteBlock(block.id,"headers",e.target.value)} placeholder="Parameter | This model | Alternative" className={input+" mt-1.5"}/></label>}
           {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W\\nRange | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching\\nDurable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
