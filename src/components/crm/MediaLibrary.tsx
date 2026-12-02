@@ -10,10 +10,10 @@ const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["righ
 const collections=[["products","产品"],["content","Blog 内容"],["seo","SEO"],["ai-generated","AI 生成"],["misc","其他"]];
 const headers=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token});
 export default function MediaLibrary({token}:{token:string}){
- const [rows,setRows]=useState<Asset[]>([]),[products,setProducts]=useState<Product[]>([]),[folders,setFolders]=useState<Folder[]>([]);
+ const [rows,setRows]=useState<Asset[]>([]),[products,setProducts]=useState<Product[]>([]),[folders,setFolders]=useState<Folder[]>([]),[folderAssetRefs,setFolderAssetRefs]=useState<Array<{folder_id:string|null}>>([]);
  const [query,setQuery]=useState(""),[collection,setCollection]=useState("products"),[selectedFolder,setSelectedFolder]=useState("all"),[folderQuery,setFolderQuery]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
- const [uploadRole,setUploadRole]=useState("hero"),[moveAsset,setMoveAsset]=useState<Asset|null>(null),[moveFolder,setMoveFolder]=useState(""),[moveRole,setMoveRole]=useState("other");
+ const [uploadRole,setUploadRole]=useState("other"),[moveAsset,setMoveAsset]=useState<Asset|null>(null),[moveFolder,setMoveFolder]=useState(""),[moveRole,setMoveRole]=useState("other");
  const fileRef=useRef<HTMLInputElement>(null);
  const loadFolders=useCallback(async()=>{
   const [pr,fr]=await Promise.all([
@@ -31,6 +31,8 @@ export default function MediaLibrary({token}:{token:string}){
    if(!created.ok)throw new Error("创建型号目录失败："+await created.text());
    fs.push(...await created.json() as Folder[]);
   }
+  const ar=await fetch(API+"/rest/v1/crm_media_assets?select=folder_id&status=eq.active&collection=eq.products",{headers:headers(token),cache:"no-store"});
+  if(ar.ok)setFolderAssetRefs(await ar.json() as Array<{folder_id:string|null}>);
   setProducts(ps);setFolders(fs.sort((a,b)=>a.folder_name.localeCompare(b.folder_name)));
  },[token]);
  const load=useCallback(async()=>{
@@ -70,7 +72,7 @@ export default function MediaLibrary({token}:{token:string}){
  const archive=async(a:Asset)=>{if(!confirm("将图片记录归档（不删除 R2 文件）？"))return;const r=await fetch(API+"/rest/v1/crm_media_assets?id=eq."+a.id,{method:"PATCH",headers:{...headers(token),"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({status:"archived"})});if(!r.ok){setError(await r.text());return}await load()};
  const currentFolder=folders.find(f=>f.id===selectedFolder);
  const filteredFolders=folders.filter(f=>(f.folder_name+" "+(f.model_code||"")).toLowerCase().includes(folderQuery.toLowerCase()));
- const folderCount=(id:string)=>rows.filter(a=>a.folder_id===id).length;
+ const folderCount=(id:string)=>folderAssetRefs.filter(a=>a.folder_id===id).length;
  return <section className="space-y-4">
   <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">产品图片管理 · 型号目录</h2><p className="mt-1 text-sm text-slate-500">每个产品型号独立建档，主图、正面、侧面、背面及细节图统一存放；图片文件仍保存在 Cloudflare R2。</p></div><div className="flex flex-wrap items-center gap-2"><select className="rounded-lg border px-3 py-2 text-sm" value={collection} onChange={e=>{setCollection(e.target.value);setSelectedFolder("all")}}>{collections.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><select className="rounded-lg border px-3 py-2 text-sm" value={uploadRole} onChange={e=>setUploadRole(e.target.value)}>{roles.map(([v,l])=><option key={v} value={v}>上传类型：{l}</option>)}</select><button disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" onClick={()=>fileRef.current?.click()}>＋ 上传到当前目录</button><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple className="hidden" onChange={e=>void upload(e.target.files)}/></div></div>
   {progress&&<p className="mt-3 text-sm text-sky-700">{progress}</p>}{error&&<p role="alert" className="mt-3 whitespace-pre-wrap text-sm text-red-600">{error}</p>}{notice&&<p role="status" className="mt-3 text-sm text-emerald-700">{notice}</p>}
@@ -80,7 +82,7 @@ export default function MediaLibrary({token}:{token:string}){
     <div className="flex items-center justify-between px-2 py-2"><h3 className="font-bold">型号目录树</h3><span className="text-xs text-slate-400">{folders.length} 个型号</span></div>
     <input className="mb-2 w-full rounded-lg border px-3 py-2 text-sm" placeholder="搜索型号 / 文件夹" value={folderQuery} onChange={e=>setFolderQuery(e.target.value)}/>
     <button onClick={()=>setSelectedFolder("all")} className={"mb-1 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder==="all"?"bg-slate-900 text-white":"hover:bg-slate-100")}><span>▦ 全部图片</span><span>{rows.length}</span></button>
-    <button onClick={()=>setSelectedFolder("unassigned")} className={"mb-2 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder==="unassigned"?"bg-amber-50 text-amber-900":"hover:bg-slate-100")}><span>未归类图片</span><span>{rows.filter(a=>!a.folder_id).length}</span></button>
+    <button onClick={()=>setSelectedFolder("unassigned")} className={"mb-2 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder==="unassigned"?"bg-amber-50 text-amber-900":"hover:bg-slate-100")}><span>未归类图片</span><span>{folderAssetRefs.filter(a=>!a.folder_id).length}</span></button>
     <div className="space-y-1 border-t pt-2">{filteredFolders.map(f=><button key={f.id} onClick={()=>setSelectedFolder(f.id)} className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder===f.id?"bg-lime-100 text-slate-950 font-semibold":"hover:bg-slate-100")}><span>📁</span><span className="min-w-0 flex-1 truncate">{f.folder_name}</span><span className="text-xs text-slate-400">{folderCount(f.id)}</span></button>)}</div>
     <p className="mt-4 border-t pt-3 text-xs leading-5 text-slate-400">新建产品后，系统会在打开图片库时自动建立对应型号目录。删除产品不会自动删除目录中的图片。</p>
    </aside>
