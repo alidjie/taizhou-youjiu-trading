@@ -81,7 +81,7 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
     setUploading(true);setError("");
     try {
       const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
-      const formData=new FormData();formData.append("file",uploadFile);formData.append("collection","content");
+      const formData=new FormData();formData.append("file",uploadFile);formData.append("collection","content");formData.append("image_role","blog-cover");
       const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:formData});
       const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
       if(!response.ok||!result.asset?.public_url) throw new Error(result.error||"封面上传失败。");
