@@ -56,7 +56,8 @@ export default function MediaLibrary({token}:{token:string}){
   setBusy(true);setError("");setNotice("");let ok=0;const list=Array.from(files);
   for(let i=0;i<list.length;i++){
    setProgress("正在上传 "+(i+1)+"/"+list.length+"："+list[i].name);
-   const uploadFile=list[i].size<=3.5*1024*1024?list[i]:await convertImageToWebP(list[i],3.5*1024*1024);\n   const form=new FormData();form.append("file",uploadFile);form.append("collection",collection);
+   const uploadFile=list[i].size<=3.5*1024*1024?list[i]:await convertImageToWebP(list[i],3.5*1024*1024);
+   const form=new FormData();form.append("file",uploadFile);form.append("collection",collection);
    if(collection==="products"){form.append("folder_id",selectedFolder);form.append("image_role",uploadRole);}
    try{const r=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const data=await r.json() as {error?:string};if(!r.ok)throw new Error(data.error||"上传失败");ok++;}
    catch(e){setError((e instanceof Error?e.message:"上传失败")+"（"+list[i].name+"）");}
