@@ -101,7 +101,7 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
       const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:formData});
       const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
       if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"正文图片上传失败。");
-      setDraft(d=>({...d,content:d.content+"\\n\\n![Article image]("+result.asset!.public_url+")\\n\\n"}));
+      setDraft(d=>({...d,content:d.content+"\n\n![Article image]("+result.asset!.public_url+")\n\n"}));
       setNotice("正文图片已转换为 WebP，最终约 "+Math.round((result.optimization?.outputBytes||0)/1024)+" KB，并插入 Markdown 正文。");
     }catch(e){setError(e instanceof Error?e.message:"正文图片上传失败。");}
     finally{setUploading(false);}
