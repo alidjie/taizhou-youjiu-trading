@@ -603,14 +603,19 @@ export default function AdminDashboard() {
     if(!files.length)return;
     setUploading(true);setError("");
     try{
-      const uploadedUrls:string[]=[];let outputBytes=0;
+      const uploadedUrls:string[]=[];let outputBytes=0,folderId="";
+      if(productDraft.id){
+        const folderResponse=await fetch(`${apiUrl}/rest/v1/crm_media_folders?select=id&product_id=eq.${encodeURIComponent(productDraft.id)}&limit=1`,{headers:jsonHeaders(accessToken),cache:"no-store"});
+        if(folderResponse.ok){const folders=await folderResponse.json() as Array<{id:string}>;folderId=folders[0]?.id||"";}
+        if(!folderId){
+          const created=await fetch(`${apiUrl}/rest/v1/crm_media_folders?select=id`,{method:"POST",headers:{...jsonHeaders(accessToken),Prefer:"return=representation"},body:JSON.stringify({product_id:productDraft.id,folder_name:productDraft.model_code||productDraft.name||"Unnamed model",model_code:productDraft.model_code||null})});
+          if(created.ok){const folders=await created.json() as Array<{id:string}>;folderId=folders[0]?.id||"";}
+        }
+      }
       for(let i=0;i<files.length;i++){
         const file=files[i],uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
         const form=new FormData();form.append("file",uploadFile);form.append("collection","products");form.append("image_role",i===0?"hero":"detail");
-        if(productDraft.id){
-          const folderResponse=await fetch(`${apiUrl}/rest/v1/crm_media_folders?select=id&product_id=eq.${encodeURIComponent(productDraft.id)}&limit=1`,{headers:jsonHeaders(accessToken),cache:"no-store"});
-          if(folderResponse.ok){const folders=await folderResponse.json() as Array<{id:string}>;if(folders[0])form.append("folder_id",folders[0].id);}
-        }
+        if(folderId)form.append("folder_id",folderId);
         const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:form});
         const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
         if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"产品图片上传失败。");
