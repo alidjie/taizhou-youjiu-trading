@@ -79,7 +79,7 @@ async function optimizeWebp(input: Buffer, preset: keyof typeof IMAGE_PRESETS) {
   throw new Error("图片内容较复杂，自动优化后仍超过 " + Math.round(maxBytes / 1024) + " KB。请裁剪到更接近网页展示尺寸后再上传；系统不会以明显模糊的方式强行压缩。");
 }
 export async function POST(request: NextRequest) {
-  let originalKey = "", optimizedKey = "";
+  let optimizedKey = "";
   try {
     const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return NextResponse.json({ error: "Login required." }, { status: 401 });
