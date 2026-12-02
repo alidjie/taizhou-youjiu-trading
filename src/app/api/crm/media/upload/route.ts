@@ -17,13 +17,13 @@ function signingKey(secret: string, date: string, region = "auto") {
   return hmac(serviceKey, "aws4_request");
 }
 function signedHeaders(method: string, url: URL, body: Buffer, contentType: string, key: string, secret: string) {
-  const now = new Date(), amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, ""), date = amzDate.slice(0, 8);
+  const now = new Date(), amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, ""), date = amzDate.slice(0, 8);
   const payloadHash = sha(body), host = url.host;
-  const canonicalHeaders = "content-type:" + contentType + "\\nhost:" + host + "\\nx-amz-content-sha256:" + payloadHash + "\\nx-amz-date:" + amzDate + "\\n";
+  const canonicalHeaders = "content-type:" + contentType + "\nhost:" + host + "\nx-amz-content-sha256:" + payloadHash + "\nx-amz-date:" + amzDate + "\n";
   const signed = "content-type;host;x-amz-content-sha256;x-amz-date";
-  const canonical = [method, url.pathname, url.searchParams.toString(), canonicalHeaders, signed, payloadHash].join("\\n");
+  const canonical = [method, url.pathname, url.searchParams.toString(), canonicalHeaders, signed, payloadHash].join("\n");
   const scope = date + "/auto/s3/aws4_request";
-  const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha(Buffer.from(canonical))].join("\\n");
+  const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha(Buffer.from(canonical))].join("\n");
   const signature = hex(hmac(signingKey(secret, date), toSign));
   return {
     Authorization: "AWS4-HMAC-SHA256 Credential=" + key + "/" + scope + ", SignedHeaders=" + signed + ", Signature=" + signature,
@@ -35,7 +35,7 @@ async function r2Request(method: string, objectKey: string, body: Buffer, conten
   const access = process.env.R2_ACCESS_KEY_ID, secret = process.env.R2_SECRET_ACCESS_KEY;
   if (!account || !access || !secret) throw new Error("R2 credentials are not configured on the server.");
   const endpoint = process.env.R2_ENDPOINT || "https://" + account + ".r2.cloudflarestorage.com";
-  const url = new URL(endpoint.replace(/\\/$/, "") + "/" + bucket + "/" + objectKey.split("/").map(encodeURIComponent).join("/"));
+  const url = new URL(endpoint.replace(/\/$/, "") + "/" + bucket + "/" + objectKey.split("/").map(encodeURIComponent).join("/"));
   return fetch(url, { method, headers: signedHeaders(method, url, body, contentType, access, secret), body: method === "PUT" ? body : undefined, cache: "no-store" });
 }
 async function authorize(token: string) {
@@ -75,7 +75,7 @@ async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
 export async function POST(request: NextRequest) {
   let originalKey = "", optimizedKey = "";
   try {
-    const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+    const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return NextResponse.json({ error: "Login required." }, { status: 401 });
     const actor = await authorize(token);
     if (!actor) return NextResponse.json({ error: "Image library access denied." }, { status: 403 });
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     if (!originalUpload.ok) throw new Error("原图备份至 R2 失败：" + originalUpload.status + " " + (await originalUpload.text()).slice(0,250));
     const optimizedUpload = await r2Request("PUT", optimizedKey, optimized.buffer, "image/webp");
     if (!optimizedUpload.ok) throw new Error("WebP 图片上传失败：" + optimizedUpload.status + " " + (await optimizedUpload.text()).slice(0,250));
-    const publicBase = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\\/$/, "");
+    const publicBase = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "");
     const metadata = {
       object_key: optimizedKey, original_object_key: originalKey, original_file_size: file.size,
       public_url: publicBase + "/" + optimizedKey, original_name: file.name.slice(0,240),
