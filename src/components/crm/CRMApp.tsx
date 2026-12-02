@@ -458,7 +458,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
    await req("rpc/crm_save_product_website_draft",{method:"POST",body:JSON.stringify({p_product_id:id,p_marketing_blocks:marketingBlocks})});
    setProductWebsiteBlocks(marketingBlocks);
    setProductOpen(false);setProductPreviewOpen(false);setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
-   setProductCustomAttributes({});setProductImage(null);setProductWebsiteBlocks([]);
+   setProductCustomAttributes({});setProductMediaPicker(null);setProductWebsiteBlocks([]);
    await loadProducts();
   }catch(e){setError(e instanceof Error?e.message:"产品保存失败。");}
   finally{setBusy(false);}
