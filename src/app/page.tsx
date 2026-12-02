@@ -51,7 +51,8 @@ export default async function Home() {
   const hero = { ...fallbackHero, ...heroContent };
   const why = { eyebrow: "WHY YOUJIU", headline: "More than a supplier. A partner in execution.", body: "We coordinate product sourcing and manufacturing resources to help overseas buyers build competitive mobility businesses with dependable product and component support.", ...whyContent };
   const cta = { eyebrow: "LET'S BUILD YOUR MARKET", headline: "Looking for a reliable mobility supply partner?", primary_label: "Send Your Inquiry", primary_href: "/inquiry", ...ctaContent };
-  return <><Header/><main>
+  return <><Header/><main className="home-scroll-main">
+    <section className="home-snap-section home-intro-section">
     <section className="hero"><Image src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=2200&q=85" alt="" fill priority quality={75} sizes="100vw" className="hero-media object-cover object-[center_55%]" /><div className="container hero-grid"><div className="max-w-[650px] py-20">
       <div className="eyebrow !text-[#b8ed36] mb-7">{hero.eyebrow}</div>
       <h1 className="text-5xl md:text-[76px] leading-[.98] tracking-[-.055em] font-black">{hero.headline_before}<br/><span className="text-[#b8ed36]">{hero.headline_accent}</span><br/>{hero.headline_after}</h1>
@@ -60,7 +61,8 @@ export default async function Home() {
       <div className="mt-14 flex items-center gap-4 text-[10px] tracking-[.2em] text-slate-400 uppercase"><span className="w-10 h-px bg-[#b8ed36]"/> Engineered supply. Global ambition.</div>
     </div><div className="hidden md:block"/></div></section>
     <section className="stat-strip"><div className="container grid grid-cols-2 md:grid-cols-4 divide-x divide-white/10 py-8">{[["4","CORE PRODUCT LINES"],["OEM","CUSTOMIZATION"],["B2B","WHOLESALE FOCUS"],["GLOBAL","EXPORT ORIENTATION"]].map(x=><div key={x[0]} className="px-5 first:pl-0"><div className="text-2xl font-black text-[#b8ed36]">{x[0]}</div><div className="text-[9px] tracking-[.15em] text-slate-400 mt-2">{x[1]}</div></div>)}</div></section>
-    <section className="relative overflow-hidden bg-[#050b14] py-12 text-white md:py-16">
+    </section>
+    <section className="home-snap-section relative overflow-hidden bg-[#050b14] py-12 text-white md:py-16">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_55%,rgba(59,130,246,.16),transparent_48%),linear-gradient(180deg,#050b14_0%,#0a1727_100%)]"/>
       <div className="container relative">
         <div className="grid items-center gap-7 lg:grid-cols-[minmax(220px,0.95fr)_minmax(0,4fr)] lg:gap-6">
@@ -99,7 +101,7 @@ export default async function Home() {
       </div>
     </section>
     <MotorcycleProductSelector products={products.filter(p => p.category === "electric-motorcycles")} />
-    <section className="bg-[#e9edef] py-24"><div className="container grid md:grid-cols-2 gap-14 items-center"><div><div className="eyebrow mb-4">{why.eyebrow}</div><h2 className="section-title whitespace-pre-line">{why.headline}</h2><p className="text-slate-600 leading-8 mt-6 max-w-lg whitespace-pre-line">{why.body}</p><Link href="/about" className="btn-primary mt-8">Discover YOUJIU ↗</Link></div><div className="grid sm:grid-cols-2 gap-7">{highlights.map(h=><div key={h[0]} className="border-t-2 border-[#b8ed36] pt-5"><div className="text-xs text-slate-400 font-bold">{h[0]}</div><h3 className="font-extrabold text-lg mt-4">{h[1]}</h3><p className="text-sm leading-6 text-slate-500 mt-3">{h[2]}</p></div>)}</div></div></section>
-    <section className="bg-[#101923] text-white py-20"><div className="container flex flex-wrap justify-between items-center gap-8"><div><div className="eyebrow !text-[#b8ed36] mb-4">{cta.eyebrow}</div><h2 className="text-3xl md:text-5xl font-black tracking-tight max-w-3xl">{cta.headline}</h2></div><Link href={cta.primary_href||"/inquiry"} className="btn-primary">{cta.primary_label||"Send Your Inquiry"} ↗</Link></div></section>
+    <section className="home-snap-section bg-[#e9edef] py-24"><div className="container grid md:grid-cols-2 gap-14 items-center"><div><div className="eyebrow mb-4">{why.eyebrow}</div><h2 className="section-title whitespace-pre-line">{why.headline}</h2><p className="text-slate-600 leading-8 mt-6 max-w-lg whitespace-pre-line">{why.body}</p><Link href="/about" className="btn-primary mt-8">Discover YOUJIU ↗</Link></div><div className="grid sm:grid-cols-2 gap-7">{highlights.map(h=><div key={h[0]} className="border-t-2 border-[#b8ed36] pt-5"><div className="text-xs text-slate-400 font-bold">{h[0]}</div><h3 className="font-extrabold text-lg mt-4">{h[1]}</h3><p className="text-sm leading-6 text-slate-500 mt-3">{h[2]}</p></div>)}</div></div></section>
+    <section className="home-snap-section bg-[#101923] text-white py-20"><div className="container flex flex-wrap justify-between items-center gap-8"><div><div className="eyebrow !text-[#b8ed36] mb-4">{cta.eyebrow}</div><h2 className="text-3xl md:text-5xl font-black tracking-tight max-w-3xl">{cta.headline}</h2></div><Link href={cta.primary_href||"/inquiry"} className="btn-primary">{cta.primary_label||"Send Your Inquiry"} ↗</Link></div></section>
   </main><Footer/><Link href="/inquiry" className="floating-quote btn-primary">Quick Inquiry ↗</Link></>;
 }
