@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
     const collection = collections.has(collectionValue) ? collectionValue : "misc";
     const folderId = String(form.get("folder_id") || "").trim() || null;
     const imageRoleValue = String(form.get("image_role") || "other");
-    const imageRoles = new Set(["hero", "front", "left", "right", "rear", "detail", "other", "banner", "blog-cover", "factory", "logo"]);
+    const imageRoles = new Set(["hero", "front", "left", "right", "rear", "detail", "other", "banner", "mobile-banner", "blog-cover", "factory", "logo"]);
     const imageRole = imageRoles.has(imageRoleValue) ? imageRoleValue : "other";
     if (folderId) {
       const folderCheck = await fetch(SUPABASE_URL + "/rest/v1/crm_media_folders?select=id&id=eq." + encodeURIComponent(folderId) + "&limit=1", { headers: actor.headers, cache: "no-store" });
