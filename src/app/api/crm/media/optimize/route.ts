@@ -54,9 +54,9 @@ export async function POST(req:NextRequest){
    if(!cms.ok||(await cms.json() as Array<{user_id:string}>).length===0)return NextResponse.json({error:"Image library access denied."},{status:403});
   }
   const body=await req.json() as {asset_id?:string};if(!body.asset_id)return NextResponse.json({error:"Missing asset_id."},{status:400});
-  const ar=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?select=id,object_key,public_url,collection,file_size,image_role&id=eq."+encodeURIComponent(body.asset_id)+"&status=eq.active&limit=1",{headers,cache:"no-store"});
+  const ar=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?select=id,object_key,original_object_key,public_url,collection,file_size,image_role&id=eq."+encodeURIComponent(body.asset_id)+"&status=eq.active&limit=1",{headers,cache:"no-store"});
   if(!ar.ok)return NextResponse.json({error:"读取图片资产失败："+await ar.text()},{status:400});
-  const assets=await ar.json() as Array<{id:string;object_key:string;public_url:string;collection:string;file_size:number;image_role:string|null}>,asset=assets[0];
+  const assets=await ar.json() as Array<{id:string;object_key:string;original_object_key:string|null;public_url:string;collection:string;file_size:number;image_role:string|null}>,asset=assets[0];
   if(!asset)return NextResponse.json({error:"图片不存在或已归档。"},{status:404});
   const sourceKey=asset.object_key;
   const download=await r2("GET",sourceKey,Buffer.alloc(0),"application/octet-stream");
@@ -70,6 +70,7 @@ export async function POST(req:NextRequest){
   const patch=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?id=eq."+encodeURIComponent(asset.id),{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({object_key:newKey,original_object_key:null,public_url:publicBase+"/"+newKey,mime_type:"image/webp",file_size:optimized.buffer.length,width:optimized.width,height:optimized.height,optimization_status:"optimized",optimization_quality:optimized.quality}),cache:"no-store"});
   if(!patch.ok){await r2("DELETE",newKey,Buffer.alloc(0),"application/octet-stream").catch(()=>undefined);throw new Error("更新图片资产记录失败："+await patch.text());}
   await r2("DELETE",sourceKey,Buffer.alloc(0),"application/octet-stream").catch(()=>undefined);
+  if(asset.original_object_key && asset.original_object_key !== sourceKey) await r2("DELETE",asset.original_object_key,Buffer.alloc(0),"application/octet-stream").catch(()=>undefined);
   return NextResponse.json({success:true,format:"webp",file_size:optimized.buffer.length,quality:optimized.quality,public_url:publicBase+"/"+newKey});
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Image optimization failed."},{status:500});}
 }
