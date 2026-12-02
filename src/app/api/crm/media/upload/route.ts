@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { IMAGE_PRESETS, resolveImagePreset } from "@/lib/image-presets";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -53,19 +54,21 @@ async function authorize(token: string) {
   if (cms.ok && (await cms.json() as Array<{user_id:string}>).length) return { id: user.id, headers };
   return null;
 }
-async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
+async function optimizeWebp(input: Buffer, preset: keyof typeof IMAGE_PRESETS) {
+  const config = IMAGE_PRESETS[preset];
+  const maxBytes = config.maxBytes;
   const source = sharp(input, { failOn: "error", limitInputPixels: 50_000_000, animated: true });
   const meta = await source.metadata();
   if (!meta.width || !meta.height || !meta.format || !["jpeg","png","webp","avif","gif","tiff"].includes(meta.format)) {
     throw new Error("无法识别图片格式或图片数据损坏，请上传标准图片文件。");
   }
   if (meta.pages && meta.pages > 1) throw new Error("检测到动态 GIF/动画图片。为避免转换后丢失动画，请先导出为静态图片再上传。");
-  let width = Math.min(meta.width, maxWidth), height = Math.max(1, Math.round(meta.height * width / meta.width));
+  let width = Math.min(meta.width, config.width), height = Math.min(meta.height, config.height);
   let quality = 84;
   for (let attempt = 0; attempt < 24; attempt++) {
     const output = await sharp(input, { failOn: "error", limitInputPixels: 50_000_000 })
       .rotate()
-      .resize({ width, height, fit: "inside", withoutEnlargement: true })
+      .resize({ width, height, fit: config.fit, position: "centre", background: config.background || { r: 0, g: 0, b: 0, alpha: 0 }, withoutEnlargement: true })
       .webp({ quality, effort: 6, smartSubsample: true, nearLossless: false })
       .toBuffer();
     if (output.length <= maxBytes) { const outputMeta = await sharp(output).metadata(); return { buffer: output, width: outputMeta.width || width, height: outputMeta.height || height, quality, originalWidth: meta.width, originalHeight: meta.height, originalFormat: meta.format }; }
@@ -99,21 +102,17 @@ export async function POST(request: NextRequest) {
       if (!folderRows.length) return NextResponse.json({ error: "所选型号文件夹不存在或无权访问。" }, { status: 404 });
     }
     const input = Buffer.from(await file.arrayBuffer());
-    const limit = collection === "products" ? 100 * 1024 : 200 * 1024;
-    const maxWidth = collection === "products" ? 1600 : 1920;
-    const optimized = await optimizeWebp(input, limit, maxWidth);
+    const preset = resolveImagePreset(collection, imageRole, String(form.get("image_preset") || ""));
+    const optimized = await optimizeWebp(input, preset);
+    const limit = IMAGE_PRESETS[preset].maxBytes;
     const datePath = new Date().toISOString().slice(0,10);
     const id = randomUUID();
-    const sourceExt = (file.name.split(".").pop() || "source").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8) || "source";
-    originalKey = "originals/" + collection + "/" + datePath + "/" + id + "." + sourceExt;
     optimizedKey = collection + "/" + datePath + "/" + id + ".webp";
-    const originalUpload = await r2Request("PUT", originalKey, input, file.type || "application/octet-stream");
-    if (!originalUpload.ok) throw new Error("原图备份至 R2 失败：" + originalUpload.status + " " + (await originalUpload.text()).slice(0,250));
     const optimizedUpload = await r2Request("PUT", optimizedKey, optimized.buffer, "image/webp");
     if (!optimizedUpload.ok) throw new Error("WebP 图片上传失败：" + optimizedUpload.status + " " + (await optimizedUpload.text()).slice(0,250));
     const publicBase = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "");
     const metadata = {
-      object_key: optimizedKey, original_object_key: originalKey, original_file_size: file.size,
+      object_key: optimizedKey, original_object_key: null, original_file_size: file.size,
       public_url: publicBase + "/" + optimizedKey, original_name: file.name.slice(0,240),
       mime_type: "image/webp", file_size: optimized.buffer.length, collection, source: "crm-upload",
       uploaded_by: actor.id, status: "active", tags: [], folder_id: folderId, image_role: imageRole,
@@ -125,13 +124,13 @@ export async function POST(request: NextRequest) {
     });
     if (!saved.ok) {
       const detail = await saved.text();
-      await Promise.all([r2Request("DELETE", optimizedKey, Buffer.alloc(0), "application/octet-stream").catch(()=>undefined),r2Request("DELETE", originalKey, Buffer.alloc(0), "application/octet-stream").catch(()=>undefined)]);
-      optimizedKey = ""; originalKey = "";
+      await r2Request("DELETE", optimizedKey, Buffer.alloc(0), "application/octet-stream").catch(()=>undefined);
+      optimizedKey = "";
       return NextResponse.json({ error: "图片已上传，但资产登记失败：" + detail.slice(0,400) }, { status: 500 });
     }
     const rows = await saved.json() as unknown[];
     return NextResponse.json({ asset: rows[0], optimization: { format:"webp", outputBytes:optimized.buffer.length, originalBytes:file.size, savedPercent:Math.max(0,Math.round((1-optimized.buffer.length/file.size)*100)), width:optimized.width, height:optimized.height, quality:optimized.quality, limitBytes:limit } }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Upload failed.", original_object_key: originalKey || undefined, object_key: optimizedKey || undefined }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Upload failed.", object_key: optimizedKey || undefined }, { status: 500 });
   }
 }
