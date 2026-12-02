@@ -8,6 +8,7 @@ import MediaSeoManager from "./MediaSeoManager";
 import MediaLibrary from "./MediaLibrary";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
+import { convertImageToWebP } from "../../lib/image-upload";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -330,7 +331,8 @@ export default function CRMApp(){
   if(!["image/jpeg","image/png","image/webp","image/avif","image/gif"].includes(file.type))throw new Error("产品图片仅支持 JPG、PNG、WebP、AVIF 或静态 GIF。");
   if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
   if(profile.role==="factory")throw new Error("工厂账号的产品图片上传尚未切换到统一图床，请由管理员在 CRM 图片资产库上传并选择该型号。");
-  const form=new FormData();form.append("file",file);form.append("collection","products");form.append("image_role",imageRole);
+  const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+  const form=new FormData();form.append("file",uploadFile);form.append("collection","products");form.append("image_role",imageRole);
   if(productId){const folders=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(productId)+"&limit=1");if(folders[0])form.append("folder_id",folders[0].id);}
   const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
   const result=await response.json() as {asset?:{public_url:string};error?:string};
@@ -340,7 +342,8 @@ export default function CRMApp(){
  async function uploadCmsImage(file:File){
   if(!profile||profile.role!=="admin"&&profile.role!=="sales")throw new Error("只有管理员或销售账号可以上传 CMS 图片。");
   if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
-  const form=new FormData();form.append("file",file);form.append("collection","content");
+  const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+  const form=new FormData();form.append("file",uploadFile);form.append("collection","content");
   const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
   const result=await response.json() as {asset?:{public_url:string};error?:string};
   if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"CMS 图片 WebP 转换或上传失败。");
