@@ -48,7 +48,10 @@ async function authorize(token: string) {
   if (!profileResponse.ok) return null;
   const profiles = await profileResponse.json() as Array<{ role: string; is_active: boolean }>;
   const profile = profiles[0];
-  return profile?.is_active && (profile.role === "admin" || profile.role === "sales") ? { id: user.id, headers } : null;
+  if (profile?.is_active && (profile.role === "admin" || profile.role === "sales")) return { id: user.id, headers };
+  const cms = await fetch(SUPABASE_URL + "/rest/v1/cms_admins?select=user_id&user_id=eq." + encodeURIComponent(user.id) + "&limit=1", { headers, cache: "no-store" });
+  if (cms.ok && (await cms.json() as Array<{user_id:string}>).length) return { id: user.id, headers };
+  return null;
 }
 async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
   const source = sharp(input, { failOn: "error", limitInputPixels: 50_000_000, animated: true });
