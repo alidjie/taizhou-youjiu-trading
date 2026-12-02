@@ -4,8 +4,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
+import MediaSeoManager from "./MediaSeoManager";
+import MediaLibrary from "./MediaLibrary";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
+import { convertImageToWebP } from "../../lib/image-upload";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -30,7 +33,7 @@ type Branding = { id:string; scope:"company"|"factory"; factory_id:string|null; 
 type Doc = { id:string; document_type:string; document_no:string; status:string; document_date:string; order_id:string; header_fields:Record<string,unknown>; terms_fields:Record<string,unknown>; shipping_fields:Record<string,unknown>; declaration_fields:Record<string,unknown>; buyer_snapshot:Record<string,unknown>; seller_snapshot:Record<string,unknown>; order_snapshot:Record<string,unknown>; branding_snapshot:Record<string,unknown> };
 type DocItem = { id:string; document_id:string; line_no:number; item_fields:Record<string,unknown> };
 type Perf = { sales_user_id:string; username:string; full_name:string; order_total_usd:number; order_total_cny:number; order_count:number; customer_count:number; won_customer_count:number; conversion_rate:number };
-type Module = "dashboard"|"customers"|"prospects"|"products"|"quotes"|"orders"|"documents"|"accounts"|"branding"|"password";
+type Module = "dashboard"|"customers"|"prospects"|"products"|"media-library"|"media-seo"|"quotes"|"orders"|"documents"|"accounts"|"branding"|"password";
 const labels:Record<string,string> = { prospect:"潜在客户",following:"跟进中",won:"已成交",lost:"已流失",draft:"草稿",sent:"已发送",accepted:"已接受",rejected:"已拒绝",expired:"已过期",converted:"已转订单",quoted:"已报价",ordered:"已下单",production:"生产中",shipped:"已发货",completed:"已完成",cancelled:"已取消",final:"已确认" };
 const roleLabels:Record<Role,string> = {admin:"管理员",sales:"销售员",factory:"工厂用户"};
 const cats = [{value:"electric-motorcycles",label:"Electric Motorcycles"},{value:"electric-bicycles",label:"Electric Bicycles"},{value:"electric-motors",label:"Electric Motors"},{value:"suspension-systems",label:"Suspension Systems"}];
@@ -323,16 +326,28 @@ export default function CRMApp(){
   }
  async function addFollowup(e:React.FormEvent){e.preventDefault();if(!selected)return;setBusy(true);try{await req("crm_customer_followups",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({customer_id:selected.id,created_by:userId,method:followupDraft.method,summary:followupDraft.summary,followed_at:new Date().toISOString(),next_followup_at:followupDraft.next_followup_at?new Date(followupDraft.next_followup_at).toISOString():null})});await updateCustomer({last_contacted_at:new Date().toISOString(),next_followup_at:followupDraft.next_followup_at?new Date(followupDraft.next_followup_at).toISOString():null});setFollowupDraft({method:"email",summary:"",next_followup_at:""});await openCustomer(selected);setNotice("跟进记录已添加。");}catch(e){setError(e instanceof Error?e.message:"添加跟进记录失败。");}finally{setBusy(false);}}
 
- async function uploadProductImage(file:File,productId:string){
+ async function uploadProductImage(file:File,productId:string,imageRole:"hero"|"detail"="hero"){
   if(!profile)throw new Error("登录状态已失效。");
-  if(!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type))throw new Error("产品图片仅支持 JPG、PNG、WebP 或 AVIF。");
-  if(file.size>12*1024*1024)throw new Error("产品图片不能超过 12 MB。");
-  const ext=file.type==="image/jpeg"?"jpg":file.type==="image/png"?"png":file.type==="image/avif"?"avif":"webp";
-  const prefix=profile.role==="factory"?"crm/factory/"+profile.factory_id:"crm/admin";
-  const path=prefix+"/"+productId+"/"+Date.now()+"-"+crypto.randomUUID()+"."+ext;
-  const response=await fetch(API+"/storage/v1/object/products/"+path,{method:"POST",headers:{...hdr(token),"x-upsert":"false","Content-Type":file.type},body:file});
-  if(!response.ok)throw new Error("产品图片上传失败："+await response.text());
-  return API+"/storage/v1/object/public/products/"+path;
+  if(!["image/jpeg","image/png","image/webp","image/avif","image/gif"].includes(file.type))throw new Error("产品图片仅支持 JPG、PNG、WebP、AVIF 或静态 GIF。");
+  if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
+  if(profile.role==="factory")throw new Error("工厂账号的产品图片上传尚未切换到统一图床，请由管理员在 CRM 图片资产库上传并选择该型号。");
+  const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+  const form=new FormData();form.append("file",uploadFile);form.append("collection","products");form.append("image_role",imageRole);
+  if(productId){const folders=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(productId)+"&limit=1");if(folders[0])form.append("folder_id",folders[0].id);}
+  const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+  const result=await response.json() as {asset?:{public_url:string};error?:string};
+  if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"产品图片 WebP 转换或上传失败。");
+  return result.asset.public_url;
+ }
+ async function uploadCmsImage(file:File){
+  if(!profile||profile.role!=="admin"&&profile.role!=="sales")throw new Error("只有管理员或销售账号可以上传 CMS 图片。");
+  if(file.size>15*1024*1024)throw new Error("原图不能超过 15 MB。");
+  const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+  const form=new FormData();form.append("file",uploadFile);form.append("collection","content");
+  const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+  const result=await response.json() as {asset?:{public_url:string};error?:string};
+  if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"CMS 图片 WebP 转换或上传失败。");
+  return result.asset.public_url;
  }
  function beginEditProduct(product:Product){
   const p=productPrices.find(x=>x.product_id===product.id);
@@ -441,6 +456,15 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
    }else{
     await req<string>("rpc/crm_create_product_with_prices",{method:"POST",body:JSON.stringify({p_product:product,p_prices:prices})});
     setNotice("新产品及价格已创建为内部草稿。");
+   }
+   if(profile.role!=="factory"){
+    const folderRows=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(id)+"&limit=1");
+    let folderId=folderRows[0]?.id;
+    if(!folderId){const created=await req<Array<{id:string}>>("crm_media_folders?select=id",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({product_id:id,folder_name:(productDraft.model_code||productDraft.name).trim(),model_code:productDraft.model_code.trim()||null})});folderId=created[0]?.id;}
+    if(folderId){
+     const mediaUrls=Array.from(new Set([imageUrl,...gallery,...productWebsiteBlocks.map(b=>b.content.image_url||"")].filter((url):url is string=>Boolean(url&&url.startsWith("https://img.almcp.com/")))));
+     for(const url of mediaUrls){const assets=await req<Array<{id:string}>>("crm_media_assets?select=id&public_url=eq."+encodeURIComponent(url)+"&limit=1");if(assets[0])await req("crm_media_assets?id=eq."+encodeURIComponent(assets[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({folder_id:folderId,image_role:url===imageUrl?"hero":"detail"})});}
+    }
    }
    const marketingBlocks=productWebsiteBlocks.map((block,index)=>({...block,sort_order:index}));
    await req("rpc/crm_save_product_website_draft",{method:"POST",body:JSON.stringify({p_product_id:id,p_marketing_blocks:marketingBlocks})});
@@ -717,6 +741,8 @@ function addQuoteLine(){
   {id:"customers",label:"客户与跟进",icon:"◎",roles:["admin","sales"]},
   {id:"prospects",label:"AI 海外客户公海",icon:"⌕",roles:["admin","sales"]},
   {id:"products",label:"产品库",icon:"▣",roles:["admin","sales","factory"]},
+  {id:"media-library",label:"图片资产库",icon:"▧",roles:["admin","sales"]},
+  {id:"media-seo",label:"图片 SEO 管理",icon:"◈",roles:["admin","sales"]},
   {id:"quotes",label:"报价单",icon:"▤",roles:["admin","sales"]},
   {id:"orders",label:"订单管理",icon:"▧",roles:["admin","sales"]},
   {id:"documents",label:"外贸单据 CI / PI / PL",icon:"▤",roles:["admin","sales"]},
@@ -766,6 +792,8 @@ function addQuoteLine(){
      <div className={panel}><div className="mb-4 flex items-center justify-between"><h3 className="font-bold">销售人员业绩对比</h3><span className="text-xs text-slate-400">USD / CNY 分开统计</span></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["业务员","订单 USD","订单 CNY","订单数","客户数","成交客户","转化率"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{perf.map(p=><tr key={p.sales_user_id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{p.full_name} <span className="text-xs text-slate-400">({p.username})</span></td><td className="px-3 py-3">{cash(p.order_total_usd,"USD")}</td><td className="px-3 py-3">{cash(p.order_total_cny,"CNY")}</td><td className="px-3 py-3">{p.order_count}</td><td className="px-3 py-3">{p.customer_count}</td><td className="px-3 py-3">{p.won_customer_count}</td><td className="px-3 py-3 font-bold">{Number(p.conversion_rate).toFixed(2)}%</td></tr>)}{!perf.length&&<tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">暂无销售业绩数据</td></tr>}</tbody></table></div></div>
     </div>}
 
+    {module==="media-library"&&profile.role!=="factory"&&<MediaLibrary token={token}/>}
+    {module==="media-seo"&&profile.role!=="factory"&&<MediaSeoManager token={token}/>}
     {module==="prospects"&&profile.role!=="factory"&&<ProspectPool token={token} userId={userId} role={profile.role} onOpenCustomer={async(id)=>{try{const existing=customers.find(c=>c.id===id);const customer=existing||await req<Customer[]>("crm_customers?select=*&id=eq."+encodeURIComponent(id)+"&limit=1").then(rows=>rows[0]);if(!customer)throw new Error("客户档案不存在或当前账号无权查看");setModule("customers");await openCustomer(customer);}catch(e){setError(e instanceof Error?e.message:"打开客户档案失败");}}}/>}
     {module==="customers"&&profile.role!=="factory"&&<div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">客户档案与跟进</h2><p className="mt-1 text-sm text-slate-500">维护客户资料、跟进时间线，并反查该客户关联的报价与订单。</p></div><button onClick={()=>{setCustomerOwnerId(userId);setCustomerOpen(!customerOpen);}} className={btn}>＋ 新建客户</button></div>
@@ -836,7 +864,7 @@ function addQuoteLine(){
        <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">上传主图（JPG / PNG / WebP / AVIF，最大 12MB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={e=>setProductImage(e.target.files?.[0]||null)} className="mt-2 block w-full text-xs"/></label>
         <label className="text-sm">主图 URL<input value={productDraft.hero_image} onChange={e=>setProductDraft(v=>({...v,hero_image:e.target.value}))} className={input+" mt-1"}/></label>
-        <label className="text-sm sm:col-span-2">图片集 URL（每行一张）<textarea rows={2} value={productDraft.gallery_text} onChange={e=>setProductDraft(v=>({...v,gallery_text:e.target.value}))} className={input+" mt-1"}/></label>
+        <label className="text-sm sm:col-span-2">上传多角度图片（自动转 WebP，每张 ≤100 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple className="mt-1.5 block w-full text-xs" onChange={async e=>{const input=e.currentTarget;const files=Array.from(input.files||[]);if(!files.length)return;setBusy(true);try{const urls:string[]=[];for(const file of files)urls.push(await uploadProductImage(file,productDraft.id,"detail"));setProductDraft(v=>({...v,gallery_text:[v.gallery_text.trim(),...urls].filter(Boolean).join("\n")}));setNotice("多角度图片已转换为 WebP 并加入图片集。");}catch(err){setError(err instanceof Error?err.message:"多角度图片上传失败。");}finally{setBusy(false);input.value="";}}}/><textarea rows={2} value={productDraft.gallery_text} onChange={e=>setProductDraft(v=>({...v,gallery_text:e.target.value}))} placeholder="每行一张图片 URL" className={input+" mt-1"}/></label>
        </div>
        {productImage&&<p className="mt-2 text-xs text-emerald-700">待上传：{productImage.name}</p>}
       </div>
@@ -858,7 +886,7 @@ function addQuoteLine(){
           <label className="text-sm font-semibold">模块标题<input value={block.content.title||""} onChange={e=>updateProductWebsiteBlock(block.id,"title",e.target.value)} className={input+" mt-1.5"}/></label>
           <label className="text-sm">眉题 / 小标题<input value={block.content.eyebrow||""} onChange={e=>updateProductWebsiteBlock(block.id,"eyebrow",e.target.value)} className={input+" mt-1.5"}/></label>
           {block.type!=="video"&&<label className="text-sm sm:col-span-2">正文 / 补充说明<textarea rows={3} value={block.content.body||""} onChange={e=>updateProductWebsiteBlock(block.id,"body",e.target.value)} className={input+" mt-1.5"}/></label>}
-          {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">图片 URL<input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="https://..." className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
+          {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">上传图片（自动转 WebP，≤200 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" className="mt-1.5 block w-full text-xs" onChange={async e=>{const input=e.currentTarget;const file=input.files?.[0];if(!file)return;setBusy(true);try{const url=await uploadCmsImage(file);updateProductWebsiteBlock(block.id,"image_url",url);setNotice("CMS 图片已转换为 WebP 并上传。");}catch(err){setError(err instanceof Error?err.message:"图片上传失败。");}finally{setBusy(false);input.value="";}}}/><input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="也可粘贴已有图片 URL" className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
           {block.type==="video"&&<label className="text-sm sm:col-span-2">YouTube / Vimeo 视频链接<input value={block.content.video_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"video_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={input+" mt-1.5"}/></label>}
           {block.type==="comparison_table"&&<label className="text-sm sm:col-span-2">表格表头（用 | 分隔）<input value={block.content.headers||""} onChange={e=>updateProductWebsiteBlock(block.id,"headers",e.target.value)} placeholder="Parameter | This model | Alternative" className={input+" mt-1.5"}/></label>}
           {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W\\nRange | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching\\nDurable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}

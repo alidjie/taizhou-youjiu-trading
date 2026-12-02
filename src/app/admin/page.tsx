@@ -5,7 +5,7 @@ import BlogManager from "../../components/admin/BlogManager";
 import FAQManager from "../../components/admin/FAQManager";
 import ImageMigrationManager from "../../components/admin/ImageMigrationManager";
 import VisitorMonitor from "../../components/admin/VisitorMonitor";
-import { convertImageToWebP, formatImageCompression } from "../../lib/image-upload";
+import { convertImageToWebP } from "../../lib/image-upload";
 import { useEffect, useMemo, useState } from "react";
 
 type Inquiry = {
@@ -599,84 +599,48 @@ export default function AdminDashboard() {
   }
 
   async function uploadProductImages(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
-    if (!files.length) return;
-    setUploading(true);
-    setError("");
-    try {
-      const uploadedUrls: string[] = [];
-      let originalBytes = 0;
-      let compressedBytes = 0;
-      for (const file of files) {
-        originalBytes += file.size;
-        const webpFile = await convertImageToWebP(file);
-        compressedBytes += webpFile.size;
-        const folder = slugify(productDraft.slug || productDraft.name || "product") || "product";
-        const objectPath = `${folder}/${crypto.randomUUID()}.webp`;
-        const response = await fetch(`${apiUrl}/storage/v1/object/products/${objectPath}`, {
-          method: "POST",
-          headers: {
-            apikey: publishableKey,
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "image/webp",
-            "x-upsert": "false"
-          },
-          body: webpFile
-        });
-        if (!response.ok) {
-          const detail = await response.text();
-          throw new Error(`图片上传失败：${detail || response.statusText}`);
+    const input=event.currentTarget,files=Array.from(input.files||[]);input.value="";
+    if(!files.length)return;
+    setUploading(true);setError("");
+    try{
+      const uploadedUrls:string[]=[];let outputBytes=0,folderId="";
+      if(productDraft.id){
+        const folderResponse=await fetch(`${apiUrl}/rest/v1/crm_media_folders?select=id&product_id=eq.${encodeURIComponent(productDraft.id)}&limit=1`,{headers:jsonHeaders(accessToken),cache:"no-store"});
+        if(folderResponse.ok){const folders=await folderResponse.json() as Array<{id:string}>;folderId=folders[0]?.id||"";}
+        if(!folderId){
+          const created=await fetch(`${apiUrl}/rest/v1/crm_media_folders?select=id`,{method:"POST",headers:{...jsonHeaders(accessToken),Prefer:"return=representation"},body:JSON.stringify({product_id:productDraft.id,folder_name:productDraft.model_code||productDraft.name||"Unnamed model",model_code:productDraft.model_code||null})});
+          if(created.ok){const folders=await created.json() as Array<{id:string}>;folderId=folders[0]?.id||"";}
         }
-        uploadedUrls.push(`${apiUrl}/storage/v1/object/public/products/${objectPath}`);
       }
-      setProductDraft(current => ({
-        ...current,
-        hero_image: current.hero_image || uploadedUrls[0],
-        gallery_text: [...lines(current.gallery_text), ...uploadedUrls].join("\n")
-      }));
-      setNotice(`成功上传 ${uploadedUrls.length} 张 WebP 图片；${formatImageCompression(originalBytes, compressedBytes)}。保存产品后即会显示在网站上。`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "图片上传失败。");
-    } finally {
-      setUploading(false);
-    }
+      for(let i=0;i<files.length;i++){
+        const file=files[i],uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+        const form=new FormData();form.append("file",uploadFile);form.append("collection","products");form.append("image_role",i===0?"hero":"detail");
+        if(folderId)form.append("folder_id",folderId);
+        const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:form});
+        const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
+        if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"产品图片上传失败。");
+        uploadedUrls.push(result.asset.public_url);outputBytes+=result.optimization?.outputBytes||0;
+      }
+      setProductDraft(current=>({...current,hero_image:current.hero_image||uploadedUrls[0],gallery_text:[...lines(current.gallery_text),...uploadedUrls.filter(url=>url!==current.hero_image)].join("\n")}));
+      setNotice(`成功上传 ${uploadedUrls.length} 张 WebP 产品图片，优化后合计 ${(outputBytes/1024).toFixed(1)} KB（每张不超过 100 KB）。保存产品后即会显示在网站上。`);
+    }catch(err){setError(err instanceof Error?err.message:"图片上传失败。");}
+    finally{setUploading(false);}
   }
 
   async function uploadContentImage(event: React.ChangeEvent<HTMLInputElement>, fieldKey: string) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || !contentDraft) return;
-    setUploading(true);
-    setError("");
-    try {
-      const webpFile = await convertImageToWebP(file);
-      const folder = slugify(contentDraft.key) || "page-content";
-      const objectPath = `site-content/${folder}/${crypto.randomUUID()}.webp`;
-      const response = await fetch(`${apiUrl}/storage/v1/object/products/${objectPath}`, {
-        method: "POST",
-        headers: {
-          apikey: publishableKey,
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "image/webp",
-          "x-upsert": "false"
-        },
-        body: webpFile
-      });
-      if (!response.ok) {
-        const detail = await response.text();
-        throw new Error(detail || "页面图片上传失败。");
-      }
-      const publicUrl = `${apiUrl}/storage/v1/object/public/products/${objectPath}`;
-      setContentDraft(current => current
-        ? { ...current, content: { ...current.content, [fieldKey]: publicUrl } }
-        : current);
-      setNotice(`页面图片已转换为 WebP（${formatImageCompression(file.size, webpFile.size)}）。点击“保存文案”后应用到网站页面。`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "页面图片上传失败。");
-    } finally {
-      setUploading(false);
-    }
+    const input=event.currentTarget,file=input.files?.[0];input.value="";
+    if(!file||!contentDraft)return;
+    setUploading(true);setError("");
+    try{
+      const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+      const form=new FormData();form.append("file",uploadFile);form.append("collection","content");
+      const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:form});
+      const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
+      if(!response.ok||!result.asset?.public_url)throw new Error(result.error||"页面图片上传失败。");
+      setContentDraft(current=>current?{...current,content:{...current.content,[fieldKey]:result.asset!.public_url}}:current);
+      setNotice("页面图片已转为 WebP，最终约 "+Math.round((result.optimization?.outputBytes||0)/1024)+" KB（上限 200 KB）。点击“保存文案”后应用到网站页面。");
+    }catch(err){setError(err instanceof Error?err.message:"页面图片上传失败。");}
+    finally{setUploading(false);}
   }
 
   async function readBulkWorkbook(event: React.ChangeEvent<HTMLInputElement>) {
@@ -764,46 +728,34 @@ export default function AdminDashboard() {
   }
 
   async function uploadBulkImagesAndImportDrafts() {
-    if (!bulkRows.length || !bulkImageFiles.length) return;
-    setBulkImageBusy(true); setError(""); setNotice("");
-    let uploaded = 0;
-    const issues: string[] = [];
-    const updatedRows = [...bulkRows];
-    try {
-      for (const rowIndex of updatedRows.keys()) {
-        const row = updatedRows[rowIndex];
-        const matched = bulkImageFiles.filter(file => bulkImageMatch(row, file));
-        if (!matched.length) continue;
-        const urls: string[] = [];
-        for (const file of matched) {
-          try {
-            const webp = await convertImageToWebP(file);
-            const folder = slugify(row.slug) || "product";
-            const path = `bulk/${folder}/${crypto.randomUUID()}.webp`;
-            const response = await fetch(`${apiUrl}/storage/v1/object/products/${path}`, {
-              method: "POST", headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`,
-                "Content-Type": "image/webp", "x-upsert": "false" }, body: webp
-            });
-            if (!response.ok) { issues.push(`${file.name}: 上传失败（${await response.text()}）`); continue; }
-            urls.push(`${apiUrl}/storage/v1/object/public/products/${path}`); uploaded++;
-          } catch (fileError) {
-            issues.push(`${file.name}: ${fileError instanceof Error ? fileError.message : "上传异常"}`);
-          }
+    if(!bulkRows.length||!bulkImageFiles.length)return;
+    setBulkImageBusy(true);setError("");setNotice("");
+    let uploaded=0;const issues:string[]=[];const updatedRows=[...bulkRows];
+    try{
+      for(const rowIndex of updatedRows.keys()){
+        const row=updatedRows[rowIndex],matched=bulkImageFiles.filter(file=>bulkImageMatch(row,file));
+        if(!matched.length)continue;
+        const urls:string[]=[];
+        for(const file of matched){
+          try{
+            const uploadFile=file.size<=3.5*1024*1024?file:await convertImageToWebP(file,3.5*1024*1024);
+            const form=new FormData();form.append("file",uploadFile);form.append("collection","products");form.append("image_role",urls.length===0?"hero":"detail");
+            const response=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+accessToken},body:form});
+            const result=await response.json() as {asset?:{public_url:string};error?:string};
+            if(!response.ok||!result.asset?.public_url){issues.push(`${file.name}: ${result.error||"上传失败"}`);continue;}
+            urls.push(result.asset.public_url);uploaded++;
+          }catch(fileError){issues.push(`${file.name}: ${fileError instanceof Error?fileError.message:"上传异常"}`);}
         }
-        if (urls.length) {
-          const heroImage = row.hero_image || urls[0];
-          // Keep the hero image out of the gallery list to avoid duplicate display.
-          const galleryUrls = urls.filter(url => url !== heroImage);
-          const existingGallery = lines(row.gallery).filter(url => url !== heroImage);
-          updatedRows[rowIndex] = { ...row, hero_image: heroImage,
-            gallery: [...existingGallery, ...galleryUrls].filter(Boolean).join("\n") };
+        if(urls.length){
+          const heroImage=row.hero_image||urls[0],galleryUrls=urls.filter(url=>url!==heroImage),existingGallery=lines(row.gallery).filter(url=>url!==heroImage);
+          updatedRows[rowIndex]={...row,hero_image:heroImage,gallery:[...existingGallery,...galleryUrls].filter(Boolean).join("\n")};
           setBulkRows([...updatedRows]);
         }
       }
       setBulkRows(updatedRows);
-      setNotice(`已上传 ${uploaded} 张图片并逐项保存匹配结果到当前预览。${issues.length ? `部分失败：${issues.join("；")}` : "全部上传成功。"} 图片如果未关联成功，可能留在 Storage 中；请勿自动删除，避免误删共用资源。`);
-    } catch (err) { setError(err instanceof Error ? err.message : "批量图片上传异常。"); }
-    finally { setBulkImageBusy(false); }
+      setNotice(`已上传并优化 ${uploaded} 张产品图片，输出均为 WebP、单张不超过 100 KB。 ${issues.length?"部分失败："+issues.join("；"):"全部上传成功。"}`);
+    }catch(err){setError(err instanceof Error?err.message:"批量图片上传异常。");}
+    finally{setBulkImageBusy(false);}
   }
 
   async function generateBulkProductCopy() {
