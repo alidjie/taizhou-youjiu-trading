@@ -27,7 +27,7 @@ export async function convertImageToWebP(file: File, maxBytes = 3.5 * 1024 * 102
         canvas.toBlob(value => value && value.type === "image/webp" ? resolve(value) : reject(new Error("当前浏览器不支持 WebP 编码，请使用最新版 Chrome、Edge 或 Safari。")), "image/webp", quality);
       });
       if (blob.size <= maxBytes) {
-        const baseName = file.name.replace(/\\.[^.]+$/, "") || "image";
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
         return new File([blob], `${baseName}.webp`, { type: "image/webp", lastModified: Date.now() });
       }
       if (quality > 0.70) quality -= 0.04;
