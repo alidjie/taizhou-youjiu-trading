@@ -62,47 +62,66 @@ export default async function Home() {
     </div><div className="hidden md:block"/></div></section>
     <section className="stat-strip"><div className="container grid grid-cols-2 md:grid-cols-4 divide-x divide-white/10 py-8">{[["4","CORE PRODUCT LINES"],["OEM","CUSTOMIZATION"],["B2B","WHOLESALE FOCUS"],["GLOBAL","EXPORT ORIENTATION"]].map(x=><div key={x[0]} className="px-5 first:pl-0"><div className="text-2xl font-black text-[#b8ed36]">{x[0]}</div><div className="text-[9px] tracking-[.15em] text-slate-400 mt-2">{x[1]}</div></div>)}</div></section>
     </section>
-    <section className="home-snap-section relative overflow-hidden bg-[#050b14] py-12 text-white md:py-16">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_55%,rgba(59,130,246,.16),transparent_48%),linear-gradient(180deg,#050b14_0%,#0a1727_100%)]"/>
-      <div className="container relative">
-        <div className="grid items-center gap-7 lg:grid-cols-[minmax(220px,0.95fr)_minmax(0,4fr)] lg:gap-6">
-          <div className="max-w-sm lg:pr-3">
-            <div className="mb-4 flex items-center gap-3 text-[10px] font-black tracking-[.18em] text-[#a3e635]"><span className="h-px w-8 bg-[#a3e635]"/> OUR PRODUCT LINEUP</div>
-            <h2 className="text-3xl font-black italic leading-[1.04] tracking-tight md:text-[34px]">Smart Designs<br/>for Every Journey</h2>
-            <p className="mt-3 max-w-xs text-[13px] leading-[1.45] text-slate-300">From stylish scooters to high-performance motorcycles, YOUJIU offers a complete range of electric mobility solutions.</p>
-            <Link href="/products" className="mt-5 inline-flex items-center gap-3 rounded-full border border-slate-400/60 px-5 py-2 text-[11px] font-bold text-white transition hover:border-[#a3e635] hover:bg-[#a3e635] hover:text-[#07111f]">View All Products <span className="text-base">→</span></Link>
+    <section className="home-snap-section relative overflow-hidden bg-[#050b14] py-12 text-white md:py-14">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_78%_32%,rgba(59,130,246,.20),transparent_42%),radial-gradient(ellipse_at_12%_90%,rgba(163,230,53,.09),transparent_36%),linear-gradient(180deg,#050b14_0%,#0a1727_100%)]"/>
+      <div className="container relative flex min-h-full flex-col justify-center gap-7">
+        <div className="grid items-end gap-6 lg:grid-cols-[.9fr_3.1fr]">
+          <div className="max-w-sm">
+            <div className="mb-3 flex items-center gap-3 text-[10px] font-black tracking-[.2em] text-[#a3e635]"><span className="h-px w-8 bg-[#a3e635]"/> OUR PRODUCT ECOSYSTEM</div>
+            <h2 className="text-3xl font-black italic leading-[1.02] tracking-tight md:text-[38px]">Smart Designs.<br/>Connected Solutions.</h2>
+            <p className="mt-3 text-[13px] leading-6 text-slate-300">From complete electric vehicles to the motors and suspension systems inside them, we connect the products and components that move businesses forward.</p>
+            <Link href="/products" className="mt-4 inline-flex items-center gap-3 rounded-full border border-slate-400/60 px-5 py-2.5 text-[11px] font-bold text-white transition hover:border-[#a3e635] hover:bg-[#a3e635] hover:text-[#07111f]">Explore All Products <span className="text-base">→</span></Link>
           </div>
-          <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible lg:pb-0">
-            {products.filter(p=>p.category==="electric-motorcycles").slice(0,4).map((p,i)=><Link key={p.id} href={`/products/${p.category}/${p.slug}`} className="group relative isolate h-[230px] w-[78vw] max-w-[330px] shrink-0 snap-start overflow-hidden rounded-xl border border-white/15 bg-[#101e30] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/80 hover:shadow-[0_0_28px_rgba(163,230,53,.18)] sm:w-[330px] lg:h-[225px] lg:w-auto lg:max-w-none">
-              <div className="absolute inset-0">
-                {(p.hero_image||p.image)?<img src={p.hero_image||p.image||""} alt={p.name} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105"/>:<div className="flex h-full items-center justify-center text-xs font-bold tracking-widest text-slate-500">YOUJIU ELECTRIC MOBILITY</div>}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#06101c]/95 via-[#07111f]/10 to-[#07111f]/25"/>
-                <div className="absolute inset-0 bg-[linear-gradient(120deg,rgba(163,230,53,.10),transparent_42%,rgba(56,189,248,.08))] opacity-70"/>
-              </div>
-              <div className="absolute inset-x-0 top-0 flex items-start justify-end p-4">
-                <span className="text-[15px] font-black italic tracking-tight text-white drop-shadow-lg">{p.model_code||p.name}</span>
-              </div>
-              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
-                <div className="min-w-0">
-                  <h3 className="truncate text-[13px] font-extrabold italic leading-tight text-white">{p.name}</h3>
-                  <p className="mt-1 line-clamp-1 text-[10px] leading-tight text-slate-300">{p.short_description||"Electric mobility performance"}</p>
-                </div>
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/55 text-base text-white transition group-hover:border-[#a3e635] group-hover:bg-[#a3e635] group-hover:text-[#07111f]">→</span>
-              </div>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {productCategories.map((cat,i)=><Link key={cat.id} href={`/products/${cat.id}`} className="group relative isolate h-[190px] overflow-hidden rounded-xl border border-white/15 bg-[#101e30] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/80 hover:shadow-[0_0_28px_rgba(163,230,53,.16)] md:h-[220px]">
+              <Image src={images[i]} alt={cat.name} fill sizes="(max-width: 760px) 50vw, 25vw" quality={75} className="object-cover transition duration-700 group-hover:scale-105"/>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#030914] via-[#07111f]/25 to-[#07111f]/5"/>
+              <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3"><span className="text-[9px] font-black tracking-widest text-[#a3e635]">0{i+1} / SOLUTION</span><span className="text-[10px] font-black italic text-white">{["VEHICLES","E-BIKES","POWERTRAIN","COMPONENTS"][i]}</span></div>
+              <div className="absolute inset-x-0 bottom-0 p-4"><h3 className="text-sm font-black italic text-white md:text-base">{cat.name}</h3><p className="mt-1 line-clamp-2 text-[10px] leading-4 text-slate-300">{cat.description}</p><div className="mt-3 flex items-center justify-between border-t border-white/20 pt-2 text-[9px] font-bold tracking-widest text-slate-300"><span>VIEW CATEGORY</span><span className="text-base text-[#a3e635] transition group-hover:translate-x-1">→</span></div></div>
             </Link>)}
-            {products.filter(p=>p.category==="electric-motorcycles").length===0&&productCategories.map((c,i)=><Link key={c.id} href={`/products/${c.id}`} className="group relative h-[230px] w-[78vw] max-w-[330px] shrink-0 snap-start overflow-hidden rounded-xl border border-white/15 bg-[#101e30] transition hover:-translate-y-1 hover:border-[#a3e635]/80 sm:w-[330px] lg:h-[225px] lg:w-auto lg:max-w-none">
-              <Image src={images[i]} alt={c.name} fill sizes="(max-width: 760px) 78vw, 25vw" quality={75} className="object-cover transition duration-700 group-hover:scale-105"/>
-              <div className="absolute inset-0 bg-gradient-to-t from-[#06101c]/95 via-[#07111f]/10 to-[#07111f]/20"/>
-              <div className="absolute inset-x-0 top-0 p-4 text-right text-[15px] font-black italic text-white">{c.name}</div>
-              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4"><div><h3 className="text-[13px] font-extrabold italic text-white">{c.name}</h3><p className="mt-1 line-clamp-1 text-[10px] text-slate-300">{c.description}</p></div><span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/55 text-base text-white">→</span></div>
-            </Link>)}
+          </div>
+        </div>
+        <div className="grid gap-4 rounded-xl border border-white/10 bg-white/[.035] p-5 md:grid-cols-[1.1fr_2.9fr] md:items-center md:px-7">
+          <div><div className="text-[9px] font-black tracking-[.2em] text-[#a3e635]">ONE CONNECTED PLATFORM</div><div className="mt-1 text-lg font-black">ALMCP — Advanced Lightweight Mobility & Components Platform</div></div>
+          <div className="grid grid-cols-2 gap-3 text-xs leading-5 text-slate-300 md:grid-cols-4">
+            <div><span className="mb-1 block text-[10px] font-black tracking-widest text-white">VEHICLES</span>Electric motorcycles and e-bikes</div>
+            <div><span className="mb-1 block text-[10px] font-black tracking-widest text-white">POWER</span>Motors and drive systems</div>
+            <div><span className="mb-1 block text-[10px] font-black tracking-widest text-white">COMPONENTS</span>Suspension and key parts</div>
+            <div><span className="mb-1 block text-[10px] font-black tracking-widest text-white">OEM / ODM</span>Product and brand customization</div>
           </div>
         </div>
       </div>
     </section>
     <MotorcycleProductSelector products={products.filter(p => p.category === "electric-motorcycles")} />
     <section className="home-snap-section bg-[#e9edef] py-24"><div className="container grid md:grid-cols-2 gap-14 items-center"><div><div className="eyebrow mb-4">{why.eyebrow}</div><h2 className="section-title whitespace-pre-line">{why.headline}</h2><p className="text-slate-600 leading-8 mt-6 max-w-lg whitespace-pre-line">{why.body}</p><Link href="/about" className="btn-primary mt-8">Discover YOUJIU ↗</Link></div><div className="grid sm:grid-cols-2 gap-7">{highlights.map(h=><div key={h[0]} className="border-t-2 border-[#b8ed36] pt-5"><div className="text-xs text-slate-400 font-bold">{h[0]}</div><h3 className="font-extrabold text-lg mt-4">{h[1]}</h3><p className="text-sm leading-6 text-slate-500 mt-3">{h[2]}</p></div>)}</div></div></section>
-    <section className="home-snap-section bg-[#101923] text-white py-20"><div className="container flex flex-wrap justify-between items-center gap-8"><div><div className="eyebrow !text-[#b8ed36] mb-4">{cta.eyebrow}</div><h2 className="text-3xl md:text-5xl font-black tracking-tight max-w-3xl">{cta.headline}</h2></div><Link href={cta.primary_href||"/inquiry"} className="btn-primary">{cta.primary_label||"Send Your Inquiry"} ↗</Link></div></section>
+    <section className="home-snap-section relative isolate overflow-hidden bg-[#07111f] py-12 text-white md:py-14">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_82%_18%,rgba(163,230,53,.14),transparent_35%),radial-gradient(ellipse_at_15%_85%,rgba(37,99,235,.17),transparent_42%)]"/>
+      <div className="container flex min-h-full flex-col justify-center gap-7">
+        <div className="grid gap-8 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
+          <div>
+            <div className="mb-3 flex items-center gap-3 text-[10px] font-black tracking-[.2em] text-[#a3e635]"><span className="h-px w-8 bg-[#a3e635]"/> THE YOUJIU BRAND IDEA</div>
+            <h2 className="max-w-3xl text-4xl font-black leading-[1.02] tracking-tight md:text-6xl">YOUR JOURNEY.<br/><span className="text-[#a3e635]">YOUR FUTURE.</span></h2>
+            <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-300 md:text-base">YOUJIU starts with a simple belief: mobility should open possibilities. “YOU” puts every rider, distributor and business partner at the centre. “JIU” draws on the Chinese idea of 久 — lasting quality, enduring progress and long-term cooperation. Together, the name expresses mobility built around people and partnerships designed to last.</p>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-[#101e30]/80 p-6 md:p-7">
+            <div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">OUR PROMISE</div>
+            <div className="mt-3 text-2xl font-black italic md:text-3xl">Built for the journey.<br/>Designed to last.</div>
+            <p className="mt-4 text-sm leading-6 text-slate-300">We bring together electric mobility products, essential components and export coordination to help partners develop their markets with confidence.</p>
+            <Link href="/about" className="mt-5 inline-flex items-center gap-2 text-xs font-extrabold tracking-widest text-[#a3e635] hover:text-white">DISCOVER OUR STORY <span>↗</span></Link>
+          </div>
+        </div>
+        <div className="grid gap-4 border-y border-white/10 py-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">01 / CUSTOMER FIRST</div><p className="mt-2 text-sm leading-5 text-slate-300">Solutions shaped around local markets and real buyer requirements.</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">02 / ENGINEERED MOBILITY</div><p className="mt-2 text-sm leading-5 text-slate-300">Vehicles, motors and components considered as one ecosystem.</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">03 / BUILT TO LAST</div><p className="mt-2 text-sm leading-5 text-slate-300">A focus on dependable products and long-term working relationships.</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">04 / GLOBAL PARTNERSHIP</div><p className="mt-2 text-sm leading-5 text-slate-300">Practical OEM, sourcing and export support for international buyers.</p></div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-6 rounded-xl border border-[#a3e635]/25 bg-[#a3e635]/[.06] p-5 md:px-7">
+          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">LET'S BUILD YOUR MARKET</div><h3 className="mt-2 text-2xl font-black md:text-3xl">Looking for a reliable mobility supply partner?</h3><p className="mt-2 text-sm text-slate-300">Tell us your target market, product range and sourcing requirements.</p></div>
+          <Link href={cta.primary_href||"/inquiry"} className="btn-primary shrink-0">{cta.primary_label||"Send Your Inquiry"} ↗</Link>
+        </div>
+      </div>
+    </section>
     <section className="home-snap-section home-footer-section"><Footer/></section>
   </main><Link href="/inquiry" className="floating-quote btn-primary">Quick Inquiry ↗</Link></>;
 }
