@@ -11,7 +11,7 @@ async function actorFor(token:string){
 }
 export async function POST(req:NextRequest){
  try{
-  const token=(req.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();if(!token)return NextResponse.json({error:"Login required."},{status:401});
+  const token=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();if(!token)return NextResponse.json({error:"Login required."},{status:401});
   const actor=await actorFor(token);if(!actor)return NextResponse.json({error:"Image library access denied."},{status:403});
   const body=await req.json() as {asset_id?:string;link_type?:string;linked_record_id?:string;link_label?:string};
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
