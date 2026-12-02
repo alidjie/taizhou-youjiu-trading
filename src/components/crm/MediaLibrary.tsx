@@ -12,7 +12,7 @@ const headers=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token});
 export default function MediaLibrary({token}:{token:string}){
  const [rows,setRows]=useState<Asset[]>([]),[folders,setFolders]=useState<Folder[]>([]),[folderAssetRefs,setFolderAssetRefs]=useState<Array<{folder_id:string|null}>>([]);
  const [query,setQuery]=useState(""),[collection,setCollection]=useState("products"),[selectedFolder,setSelectedFolder]=useState("all"),[folderQuery,setFolderQuery]=useState("");
- const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
+ const [busy,setBusy]=useState(false),[optimizingId,setOptimizingId]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
  const [uploadRole,setUploadRole]=useState("other"),[moveAsset,setMoveAsset]=useState<Asset|null>(null),[moveFolder,setMoveFolder]=useState(""),[moveRole,setMoveRole]=useState("other");
  const fileRef=useRef<HTMLInputElement>(null);
  const loadFolders=useCallback(async()=>{
@@ -69,6 +69,17 @@ export default function MediaLibrary({token}:{token:string}){
    if(!r.ok)throw new Error(await r.text());setMoveAsset(null);setNotice("图片已移动到所选型号目录并更新图片类型。");await load();
   }catch(e){setError(e instanceof Error?e.message:"图片归类失败");}finally{setBusy(false);}
  };
+ const optimizeAsset=async(a:Asset)=>{
+  if(!confirm("将此图片转换为 WebP 并按用途压缩？原始文件会保留在 R2。"))return;
+  setOptimizingId(a.id);setError("");setNotice("");
+  try{
+   const r=await fetch("/api/crm/media/optimize",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({asset_id:a.id})});
+   const data=await r.json() as {error?:string;file_size?:number;format?:string};
+   if(!r.ok)throw new Error(data.error||"图片优化失败");
+   setNotice("图片已转换为 "+data.format+"，优化后 "+Math.round((data.file_size||0)/1024)+" KB；原图仍保留。");
+   await load();
+  }catch(e){setError(e instanceof Error?e.message:"图片优化失败");}finally{setOptimizingId("");}
+ };
  const archive=async(a:Asset)=>{if(!confirm("将图片记录归档（不删除 R2 文件）？"))return;const r=await fetch(API+"/rest/v1/crm_media_assets?id=eq."+a.id,{method:"PATCH",headers:{...headers(token),"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({status:"archived"})});if(!r.ok){setError(await r.text());return}await load()};
  const currentFolder=folders.find(f=>f.id===selectedFolder);
  const filteredFolders=folders.filter(f=>(f.folder_name+" "+(f.model_code||"")).toLowerCase().includes(folderQuery.toLowerCase()));
@@ -89,7 +100,7 @@ export default function MediaLibrary({token}:{token:string}){
    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
     <header className="flex flex-wrap items-center gap-3"><div className="min-w-0 flex-1"><h3 className="truncate font-bold">{selectedFolder==="all"?"全部图片":selectedFolder==="unassigned"?"未归类图片":currentFolder?.folder_name||"型号目录"}</h3><p className="mt-1 text-xs text-slate-500">{currentFolder?.model_code?"型号："+currentFolder.model_code:"主图与多角度图可在同一目录中统一维护"}</p></div><input className="min-w-0 rounded-lg border px-3 py-2 text-sm" placeholder="搜索文件名 / ALT / 路径" value={query} onChange={e=>setQuery(e.target.value)}/><button className="rounded-lg border px-3 py-2 text-sm" onClick={()=>void load()}>刷新</button></header>
     <p className="mt-3 text-sm text-slate-500">{busy?"处理中…":rows.length+" 张图片"}</p>
-    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{rows.map(a=><article key={a.id} className="overflow-hidden rounded-lg border"><img src={a.public_url} alt={a.alt_text||""} loading="lazy" className="aspect-square w-full bg-slate-50 object-contain" onError={e=>{e.currentTarget.style.opacity="0.2"}}/><div className="space-y-2 p-2"><p className="break-all text-xs font-medium">{a.original_name}</p><div className="flex items-center justify-between gap-2"><span className="rounded bg-slate-100 px-2 py-1 text-xs">{roles.find(x=>x[0]===a.image_role)?.[1]||"其他"}</span><span className="text-xs text-slate-400">{(a.file_size/1024).toFixed(1)} KB / WebP</span></div><div className="text-[11px] text-slate-500">{a.width&&a.height?a.width+" × "+a.height+" px · ":""}原图 {a.original_file_size?Math.round(a.original_file_size/1024)+" KB":"历史图片"}{a.optimization_quality?" · Q"+a.optimization_quality:""}</div><div className="flex flex-wrap gap-1"><button className="rounded border px-2 py-1 text-xs" onClick={()=>void navigator.clipboard.writeText(a.public_url)}>复制 URL</button><button className="rounded border px-2 py-1 text-xs" onClick={()=>{setMoveAsset(a);setMoveFolder(a.folder_id||"");setMoveRole(a.image_role||"other")}}>归类 / 修改类型</button><button className="rounded border px-2 py-1 text-xs text-red-700" onClick={()=>void archive(a)}>归档</button></div></div></article>)}</div>
+    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{rows.map(a=><article key={a.id} className="overflow-hidden rounded-lg border"><img src={a.public_url} alt={a.alt_text||""} loading="lazy" className="aspect-square w-full bg-slate-50 object-contain" onError={e=>{e.currentTarget.style.opacity="0.2"}}/><div className="space-y-2 p-2"><p className="break-all text-xs font-medium">{a.original_name}</p><div className="flex items-center justify-between gap-2"><span className="rounded bg-slate-100 px-2 py-1 text-xs">{roles.find(x=>x[0]===a.image_role)?.[1]||"其他"}</span><span className="text-xs text-slate-400">{(a.file_size/1024).toFixed(1)} KB / WebP</span></div><div className="text-[11px] text-slate-500">{a.width&&a.height?a.width+" × "+a.height+" px · ":""}原图 {a.original_file_size?Math.round(a.original_file_size/1024)+" KB":"历史图片"}{a.optimization_quality?" · Q"+a.optimization_quality:""}</div><div className="flex flex-wrap gap-1"><button className="rounded border px-2 py-1 text-xs" onClick={()=>void navigator.clipboard.writeText(a.public_url)}>复制 URL</button>{(a.mime_type!=="image/webp"||a.file_size>(a.collection==="products"?100*1024:200*1024))&&<button disabled={Boolean(optimizingId)} className="rounded border border-lime-500 px-2 py-1 text-xs disabled:opacity-50" onClick={()=>void optimizeAsset(a)}>{optimizingId===a.id?"优化中…":"转 WebP / 优化"}</button>}<button className="rounded border px-2 py-1 text-xs" onClick={()=>{setMoveAsset(a);setMoveFolder(a.folder_id||"");setMoveRole(a.image_role||"other")}}>归类 / 修改类型</button><button className="rounded border px-2 py-1 text-xs text-red-700" onClick={()=>void archive(a)}>归档</button></div></div></article>)}</div>
     {!rows.length&&!busy&&<div className="rounded-lg border border-dashed py-12 text-center text-sm text-slate-400">当前目录暂无图片。选择型号目录后，可直接批量上传主图和多角度图。</div>}
    </div>
   </div>
