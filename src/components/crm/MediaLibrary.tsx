@@ -1,25 +1,96 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Asset={id:string;object_key:string;public_url:string;original_name:string;mime_type:string;file_size:number;width:number|null;height:number|null;alt_text:string|null;tags:string[];collection:string;status:string;created_at:string};
+type Asset={id:string;object_key:string;public_url:string;original_name:string;mime_type:string;file_size:number;width:number|null;height:number|null;alt_text:string|null;tags:string[];collection:string;status:string;created_at:string;folder_id:string|null;image_role:string;sort_order:number};
+type Product={id:string;name:string;model_code:string|null};
+type Folder={id:string;product_id:string|null;folder_name:string;model_code:string|null};
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
+const roles=[["hero","主图"],["front","正面图"],["left","左侧图"],["right","右侧图"],["rear","背面图"],["detail","细节图"],["other","其他"]];
 const collections=[["products","产品"],["content","Blog 内容"],["seo","SEO"],["ai-generated","AI 生成"],["misc","其他"]];
+const headers=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token});
 export default function MediaLibrary({token}:{token:string}){
- const [rows,setRows]=useState<Asset[]>([]),[query,setQuery]=useState(""),[collection,setCollection]=useState("all"),[uploadCollection,setUploadCollection]=useState("products"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
- const [associateAsset,setAssociateAsset]=useState<Asset|null>(null),[linkType,setLinkType]=useState<"product"|"blog"|"seo">("product"),[recordId,setRecordId]=useState(""),[linkLabel,setLinkLabel]=useState("");
+ const [rows,setRows]=useState<Asset[]>([]),[products,setProducts]=useState<Product[]>([]),[folders,setFolders]=useState<Folder[]>([]);
+ const [query,setQuery]=useState(""),[collection,setCollection]=useState("products"),[selectedFolder,setSelectedFolder]=useState("all"),[folderQuery,setFolderQuery]=useState("");
+ const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
+ const [uploadRole,setUploadRole]=useState("hero"),[moveAsset,setMoveAsset]=useState<Asset|null>(null),[moveFolder,setMoveFolder]=useState(""),[moveRole,setMoveRole]=useState("other");
  const fileRef=useRef<HTMLInputElement>(null);
- const load=useCallback(async()=>{setBusy(true);setError("");try{const u=new URL(API+"/rest/v1/crm_media_assets");u.searchParams.set("select","*");u.searchParams.set("status","eq.active");u.searchParams.set("order","created_at.desc");if(collection!=="all")u.searchParams.set("collection","eq."+collection);if(query.trim())u.searchParams.set("or","(original_name.ilike.%"+query+"%,alt_text.ilike.%"+query+"%,object_key.ilike.%"+query+"%)");const r=await fetch(u,{headers:{apikey:KEY,Authorization:"Bearer "+token},cache:"no-store"});if(!r.ok)throw new Error(await r.text());setRows(await r.json());}catch(e){setError(e instanceof Error?e.message:"Load failed");}finally{setBusy(false)}},[token,collection,query]);
+ const loadFolders=useCallback(async()=>{
+  const [pr,fr]=await Promise.all([
+   fetch(API+"/rest/v1/products?select=id,name,model_code&order=name.asc",{headers:headers(token),cache:"no-store"}),
+   fetch(API+"/rest/v1/crm_media_folders?select=id,product_id,folder_name,model_code&order=folder_name.asc",{headers:headers(token),cache:"no-store"})
+  ]);
+  if(!pr.ok)throw new Error("读取产品型号失败："+await pr.text());
+  if(!fr.ok)throw new Error("读取型号目录失败："+await fr.text());
+  const ps=await pr.json() as Product[],fs=await fr.json() as Folder[];
+  const known=new Set(fs.map(f=>f.product_id).filter(Boolean));
+  const missing=ps.filter(p=>!known.has(p.id));
+  if(missing.length){
+   const payload=missing.map(p=>({product_id:p.id,folder_name:(p.model_code||p.name||"未命名型号").trim(),model_code:p.model_code||null}));
+   const created=await fetch(API+"/rest/v1/crm_media_folders",{method:"POST",headers:{...headers(token),"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(payload)});
+   if(!created.ok)throw new Error("创建型号目录失败："+await created.text());
+   fs.push(...await created.json() as Folder[]);
+  }
+  setProducts(ps);setFolders(fs.sort((a,b)=>a.folder_name.localeCompare(b.folder_name)));
+ },[token]);
+ const load=useCallback(async()=>{
+  setBusy(true);setError("");
+  try{
+   const u=new URL(API+"/rest/v1/crm_media_assets");u.searchParams.set("select","*");u.searchParams.set("status","eq.active");u.searchParams.set("order","sort_order.asc,created_at.desc");
+   if(collection!=="all")u.searchParams.set("collection","eq."+collection);
+   if(selectedFolder==="unassigned")u.searchParams.set("folder_id","is.null");
+   else if(selectedFolder!=="all")u.searchParams.set("folder_id","eq."+selectedFolder);
+   if(query.trim())u.searchParams.set("or","(original_name.ilike.%"+query+"%,alt_text.ilike.%"+query+"%,object_key.ilike.%"+query+"%)");
+   const r=await fetch(u,{headers:headers(token),cache:"no-store"});if(!r.ok)throw new Error(await r.text());setRows(await r.json());
+  }catch(e){setError(e instanceof Error?e.message:"图片加载失败");}finally{setBusy(false);}
+ },[token,collection,selectedFolder,query]);
+ useEffect(()=>{void loadFolders().catch(e=>setError(e instanceof Error?e.message:"型号目录加载失败"));},[loadFolders]);
  useEffect(()=>{void load()},[load]);
- const upload=async(files:FileList|null)=>{if(!files?.length)return;setBusy(true);setError("");setNotice("");let ok=0;const list=Array.from(files);for(let i=0;i<list.length;i++){setProgress("正在上传 "+(i+1)+"/"+list.length+"："+list[i].name);const form=new FormData();form.append("file",list[i]);form.append("collection",uploadCollection);try{const r=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const data=await r.json() as {error?:string};if(!r.ok)throw new Error(data.error||"上传失败");ok++;}catch(e){setError((e instanceof Error?e.message:"上传失败")+"（"+list[i].name+"）");}}setProgress("");setBusy(false);setNotice("成功上传 "+ok+"/"+list.length+" 张图片。新图片的 SEO 状态默认为待优化。");if(fileRef.current)fileRef.current.value="";await load();};
- const associate=async()=>{if(!associateAsset)return;if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recordId.trim())){setError("请输入有效的产品或 Blog 记录 UUID。");return;}setBusy(true);setError("");try{const r=await fetch("/api/crm/media/associate",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({asset_id:associateAsset.id,link_type:linkType,linked_record_id:recordId.trim(),link_label:linkLabel.trim()})});const d=await r.json() as {error?:string};if(!r.ok)throw new Error(d.error||"关联失败");setNotice("图片关联已保存。");setAssociateAsset(null);setRecordId("");setLinkLabel("");}catch(e){setError(e instanceof Error?e.message:"关联失败");}finally{setBusy(false)}};
- const archive=async(a:Asset)=>{if(!confirm("将图片记录归档（不删除 R2 文件）？"))return;const r=await fetch(API+"/rest/v1/crm_media_assets?id=eq."+a.id,{method:"PATCH",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({status:"archived"})});if(!r.ok){setError(await r.text());return}void load()};
+ const upload=async(files:FileList|null)=>{
+  if(!files?.length)return;
+  if(collection==="products"&&selectedFolder==="all"){setError("请先在左侧目录树选择一个具体型号文件夹，再上传产品图片。");return;}
+  if(collection==="products"&&selectedFolder==="unassigned"){setError("产品图片必须归入具体型号文件夹，请选择一个型号目录。");return;}
+  setBusy(true);setError("");setNotice("");let ok=0;const list=Array.from(files);
+  for(let i=0;i<list.length;i++){
+   setProgress("正在上传 "+(i+1)+"/"+list.length+"："+list[i].name);
+   const form=new FormData();form.append("file",list[i]);form.append("collection",collection);
+   if(collection==="products"){form.append("folder_id",selectedFolder);form.append("image_role",uploadRole);}
+   try{const r=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const data=await r.json() as {error?:string};if(!r.ok)throw new Error(data.error||"上传失败");ok++;}
+   catch(e){setError((e instanceof Error?e.message:"上传失败")+"（"+list[i].name+"）");}
+  }
+  setProgress("");setBusy(false);setNotice("成功上传 "+ok+"/"+list.length+" 张图片。");if(fileRef.current)fileRef.current.value="";await load();
+ };
+ const saveMove=async()=>{
+  if(!moveAsset)return;setBusy(true);setError("");
+  try{
+   const r=await fetch(API+"/rest/v1/crm_media_assets?id=eq."+moveAsset.id,{method:"PATCH",headers:{...headers(token),"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({folder_id:moveFolder||null,image_role:moveRole})});
+   if(!r.ok)throw new Error(await r.text());setMoveAsset(null);setNotice("图片已移动到所选型号目录并更新图片类型。");await load();
+  }catch(e){setError(e instanceof Error?e.message:"图片归类失败");}finally{setBusy(false);}
+ };
+ const archive=async(a:Asset)=>{if(!confirm("将图片记录归档（不删除 R2 文件）？"))return;const r=await fetch(API+"/rest/v1/crm_media_assets?id=eq."+a.id,{method:"PATCH",headers:{...headers(token),"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({status:"archived"})});if(!r.ok){setError(await r.text());return}await load()};
+ const currentFolder=folders.find(f=>f.id===selectedFolder);
+ const filteredFolders=folders.filter(f=>(f.folder_name+" "+(f.model_code||"")).toLowerCase().includes(folderQuery.toLowerCase()));
+ const folderCount=(id:string)=>rows.filter(a=>a.folder_id===id).length;
  return <section className="space-y-4">
-  <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">CRM 图片资产库</h2><p className="mt-1 text-sm text-slate-500">图片直接存储到 Cloudflare R2，网站通过 img.almcp.com 访问。</p></div><div className="flex flex-wrap gap-2"><select className="rounded-lg border px-3 py-2 text-sm" value={uploadCollection} onChange={e=>setUploadCollection(e.target.value)}>{collections.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" onClick={()=>fileRef.current?.click()}>＋ 上传图片</button><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple className="hidden" onChange={e=>void upload(e.target.files)}/></div></div>
-  <div onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void upload(e.dataTransfer.files)}} className="mt-4 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-7 text-center text-sm text-slate-500">也可以将图片拖放到此处批量上传。支持 JPG、PNG、WebP、AVIF、GIF，单张最大 15 MB。<div className="mt-1 text-xs">管理员与销售可操作；工厂账号无权访问。</div></div>
-  {progress&&<p className="mt-3 text-sm text-sky-700">{progress}</p>}{error&&<p role="alert" className="mt-3 whitespace-pre-wrap text-sm text-red-600">{error}</p>}{notice&&<p role="status" className="mt-3 text-sm text-emerald-700">{notice}</p>}</div>
-  <div className="rounded-xl border border-slate-200 bg-white p-4"><header className="flex flex-wrap items-center gap-3"><input className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="搜索名称、ALT、路径" value={query} onChange={e=>setQuery(e.target.value)}/><select className="rounded-lg border px-3 py-2 text-sm" value={collection} onChange={e=>setCollection(e.target.value)}><option value="all">全部分类</option>{collections.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button className="rounded-lg border px-3 py-2 text-sm" onClick={()=>void load()}>刷新</button></header><p className="mt-3 text-sm text-slate-500">{busy?"处理中…":rows.length+" 项资产"}</p>
-  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{rows.map(a=><article key={a.id} className="overflow-hidden rounded-lg border"><img src={a.public_url} alt={a.alt_text||""} loading="lazy" className="aspect-square w-full bg-slate-50 object-contain" onError={e=>{e.currentTarget.style.opacity="0.2"}}/><div className="space-y-2 p-2"><p className="break-all text-xs font-medium">{a.original_name}</p><p className="text-xs text-slate-500">{Math.round(a.file_size/1024)} KB · {a.collection}</p><div className="flex flex-wrap gap-1"><button className="rounded border px-2 py-1 text-xs" onClick={()=>void navigator.clipboard.writeText(a.public_url)}>复制 URL</button><button className="rounded border px-2 py-1 text-xs" onClick={()=>{setAssociateAsset(a);setError("");}}>关联</button><button className="rounded border px-2 py-1 text-xs" onClick={()=>void archive(a)}>归档</button></div></div></article>)}</div></div>
-  {associateAsset&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="media-associate-title" className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"><div className="flex items-start justify-between gap-3"><div><h3 id="media-associate-title" className="font-bold">关联图片到业务记录</h3><p className="mt-1 break-all text-xs text-slate-500">{associateAsset.original_name}</p></div><button className="rounded border px-2 py-1 text-sm" onClick={()=>setAssociateAsset(null)}>关闭</button></div><label className="block text-sm">关联类型<select className="mt-1 w-full rounded-lg border px-3 py-2" value={linkType} onChange={e=>setLinkType(e.target.value as "product"|"blog"|"seo")}><option value="product">产品</option><option value="blog">Blog</option><option value="seo">SEO</option></select></label><label className="block text-sm">业务记录 UUID<input className="mt-1 w-full rounded-lg border px-3 py-2 font-mono text-xs" value={recordId} onChange={e=>setRecordId(e.target.value)} placeholder="粘贴产品或 Blog 记录 UUID"/></label><label className="block text-sm">关联说明（可选）<input className="mt-1 w-full rounded-lg border px-3 py-2" value={linkLabel} onChange={e=>setLinkLabel(e.target.value)} placeholder="例如：主图 / 侧面图 / Blog 封面"/></label><div className="flex justify-end gap-2"><button className="rounded-lg border px-4 py-2 text-sm" onClick={()=>setAssociateAsset(null)}>取消</button><button disabled={busy||!recordId.trim()} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" onClick={()=>void associate()}>保存关联</button></div></div></div>}
+  <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">产品图片管理 · 型号目录</h2><p className="mt-1 text-sm text-slate-500">每个产品型号独立建档，主图、正面、侧面、背面及细节图统一存放；图片文件仍保存在 Cloudflare R2。</p></div><div className="flex flex-wrap items-center gap-2"><select className="rounded-lg border px-3 py-2 text-sm" value={collection} onChange={e=>{setCollection(e.target.value);setSelectedFolder("all")}}>{collections.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><select className="rounded-lg border px-3 py-2 text-sm" value={uploadRole} onChange={e=>setUploadRole(e.target.value)}>{roles.map(([v,l])=><option key={v} value={v}>上传类型：{l}</option>)}</select><button disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" onClick={()=>fileRef.current?.click()}>＋ 上传到当前目录</button><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple className="hidden" onChange={e=>void upload(e.target.files)}/></div></div>
+  {progress&&<p className="mt-3 text-sm text-sky-700">{progress}</p>}{error&&<p role="alert" className="mt-3 whitespace-pre-wrap text-sm text-red-600">{error}</p>}{notice&&<p role="status" className="mt-3 text-sm text-emerald-700">{notice}</p>}
+  </div>
+  <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+   <aside className="rounded-xl border border-slate-200 bg-white p-3">
+    <div className="flex items-center justify-between px-2 py-2"><h3 className="font-bold">型号目录树</h3><span className="text-xs text-slate-400">{folders.length} 个型号</span></div>
+    <input className="mb-2 w-full rounded-lg border px-3 py-2 text-sm" placeholder="搜索型号 / 文件夹" value={folderQuery} onChange={e=>setFolderQuery(e.target.value)}/>
+    <button onClick={()=>setSelectedFolder("all")} className={"mb-1 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder==="all"?"bg-slate-900 text-white":"hover:bg-slate-100")}><span>▦ 全部图片</span><span>{rows.length}</span></button>
+    <button onClick={()=>setSelectedFolder("unassigned")} className={"mb-2 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder==="unassigned"?"bg-amber-50 text-amber-900":"hover:bg-slate-100")}><span>未归类图片</span><span>{rows.filter(a=>!a.folder_id).length}</span></button>
+    <div className="space-y-1 border-t pt-2">{filteredFolders.map(f=><button key={f.id} onClick={()=>setSelectedFolder(f.id)} className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm "+(selectedFolder===f.id?"bg-lime-100 text-slate-950 font-semibold":"hover:bg-slate-100")}><span>📁</span><span className="min-w-0 flex-1 truncate">{f.folder_name}</span><span className="text-xs text-slate-400">{folderCount(f.id)}</span></button>)}</div>
+    <p className="mt-4 border-t pt-3 text-xs leading-5 text-slate-400">新建产品后，系统会在打开图片库时自动建立对应型号目录。删除产品不会自动删除目录中的图片。</p>
+   </aside>
+   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+    <header className="flex flex-wrap items-center gap-3"><div className="min-w-0 flex-1"><h3 className="truncate font-bold">{selectedFolder==="all"?"全部图片":selectedFolder==="unassigned"?"未归类图片":currentFolder?.folder_name||"型号目录"}</h3><p className="mt-1 text-xs text-slate-500">{currentFolder?.model_code?"型号："+currentFolder.model_code:"主图与多角度图可在同一目录中统一维护"}</p></div><input className="min-w-0 rounded-lg border px-3 py-2 text-sm" placeholder="搜索文件名 / ALT / 路径" value={query} onChange={e=>setQuery(e.target.value)}/><button className="rounded-lg border px-3 py-2 text-sm" onClick={()=>void load()}>刷新</button></header>
+    <p className="mt-3 text-sm text-slate-500">{busy?"处理中…":rows.length+" 张图片"}</p>
+    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{rows.map(a=><article key={a.id} className="overflow-hidden rounded-lg border"><img src={a.public_url} alt={a.alt_text||""} loading="lazy" className="aspect-square w-full bg-slate-50 object-contain" onError={e=>{e.currentTarget.style.opacity="0.2"}}/><div className="space-y-2 p-2"><p className="break-all text-xs font-medium">{a.original_name}</p><div className="flex items-center justify-between gap-2"><span className="rounded bg-slate-100 px-2 py-1 text-xs">{roles.find(x=>x[0]===a.image_role)?.[1]||"其他"}</span><span className="text-xs text-slate-400">{Math.round(a.file_size/1024)} KB</span></div><div className="flex flex-wrap gap-1"><button className="rounded border px-2 py-1 text-xs" onClick={()=>void navigator.clipboard.writeText(a.public_url)}>复制 URL</button><button className="rounded border px-2 py-1 text-xs" onClick={()=>{setMoveAsset(a);setMoveFolder(a.folder_id||"");setMoveRole(a.image_role||"other")}}>归类 / 修改类型</button><button className="rounded border px-2 py-1 text-xs text-red-700" onClick={()=>void archive(a)}>归档</button></div></div></article>)}</div>
+    {!rows.length&&!busy&&<div className="rounded-lg border border-dashed py-12 text-center text-sm text-slate-400">当前目录暂无图片。选择型号目录后，可直接批量上传主图和多角度图。</div>}
+   </div>
+  </div>
+  {moveAsset&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-modal="true" className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"><div className="flex items-start justify-between"><div><h3 className="font-bold">图片归类</h3><p className="mt-1 break-all text-xs text-slate-500">{moveAsset.original_name}</p></div><button className="rounded border px-2 py-1 text-sm" onClick={()=>setMoveAsset(null)}>关闭</button></div><label className="block text-sm">所属型号文件夹<select className="mt-1 w-full rounded-lg border px-3 py-2" value={moveFolder} onChange={e=>setMoveFolder(e.target.value)}><option value="">未归类</option>{folders.map(f=><option key={f.id} value={f.id}>{f.folder_name}{f.model_code?" · "+f.model_code:""}</option>)}</select></label><label className="block text-sm">图片类型<select className="mt-1 w-full rounded-lg border px-3 py-2" value={moveRole} onChange={e=>setMoveRole(e.target.value)}>{roles.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><div className="flex justify-end gap-2"><button className="rounded-lg border px-4 py-2 text-sm" onClick={()=>setMoveAsset(null)}>取消</button><button disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" onClick={()=>void saveMove()}>保存归类</button></div></div></div>}
  </section>;
 }
