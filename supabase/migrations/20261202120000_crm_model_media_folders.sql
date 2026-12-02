@@ -2,7 +2,7 @@
 -- One logical folder per product model; image files remain in the shared R2 bucket.
 create table if not exists public.crm_media_folders (
   id uuid primary key default gen_random_uuid(),
-  product_id uuid unique references public.products(id) on delete set null,
+  product_id text unique references public.products(id) on delete set null,
   folder_name text not null,
   model_code text,
   created_by uuid references auth.users(id) on delete set null,
