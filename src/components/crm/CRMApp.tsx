@@ -455,7 +455,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
     setNotice("新产品及价格已创建为内部草稿。");
    }
    if(profile.role!=="factory"){
-    let folderRows=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(id)+"&limit=1");
+    const folderRows=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(id)+"&limit=1");
     let folderId=folderRows[0]?.id;
     if(!folderId){const created=await req<Array<{id:string}>>("crm_media_folders?select=id",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({product_id:id,folder_name:(productDraft.model_code||productDraft.name).trim(),model_code:productDraft.model_code.trim()||null})});folderId=created[0]?.id;}
     if(folderId){
