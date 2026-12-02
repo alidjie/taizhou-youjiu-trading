@@ -48,7 +48,7 @@ async function authorize(token: string) {
   if (!profileResponse.ok) return null;
   const profiles = await profileResponse.json() as Array<{ role: string; is_active: boolean }>;
   const profile = profiles[0];
-  return profile?.is_active && (profile.role === "admin" || profile.role === "sales" || profile.role === "factory") ? { id: user.id, headers } : null;
+  return profile?.is_active && (profile.role === "admin" || profile.role === "sales") ? { id: user.id, headers } : null;
 }
 async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
   const source = sharp(input, { failOn: "error", limitInputPixels: 50_000_000, animated: false });
