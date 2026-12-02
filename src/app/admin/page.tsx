@@ -5,7 +5,7 @@ import BlogManager from "../../components/admin/BlogManager";
 import FAQManager from "../../components/admin/FAQManager";
 import ImageMigrationManager from "../../components/admin/ImageMigrationManager";
 import VisitorMonitor from "../../components/admin/VisitorMonitor";
-import { convertImageToWebP, formatImageCompression } from "../../lib/image-upload";
+import { convertImageToWebP } from "../../lib/image-upload";
 import { useEffect, useMemo, useState } from "react";
 
 type Inquiry = {
