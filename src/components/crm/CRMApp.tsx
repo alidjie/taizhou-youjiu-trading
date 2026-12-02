@@ -916,6 +916,13 @@ function addQuoteLine(){
        <div className="ml-auto flex flex-wrap gap-2"><button type="button" onClick={()=>setProductPreviewOpen(true)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm">预览官网内容</button><button type="button" onClick={resetProductDraft} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm">清空</button><button disabled={busy} className={btn}>{busy?"正在保存…":productDraft.id?"保存产品修改 / 官网草稿":"保存产品草稿"}</button></div>
       </div>
      </form>}
+     {productMediaPicker&&productOpen&&<ProductMediaPicker
+      token={token}
+      multiple={productMediaPicker==="gallery"}
+      initialUrls={productMediaPicker==="hero"?(productDraft.hero_image?[productDraft.hero_image]:[]):productDraft.gallery_text.split("\n").map(url=>url.trim()).filter(Boolean)}
+      onClose={()=>setProductMediaPicker(null)}
+      onConfirm={urls=>{if(productMediaPicker==="hero"){setProductDraft(v=>({...v,hero_image:urls[0]||""}));}else{setProductDraft(v=>({...v,gallery_text:Array.from(new Set([...v.gallery_text.split("\n").map(url=>url.trim()).filter(Boolean),...urls])).join("\n")}));}}}
+     />}
      {productPreviewOpen&&productOpen&&<div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/80 p-3 sm:p-8">
       <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"><div><h3 className="font-bold">官网产品内容预览</h3><p className="text-xs text-slate-500">显示当前编辑器中的营销模块；保存后仍需管理员发布才会影响正式网站。</p></div><button type="button" onClick={()=>setProductPreviewOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭预览</button></div>
