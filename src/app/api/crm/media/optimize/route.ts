@@ -29,10 +29,10 @@ async function optimize(input:Buffer,max:number,maxWidth:number){
  const meta=await sharp(input,{failOn:"error",limitInputPixels:50_000_000,animated:true}).metadata();
  if(!meta.width||!meta.height||!["jpeg","png","webp","avif","gif","tiff"].includes(meta.format||""))throw new Error("无法识别图片格式或图片数据损坏。");
  if(meta.pages&&meta.pages>1)throw new Error("动态 GIF 不支持直接转成静态 WebP，请先导出静态图片。");
- let w=Math.min(meta.width,maxWidth),q=84,out=Buffer.alloc(0),h=meta.height;
+ let w=Math.min(meta.width,maxWidth),q=84,h=meta.height;
  for(let n=0;n<24;n++){
-  out=await sharp(input,{failOn:"error",limitInputPixels:50_000_000}).rotate().resize({width:w,fit:"inside",withoutEnlargement:true}).webp({quality:q,effort:6,smartSubsample:true}).toBuffer();
-  if(out.length<=max)return {buffer:out,quality:q,width:w,height:h};
+  const output=await sharp(input,{failOn:"error",limitInputPixels:50_000_000}).rotate().resize({width:w,fit:"inside",withoutEnlargement:true}).webp({quality:q,effort:6,smartSubsample:true}).toBuffer();
+  if(output.length<=max){const dimensions=await sharp(output).metadata();return {buffer:output,quality:q,width:dimensions.width||w,height:dimensions.height||h};}
   if(q>70)q-=4;else if(w>640){w=Math.max(640,Math.round(w*.88));q=78;h=Math.max(1,Math.round(meta.height*w/meta.width));}else break;
  }
  throw new Error("优化后仍超过大小限制。请裁剪图片尺寸后重试，系统不会强行生成明显模糊的图片。");
