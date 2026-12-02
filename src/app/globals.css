@@ -60,3 +60,51 @@ button, input, textarea, select { font: inherit; }
 html[dir="rtl"] body { direction: rtl; }
 html[dir="rtl"] .site-header-inner, html[dir="rtl"] .site-header-actions { direction: rtl; }
 html[dir="rtl"] .desktop-primary-nav { direction: rtl; }
+
+
+/* Homepage-only full-screen scroll snapping */
+html:has(.home-scroll-main) {
+  scroll-snap-type: y mandatory;
+  scroll-padding-top: 76px;
+  scroll-behavior: smooth;
+}
+.home-scroll-main { overflow: visible; }
+.home-scroll-main > .home-snap-section {
+  min-height: calc(100svh - 76px);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.home-intro-section {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 76px);
+}
+.home-intro-section > .hero {
+  flex: 1 0 auto;
+  min-height: max(560px, calc(100svh - 164px));
+}
+.home-intro-section > .stat-strip { flex: 0 0 auto; }
+.home-scroll-main > .home-snap-section:not(.home-intro-section) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  html:has(.home-scroll-main) {
+    scroll-snap-type: y proximity;
+    scroll-padding-top: 76px;
+  }
+  .home-scroll-main > .home-snap-section {
+    min-height: calc(100svh - 76px);
+    scroll-snap-stop: normal;
+  }
+  .home-intro-section > .hero {
+    min-height: max(540px, calc(100svh - 190px));
+  }
+  .home-scroll-main > .home-snap-section:not(.home-intro-section) {
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.home-scroll-main) { scroll-behavior: auto; }
+}
