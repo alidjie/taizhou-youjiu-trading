@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { convertImageToWebP } from "../../lib/image-upload";
 
 type Asset={id:string;object_key:string;original_object_key?:string|null;original_file_size?:number|null;public_url:string;original_name:string;mime_type:string;file_size:number;width:number|null;height:number|null;optimization_quality?:number|null;optimization_status?:string;alt_text:string|null;tags:string[];collection:string;status:string;created_at:string;folder_id:string|null;image_role:string;sort_order:number};
 type Product={id:string;name:string;model_code:string|null};
@@ -55,7 +56,7 @@ export default function MediaLibrary({token}:{token:string}){
   setBusy(true);setError("");setNotice("");let ok=0;const list=Array.from(files);
   for(let i=0;i<list.length;i++){
    setProgress("正在上传 "+(i+1)+"/"+list.length+"："+list[i].name);
-   const form=new FormData();form.append("file",list[i]);form.append("collection",collection);
+   const uploadFile=list[i].size<=3.5*1024*1024?list[i]:await convertImageToWebP(list[i],3.5*1024*1024);\n   const form=new FormData();form.append("file",uploadFile);form.append("collection",collection);
    if(collection==="products"){form.append("folder_id",selectedFolder);form.append("image_role",uploadRole);}
    try{const r=await fetch("/api/crm/media/upload",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const data=await r.json() as {error?:string};if(!r.ok)throw new Error(data.error||"上传失败");ok++;}
    catch(e){setError((e instanceof Error?e.message:"上传失败")+"（"+list[i].name+"）");}
