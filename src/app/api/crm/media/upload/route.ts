@@ -61,9 +61,9 @@ async function optimizeWebp(input: Buffer, maxBytes: number, maxWidth: number) {
   }
   if (meta.pages && meta.pages > 1) throw new Error("检测到动态 GIF/动画图片。为避免转换后丢失动画，请先导出为静态图片再上传。");
   let width = Math.min(meta.width, maxWidth), height = Math.max(1, Math.round(meta.height * width / meta.width));
-  let quality = 84, output = Buffer.alloc(0);
+  let quality = 84;
   for (let attempt = 0; attempt < 24; attempt++) {
-    output = await sharp(input, { failOn: "error", limitInputPixels: 50_000_000 })
+    const output = await sharp(input, { failOn: "error", limitInputPixels: 50_000_000 })
       .rotate()
       .resize({ width, height, fit: "inside", withoutEnlargement: true })
       .webp({ quality, effort: 6, smartSubsample: true, nearLossless: false })
