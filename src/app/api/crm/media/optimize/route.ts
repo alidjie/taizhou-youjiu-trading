@@ -46,7 +46,11 @@ export async function POST(req:NextRequest){
   const user=await ur.json() as {id?:string};if(!user.id)return NextResponse.json({error:"Session expired."},{status:401});
   const pr=await fetch(SUPABASE_URL+"/rest/v1/crm_user_profiles?select=role,is_active&user_id=eq."+encodeURIComponent(user.id)+"&limit=1",{headers,cache:"no-store"});
   const profiles=await pr.json() as Array<{role:string;is_active:boolean}>,profile=profiles[0];
-  if(!profile?.is_active||!["admin","sales"].includes(profile.role))return NextResponse.json({error:"Image library access denied."},{status:403});
+  const isCrmAdmin=Boolean(profile?.is_active&&["admin","sales"].includes(profile.role));
+  if(!isCrmAdmin){
+   const cms=await fetch(SUPABASE_URL+"/rest/v1/cms_admins?select=user_id&user_id=eq."+encodeURIComponent(user.id)+"&limit=1",{headers,cache:"no-store"});
+   if(!cms.ok||(await cms.json() as Array<{user_id:string}>).length===0)return NextResponse.json({error:"Image library access denied."},{status:403});
+  }
   const body=await req.json() as {asset_id?:string};if(!body.asset_id)return NextResponse.json({error:"Missing asset_id."},{status:400});
   const ar=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?select=id,object_key,original_object_key,public_url,collection,file_size,original_file_size&id=eq."+encodeURIComponent(body.asset_id)+"&status=eq.active&limit=1",{headers,cache:"no-store"});
   if(!ar.ok)return NextResponse.json({error:"读取图片资产失败："+await ar.text()},{status:400});
