@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { IMAGE_PRESETS, resolveImagePreset } from "@/lib/image-presets";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,13 +26,14 @@ async function r2(method:string,keyPath:string,body:Buffer,type:string){
  const url=new URL(endpoint.replace(/\/$/,"")+"/"+bucket+"/"+keyPath.split("/").map(encodeURIComponent).join("/"));
  return fetch(url,{method,headers:sign(method,url,body,type,access,secret),body:method==="PUT"?body:undefined,cache:"no-store"});
 }
-async function optimize(input:Buffer,max:number,maxWidth:number){
+async function optimize(input:Buffer,preset:keyof typeof IMAGE_PRESETS){
+ const config=IMAGE_PRESETS[preset],max=config.maxBytes;
  const meta=await sharp(input,{failOn:"error",limitInputPixels:50_000_000,animated:true}).metadata();
  if(!meta.width||!meta.height||!["jpeg","png","webp","avif","gif","tiff"].includes(meta.format||""))throw new Error("无法识别图片格式或图片数据损坏。");
  if(meta.pages&&meta.pages>1)throw new Error("动态 GIF 不支持直接转成静态 WebP，请先导出静态图片。");
- let w=Math.min(meta.width,maxWidth),q=84,h=meta.height;
+ let w=Math.min(meta.width,config.width),q=84,h=Math.min(meta.height,config.height);
  for(let n=0;n<24;n++){
-  const output=await sharp(input,{failOn:"error",limitInputPixels:50_000_000}).rotate().resize({width:w,fit:"inside",withoutEnlargement:true}).webp({quality:q,effort:6,smartSubsample:true}).toBuffer();
+  const output=await sharp(input,{failOn:"error",limitInputPixels:50_000_000}).rotate().resize({width:w,height:h,fit:config.fit,position:"centre",background:config.background||{r:0,g:0,b:0,alpha:0},withoutEnlargement:true}).webp({quality:q,effort:6,smartSubsample:true}).toBuffer();
   if(output.length<=max){const dimensions=await sharp(output).metadata();return {buffer:output,quality:q,width:dimensions.width||w,height:dimensions.height||h};}
   if(q>70)q-=4;else if(w>640){w=Math.max(640,Math.round(w*.88));q=78;h=Math.max(1,Math.round(meta.height*w/meta.width));}else break;
  }
@@ -52,21 +54,22 @@ export async function POST(req:NextRequest){
    if(!cms.ok||(await cms.json() as Array<{user_id:string}>).length===0)return NextResponse.json({error:"Image library access denied."},{status:403});
   }
   const body=await req.json() as {asset_id?:string};if(!body.asset_id)return NextResponse.json({error:"Missing asset_id."},{status:400});
-  const ar=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?select=id,object_key,original_object_key,public_url,collection,file_size,original_file_size&id=eq."+encodeURIComponent(body.asset_id)+"&status=eq.active&limit=1",{headers,cache:"no-store"});
+  const ar=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?select=id,object_key,public_url,collection,file_size,image_role&id=eq."+encodeURIComponent(body.asset_id)+"&status=eq.active&limit=1",{headers,cache:"no-store"});
   if(!ar.ok)return NextResponse.json({error:"读取图片资产失败："+await ar.text()},{status:400});
-  const assets=await ar.json() as Array<{id:string;object_key:string;original_object_key:string|null;public_url:string;collection:string;file_size:number;original_file_size:number|null}>,asset=assets[0];
+  const assets=await ar.json() as Array<{id:string;object_key:string;public_url:string;collection:string;file_size:number;image_role:string|null}>,asset=assets[0];
   if(!asset)return NextResponse.json({error:"图片不存在或已归档。"},{status:404});
-  const sourceKey=asset.original_object_key||asset.object_key;
+  const sourceKey=asset.object_key;
   const download=await r2("GET",sourceKey,Buffer.alloc(0),"application/octet-stream");
   if(!download.ok)return NextResponse.json({error:"读取 R2 原图失败："+download.status},{status:502});
-  const input=Buffer.from(await download.arrayBuffer()),product=asset.collection==="products",limit=product?100*1024:200*1024;
-  const optimized=await optimize(input,limit,product?1600:1920);
+  const input=Buffer.from(await download.arrayBuffer()),preset=resolveImagePreset(asset.collection,asset.image_role||"other");
+  const optimized=await optimize(input,preset);
   const newKey=asset.collection+"/"+new Date().toISOString().slice(0,10)+"/"+randomUUID()+".webp";
   const uploaded=await r2("PUT",newKey,optimized.buffer,"image/webp");
   if(!uploaded.ok)throw new Error("WebP 文件写入 R2 失败："+uploaded.status);
   const publicBase=(process.env.R2_PUBLIC_URL||"https://img.almcp.com").replace(/\/$/,"");
-  const patch=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?id=eq."+encodeURIComponent(asset.id),{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({object_key:newKey,original_object_key:asset.original_object_key||asset.object_key,original_file_size:asset.original_file_size||asset.file_size,public_url:publicBase+"/"+newKey,mime_type:"image/webp",file_size:optimized.buffer.length,width:optimized.width,height:optimized.height,optimization_status:"optimized",optimization_quality:optimized.quality}),cache:"no-store"});
+  const patch=await fetch(SUPABASE_URL+"/rest/v1/crm_media_assets?id=eq."+encodeURIComponent(asset.id),{method:"PATCH",headers:{...headers,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({object_key:newKey,original_object_key:null,public_url:publicBase+"/"+newKey,mime_type:"image/webp",file_size:optimized.buffer.length,width:optimized.width,height:optimized.height,optimization_status:"optimized",optimization_quality:optimized.quality}),cache:"no-store"});
   if(!patch.ok){await r2("DELETE",newKey,Buffer.alloc(0),"application/octet-stream").catch(()=>undefined);throw new Error("更新图片资产记录失败："+await patch.text());}
-  return NextResponse.json({success:true,format:"webp",file_size:optimized.buffer.length,original_file_size:input.length,quality:optimized.quality,public_url:publicBase+"/"+newKey});
+  await r2("DELETE",sourceKey,Buffer.alloc(0),"application/octet-stream").catch(()=>undefined);
+  return NextResponse.json({success:true,format:"webp",file_size:optimized.buffer.length,quality:optimized.quality,public_url:publicBase+"/"+newKey});
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Image optimization failed."},{status:500});}
 }
