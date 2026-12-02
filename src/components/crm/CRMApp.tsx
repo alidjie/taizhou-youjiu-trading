@@ -458,7 +458,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
     let folderId=folderRows[0]?.id;
     if(!folderId){const created=await req<Array<{id:string}>>("crm_media_folders?select=id",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({product_id:id,folder_name:(productDraft.model_code||productDraft.name).trim(),model_code:productDraft.model_code.trim()||null})});folderId=created[0]?.id;}
     if(folderId){
-     const mediaUrls=Array.from(new Set([imageUrl,...gallery,...productWebsiteBlocks.map(b=>b.content.image_url||"")].filter(url=>url&&url.startsWith("https://img.almcp.com/")));
+     const mediaUrls=Array.from(new Set([imageUrl,...gallery,...productWebsiteBlocks.map(b=>b.content.image_url||"")].filter((url):url is string=>Boolean(url&&url.startsWith("https://img.almcp.com/")))));
      for(const url of mediaUrls){const assets=await req<Array<{id:string}>>("crm_media_assets?select=id&public_url=eq."+encodeURIComponent(url)+"&limit=1");if(assets[0])await req("crm_media_assets?id=eq."+encodeURIComponent(assets[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({folder_id:folderId,image_role:url===imageUrl?"hero":"detail"})});}
     }
    }
