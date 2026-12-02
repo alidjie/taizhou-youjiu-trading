@@ -60,11 +60,48 @@ export default async function Home() {
       <div className="mt-14 flex items-center gap-4 text-[10px] tracking-[.2em] text-slate-400 uppercase"><span className="w-10 h-px bg-[#b8ed36]"/> Engineered supply. Global ambition.</div>
     </div><div className="hidden md:block"/></div></section>
     <section className="stat-strip"><div className="container grid grid-cols-2 md:grid-cols-4 divide-x divide-white/10 py-8">{[["4","CORE PRODUCT LINES"],["OEM","CUSTOMIZATION"],["B2B","WHOLESALE FOCUS"],["GLOBAL","EXPORT ORIENTATION"]].map(x=><div key={x[0]} className="px-5 first:pl-0"><div className="text-2xl font-black text-[#b8ed36]">{x[0]}</div><div className="text-[9px] tracking-[.15em] text-slate-400 mt-2">{x[1]}</div></div>)}</div></section>
+    <section className="relative overflow-hidden bg-[#07111f] py-20 text-white md:py-24">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_72%_45%,rgba(59,130,246,.16),transparent_42%),radial-gradient(ellipse_at_18%_80%,rgba(163,230,53,.10),transparent_38%)]"/>
+      <div className="container relative">
+        <div className="mb-10 flex flex-wrap items-end justify-between gap-6 md:mb-12">
+          <div className="max-w-xl">
+            <div className="mb-4 flex items-center gap-3 text-[10px] font-black tracking-[.2em] text-[#a3e635]"><span className="h-px w-8 bg-[#a3e635]"/> WHAT WE SUPPLY</div>
+            <h2 className="text-4xl font-black leading-[1.02] tracking-tight md:text-5xl">Mobility products.<br/>Critical components.</h2>
+            <p className="mt-4 max-w-md text-sm leading-6 text-slate-400">Explore our electric mobility range and the components that power it.</p>
+          </div>
+          <Link href="/products" className="border-b border-[#a3e635] pb-2 text-xs font-extrabold tracking-[.16em] text-white transition hover:text-[#a3e635]">VIEW ALL PRODUCTS ↗</Link>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {products.filter(p=>p.category==="electric-motorcycles").slice(0,4).map((p,i)=><Link key={p.id} href={`/products/${p.category}/${p.slug}`} className="group relative isolate min-h-[310px] overflow-hidden rounded-xl border border-white/10 bg-[#101e30] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/70 hover:shadow-[0_0_32px_rgba(163,230,53,.14)]">
+            <div className="absolute inset-0">
+              {(p.hero_image||p.image)?<img src={p.hero_image||p.image||""} alt={p.name} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105"/>:<div className="flex h-full items-center justify-center text-sm font-bold tracking-widest text-slate-500">YOUJIU ELECTRIC MOBILITY</div>}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#030914] via-[#07111f]/15 to-[#07111f]/25"/>
+              <div className="absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 bg-[linear-gradient(135deg,rgba(163,230,53,.10),transparent_48%)]"/>
+            </div>
+            <div className="absolute inset-x-0 top-0 flex items-center justify-between p-5">
+              <span className="text-[9px] font-black tracking-[.18em] text-[#a3e635]">0{i+1} / ELECTRIC MOTORCYCLE</span>
+              <span className="text-xs font-black italic text-white/90">{p.model_code||"YOUJIU"}</span>
+            </div>
+            <div className="absolute inset-x-0 bottom-0 p-5">
+              <div className="mb-2 h-px w-10 bg-[#a3e635] transition-all duration-300 group-hover:w-16"/>
+              <h3 className="text-xl font-black tracking-tight text-white">{p.name}</h3>
+              <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-300">{p.short_description||"Electric mobility engineered for global markets."}</p>
+              <div className="mt-5 flex items-center justify-between border-t border-white/15 pt-3">
+                <span className="text-[9px] font-extrabold tracking-[.16em] text-slate-300">EXPLORE MODEL</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/40 text-lg text-white transition group-hover:border-[#a3e635] group-hover:bg-[#a3e635] group-hover:text-[#07111f]">→</span>
+              </div>
+            </div>
+          </Link>)}
+          {products.filter(p=>p.category==="electric-motorcycles").length===0&&productCategories.map((c,i)=><Link key={c.id} href={`/products/${c.id}`} className="group relative min-h-[310px] overflow-hidden rounded-xl border border-white/10 bg-[#101e30] transition hover:-translate-y-1 hover:border-[#a3e635]/70">
+            <Image src={images[i]} alt={c.name} fill sizes="(max-width: 760px) 100vw, 25vw" quality={75} className="object-cover transition duration-700 group-hover:scale-105"/>
+            <div className="absolute inset-0 bg-gradient-to-t from-[#030914] via-[#07111f]/20 to-transparent"/>
+            <div className="absolute inset-x-0 top-0 p-5 text-[9px] font-black tracking-[.18em] text-[#a3e635]">0{i+1} / PRODUCT LINE</div>
+            <div className="absolute inset-x-0 bottom-0 p-5"><h3 className="text-xl font-black text-white">{c.name}</h3><p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-300">{c.description}</p><div className="mt-5 flex items-center justify-between border-t border-white/15 pt-3 text-[9px] font-extrabold tracking-widest text-slate-300"><span>DISCOVER RANGE</span><span className="text-lg text-[#a3e635]">→</span></div></div>
+          </Link>)}
+        </div>
+      </div>
+    </section>
     <MotorcycleProductSelector products={products.filter(p => p.category === "electric-motorcycles")} />
-    <section className="py-24"><div className="container"><div className="flex flex-wrap justify-between items-end gap-6 mb-12"><div><div className="eyebrow mb-4">WHAT WE SUPPLY</div><h2 className="section-title">Mobility products.<br/>Critical components.</h2></div><Link href="/products" className="text-xs font-extrabold tracking-widest border-b-2 border-[#b8ed36] pb-2">VIEW ALL PRODUCTS ↗</Link></div>
-      <div className="grid md:grid-cols-2 gap-5">{productCategories.map((c,i)=><Link href={`/products/${c.id}`} key={c.id} className="product-tile group"><div className="product-visual relative overflow-hidden"><Image src={images[i]} alt={c.name} fill sizes="(max-width: 760px) 100vw, 50vw" quality={70} className="object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-slate-900/30 to-transparent"/><span className="absolute top-5 left-5 bg-[#b8ed36] text-[#101923] text-[9px] font-black tracking-widest px-3 py-2">0{i+1} / PRODUCT LINE</span><span className="absolute bottom-5 right-6 text-white text-3xl group-hover:translate-x-2 transition-transform">↗</span></div><div className="p-7"><h3 className="text-2xl font-black tracking-tight">{c.name}</h3><p className="text-sm text-slate-500 leading-6 mt-3 max-w-lg">{c.description}</p><div className="text-[10px] font-black tracking-[.18em] mt-6">DISCOVER RANGE <span className="text-[#7ca51c]">→</span></div></div></Link>)}</div>
-      {products.some(p=>p.featured)&&<div className="mt-20"><div className="flex justify-between items-end gap-4 mb-8"><div><div className="eyebrow mb-3">SELECTED MODELS</div><h2 className="text-3xl font-black">Featured products</h2></div><Link href="/products" className="text-xs font-bold tracking-widest border-b border-[#b8ed36] pb-2">ALL PRODUCTS ↗</Link></div><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">{products.filter(p=>p.featured).slice(0,4).map(p=><Link key={p.id} href={`/products/${p.category}/${p.slug}`} className="border border-slate-200 group hover:border-[#b8ed36] transition-colors"><div className="aspect-[4/3] bg-slate-100 overflow-hidden relative">{(p.hero_image||p.image)?<img src={p.hero_image||p.image||""} alt={p.name} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform"/>:<div className="w-full h-full flex items-center justify-center text-slate-400 text-xs">YOUJIU PRODUCT</div>}</div><div className="p-5"><h3 className="font-black">{p.name}</h3><p className="text-xs text-slate-500 mt-2 line-clamp-2">{p.short_description}</p><span className="text-[10px] font-black tracking-widest inline-block mt-5">VIEW DETAILS ↗</span></div></Link>)}</div></div>}
-    </div></section>
     <section className="bg-[#e9edef] py-24"><div className="container grid md:grid-cols-2 gap-14 items-center"><div><div className="eyebrow mb-4">{why.eyebrow}</div><h2 className="section-title whitespace-pre-line">{why.headline}</h2><p className="text-slate-600 leading-8 mt-6 max-w-lg whitespace-pre-line">{why.body}</p><Link href="/about" className="btn-primary mt-8">Discover YOUJIU ↗</Link></div><div className="grid sm:grid-cols-2 gap-7">{highlights.map(h=><div key={h[0]} className="border-t-2 border-[#b8ed36] pt-5"><div className="text-xs text-slate-400 font-bold">{h[0]}</div><h3 className="font-extrabold text-lg mt-4">{h[1]}</h3><p className="text-sm leading-6 text-slate-500 mt-3">{h[2]}</p></div>)}</div></div></section>
     <section className="bg-[#101923] text-white py-20"><div className="container flex flex-wrap justify-between items-center gap-8"><div><div className="eyebrow !text-[#b8ed36] mb-4">{cta.eyebrow}</div><h2 className="text-3xl md:text-5xl font-black tracking-tight max-w-3xl">{cta.headline}</h2></div><Link href={cta.primary_href||"/inquiry"} className="btn-primary">{cta.primary_label||"Send Your Inquiry"} ↗</Link></div></section>
   </main><Footer/><Link href="/inquiry" className="floating-quote btn-primary">Quick Inquiry ↗</Link></>;
