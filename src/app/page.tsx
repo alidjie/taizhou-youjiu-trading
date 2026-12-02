@@ -117,7 +117,7 @@ export default async function Home() {
           <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">04 / GLOBAL PARTNERSHIP</div><p className="mt-2 text-sm leading-5 text-slate-300">Practical OEM, sourcing and export support for international buyers.</p></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-6 rounded-xl border border-[#a3e635]/25 bg-[#a3e635]/[.06] p-5 md:px-7">
-          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">LET'S BUILD YOUR MARKET</div><h3 className="mt-2 text-2xl font-black md:text-3xl">Looking for a reliable mobility supply partner?</h3><p className="mt-2 text-sm text-slate-300">Tell us your target market, product range and sourcing requirements.</p></div>
+          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">LET&apos;S BUILD YOUR MARKET</div><h3 className="mt-2 text-2xl font-black md:text-3xl">Looking for a reliable mobility supply partner?</h3><p className="mt-2 text-sm text-slate-300">Tell us your target market, product range and sourcing requirements.</p></div>
           <Link href={cta.primary_href||"/inquiry"} className="btn-primary shrink-0">{cta.primary_label||"Send Your Inquiry"} ↗</Link>
         </div>
       </div>
