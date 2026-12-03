@@ -34,7 +34,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.rewrite(destination);
   }
 
-  if (pathname.startsWith("/admin") || pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) return NextResponse.next();
+  if (pathname.startsWith("/admin") || pathname.startsWith("/crm") || pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) return NextResponse.next();
 
   const match = pathname.match(localePattern);
   if (match) {
