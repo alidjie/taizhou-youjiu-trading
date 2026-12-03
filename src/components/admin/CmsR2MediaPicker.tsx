@@ -9,15 +9,15 @@ export type CmsMediaAsset = {
   id: string;
   public_url: string;
   original_name: string;
-  alt_text: string | null;
-  image_title: string | null;
-  caption: string | null;
-  description: string | null;
+  alt_text?: string | null;
+  image_title?: string | null;
+  caption?: string | null;
+  description?: string | null;
   file_size: number;
-  width: number | null;
-  height: number | null;
-  image_role: string;
-  created_at: string;
+  width?: number | null;
+  height?: number | null;
+  image_role?: string;
+  created_at?: string;
 };
 
 type Props = {
