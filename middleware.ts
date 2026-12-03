@@ -13,6 +13,23 @@ function detectLocale(request: NextRequest): Locale {
   return "en";
 }
 
+function addPublicHomepageCacheHeaders(response: NextResponse, request: NextRequest) {
+  // Cache only the default-English public homepage. Locale-prefixed pages,
+  // CRM, CMS, APIs and all other routes retain their existing cache behavior.
+  // The middleware has already resolved the locale, so this response is not
+  // dependent on an unkeyed Accept-Language variation.
+  if (
+    request.method === "GET" &&
+    request.nextUrl.pathname === "/" &&
+    !request.headers.has("authorization")
+  ) {
+    response.headers.set("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+    response.headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+    response.headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  }
+  return response;
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   // Resolve the public hostname reliably behind Vercel/proxy layers.
@@ -63,7 +80,8 @@ export function middleware(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   headers.set("x-youjiu-locale", "en");
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+  return addPublicHomepageCacheHeaders(response, request);
 }
 
 export const config = { matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"] };
