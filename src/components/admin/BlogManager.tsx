@@ -155,6 +155,19 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
     await load();setNotice(status==="published"?"文章已发布。":"文章已撤回为草稿。");
   }
 
+  function handleMediaSelect(asset:CmsMediaAsset) {
+    const mode=mediaPickerMode;
+    if(!mode)return;
+    if(mode==="cover") {
+      setDraft(d=>({...d,cover_image:asset.public_url}));
+    } else {
+      const alt=(asset.alt_text||asset.image_title||asset.original_name).replaceAll("]", "");
+      setDraft(d=>({...d,content:d.content+"\n\n!["+alt+"]("+asset.public_url+")\n\n"}));
+    }
+    setMediaPickerMode(null);
+    setNotice(mode==="cover"?"已从 R2 图片资产库选择封面图。":"已从 R2 图片资产库插入正文图片 Markdown。");
+  }
+
   const published=posts.filter(p=>p.status==="published").length;
   return <div className="grid xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start">
     <section className="bg-white border border-slate-200">
@@ -182,11 +195,6 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
       </form>
     </section>
   </div>
-    {mediaPickerMode && <CmsR2MediaPicker accessToken={accessToken} imageRole={mediaPickerMode==="cover"?"blog-cover":"other"} onClose={()=>setMediaPickerMode(null)} onSelect={(asset:CmsMediaAsset)=>{
-      if(mediaPickerMode==="cover") setDraft(d=>({...d,cover_image:asset.public_url}));
-      else setDraft(d=>({...d,content:d.content+"\n\n!["+(asset.alt_text||asset.image_title||asset.original_name).replaceAll("]", "") +"]("+asset.public_url+")\n\n"}));
-      setMediaPickerMode(null);
-      setNotice(mediaPickerMode==="cover"?"已从 R2 图片资产库选择封面图。":"已从 R2 图片资产库插入正文图片 Markdown。");
-    }} />}
+    {mediaPickerMode && <CmsR2MediaPicker accessToken={accessToken} imageRole={mediaPickerMode==="cover"?"blog-cover":"other"} onClose={()=>setMediaPickerMode(null)} onSelect={handleMediaSelect} />}
   </div>;
 }
