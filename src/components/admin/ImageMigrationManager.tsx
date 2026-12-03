@@ -249,21 +249,19 @@ export default function ImageMigrationManager({ accessToken }: { accessToken: st
 
   return <section className="space-y-5">
     <div className="border border-slate-200 bg-white p-5 sm:p-6">
-      <h2 className="text-lg font-black text-slate-900">历史图片批量转换 WebP</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-600">扫描 Supabase Storage 的 products、blog-images 两个存储桶，匹配产品、Blog、网站文案及多语言内容中的图片地址。转换完成后更新数据库引用，重新读取数据确认旧地址已全部解除引用，再删除旧文件。</p>
+      <h2 className="text-lg font-black text-slate-900">旧 Supabase 图片检查（迁移暂停）</h2>
+      <p className="mt-2 text-sm leading-6 text-slate-600">当前仅用于盘点旧 Supabase Storage 图片及其引用。R2 迁移、图片 URL 可访问性验证和数据库引用核对全部完成前，不执行旧图转换、引用替换或物理删除。</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <div className="bg-slate-50 p-3"><div className="text-xs text-slate-500">最大图片边长</div><div className="mt-1 font-bold">2560 px</div></div>
         <div className="bg-slate-50 p-3"><div className="text-xs text-slate-500">WebP 编码质量</div><div className="mt-1 font-bold">82%</div></div>
-        <div className="bg-slate-50 p-3"><div className="text-xs text-slate-500">旧图删除条件</div><div className="mt-1 font-bold">验证成功 + 无数据库引用</div></div>
+        <div className="bg-slate-50 p-3"><div className="text-xs text-slate-500">旧图删除条件</div><div className="mt-1 font-bold">R2 迁移验证完成后再评估</div></div>
       </div>
       <div className="mt-5 flex flex-wrap gap-3">
         <button type="button" onClick={scan} disabled={scanning || running} className="btn-primary disabled:opacity-50">{scanning ? "正在扫描..." : "扫描历史图片"}</button>
-        <button type="button" onClick={migrate} disabled={!snapshot?.candidates.length || !allowDelete || running || scanning} className="border border-slate-300 px-5 py-3 text-sm font-bold disabled:opacity-40">{running ? "正在转换与核验..." : "开始转换并更新引用"}</button>
+        <button type="button" disabled className="border border-slate-300 px-5 py-3 text-sm font-bold opacity-50 cursor-not-allowed">R2 迁移验证完成前暂停转换与清理</button>
       </div>
-      <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
-        <input type="checkbox" checked={allowDelete} onChange={e => setAllowDelete(e.target.checked)} disabled={running} className="mt-1"/>
-        <span>我确认：只有在新 WebP 文件通过访问及格式验证、数据库引用全部更新并复核后，才允许删除对应旧图片。</span>
-      </label>
+      <p className="mt-4 border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">保护规则：现有 Supabase 图片文件和数据库 URL 均保持原样。迁移工具目前只开放扫描，不开放任何转换、改写引用或删除操作。</p>
+label>
       {error && <div role="alert" className="mt-4 whitespace-pre-wrap border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
       {notice && <div role="status" className="mt-4 whitespace-pre-wrap border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
     </div>
