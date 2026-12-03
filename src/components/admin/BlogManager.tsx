@@ -194,7 +194,6 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
         <div className="border-t border-slate-200 pt-5 flex flex-wrap items-center gap-5"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={e=>setDraft(d=>({...d,featured:e.target.checked}))}/>推荐文章</label><label className="flex items-center gap-2 text-sm"><span>发布状态</span><select value={draft.status} onChange={e=>setDraft(d=>({...d,status:e.target.value as "draft"|"published"}))} className="border border-slate-300 px-3 py-2 bg-white"><option value="draft">保存为草稿</option><option value="published">发布到网站</option></select></label><div className="ml-auto flex gap-2"><button type="button" onClick={()=>setDraft(emptyDraft())} className="border border-slate-300 px-4 py-3 text-xs font-bold">清空</button><button disabled={busy||uploading} className="btn-primary disabled:opacity-50">{busy?"保存中…":"保存文章"}</button></div></div>
       </form>
     </section>
-  </div>
     {mediaPickerMode && <CmsR2MediaPicker accessToken={accessToken} imageRole={mediaPickerMode==="cover"?"blog-cover":"other"} onClose={()=>setMediaPickerMode(null)} onSelect={handleMediaSelect} />}
   </div>;
 }
