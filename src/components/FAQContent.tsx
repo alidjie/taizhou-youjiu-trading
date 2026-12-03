@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "@/components/LocaleLink";
 
 type FAQSource = { title: string; publisher?: string; url: string; verified_on?: string };
 export type FAQItem = {
@@ -66,7 +67,7 @@ export default function FAQContent({ items }: { items: FAQItem[] }) {
       <div className="text-[10px] tracking-[.2em] text-[#b8ed36] font-black">NEED A SPECIFIC ANSWER?</div>
       <h2 className="text-2xl md:text-3xl font-black mt-3">Discuss your market and sourcing requirements with YOUJIU.</h2>
       <p className="text-sm text-slate-300 leading-7 mt-4 max-w-2xl">Share your target country, vehicle class, technical requirements and expected order quantity. Our team can review the configuration and identify the documents that should be confirmed before production.</p>
-      <a href="/inquiry" className="inline-flex mt-7 bg-[#b8ed36] text-[#101923] px-6 py-4 text-xs font-black tracking-widest hover:bg-white transition-colors">REQUEST A QUOTE ↗</a>
+      <Link href="/inquiry" className="inline-flex mt-7 bg-[#b8ed36] text-[#101923] px-6 py-4 text-xs font-black tracking-widest hover:bg-white transition-colors">REQUEST A QUOTE ↗</Link>
     </div>
   </div>;
 }

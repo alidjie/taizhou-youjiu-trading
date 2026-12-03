@@ -1,10 +1,10 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import Image from "next/image";
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
-import { productCategories } from "../../data/company";
-import { getCmsBlock, getPublishedProducts } from "../../lib/cms";
-import { applyTranslation, getLocale } from "../../lib/i18n";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import { productCategories } from "@/data/company";
+import { getCmsBlock, getPublishedProducts } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
 const pics = [
   "https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1200&q=80",
@@ -13,10 +13,9 @@ const pics = [
   "https://images.unsplash.com/photo-1581092921461-eab62e97a780?auto=format&fit=crop&w=1200&q=80"
 ];
 
-export const dynamic = "force-dynamic";
-
-export default async function Products() {
-  const locale = await getLocale();
+export default async function Products({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale: requestedLocale } = await params;
+  const locale = await getLocale(requestedLocale);
   const [heroBlock, rawProducts] = await Promise.all([getCmsBlock("products.hero"), getPublishedProducts()]);
   const [heroContent, products, localizedCategories] = await Promise.all([
     applyTranslation(locale, "site_content", "products.hero", heroBlock?.content || {}),
