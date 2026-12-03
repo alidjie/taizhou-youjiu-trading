@@ -40,7 +40,7 @@ export default async function BlogArticle({params}:Props){
   const {slug,locale:requestedLocale}=await params;
   const post=await getPublishedBlogPost(slug);
   if(!post)notFound();
-  const locale=await getLocale();
+  const locale=await getLocale(requestedLocale);
   const article=await applyTranslation(locale,"blog",post.id,post);
   const publishedDate=article.published_at||article.date;
   const canonicalPath=locale==="en"?`/blog/${slug}`:`/${locale}/blog/${slug}`;
