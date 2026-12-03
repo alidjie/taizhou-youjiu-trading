@@ -65,7 +65,6 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return assets;
     return assets.filter(asset =>
       (collection === "all" || asset.collection === collection) &&
       (!term || [asset.original_name, asset.alt_text, asset.image_title, asset.caption, asset.description, asset.public_url]
@@ -127,7 +126,7 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
                 <p className="line-clamp-2 text-[10px] text-slate-500">{asset.alt_text || asset.caption || "未填写 ALT / Caption"}</p>
               </div>
             </button>)}
-          </div> : <div className="py-12 text-center text-sm text-slate-500">没有找到内容图片。可使用右上方按钮上传新图片到 R2。</div>}
+          </div> : <div className="py-12 text-center text-sm text-slate-500">没有找到匹配的图片。可使用右上方按钮上传新图片到 R2。</div>}
       </div>
       <footer className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500">显示 {filtered.length} / {assets.length} 张图片 · 原 Supabase 图片不会在此处删除或改写</footer>
     </section>
