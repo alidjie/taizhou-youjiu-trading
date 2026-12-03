@@ -65,7 +65,7 @@ html[dir="rtl"] .desktop-primary-nav { direction: rtl; }
 
 /* Homepage full-screen snapping applies to content panels; the footer keeps its natural content height. */
 html:has(.home-scroll-main) {
-  scroll-snap-type: y mandatory;
+  scroll-snap-type: none;
   scroll-padding-top: 76px;
   scroll-behavior: smooth;
 }
