@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { companyInfo, productCategories } from "../data/company";
 
 export default function Footer() {

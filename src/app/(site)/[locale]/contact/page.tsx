@@ -1,6 +1,6 @@
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { companyInfo } from "@/data/company";
 import { getCmsBlock } from "@/lib/cms";
 import { applyTranslation, getLocale } from "@/lib/i18n";
