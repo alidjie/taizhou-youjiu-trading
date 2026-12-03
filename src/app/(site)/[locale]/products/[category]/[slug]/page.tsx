@@ -1,20 +1,19 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import Header from "../../../../components/Header";
-import Footer from "../../../../components/Footer";
-import ProductMarketingSections from "../../../../components/ProductMarketingSections";
-import { productCategories } from "../../../../data/company";
-import { getPublishedProduct } from "../../../../lib/cms";
-import { applyTranslation, getLocale } from "../../../../lib/i18n";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import ProductMarketingSections from "@/components/ProductMarketingSections";
+import { productCategories } from "@/data/company";
+import { getPublishedProduct } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
-export const dynamic = "force-dynamic";
-type PageProps = { params: Promise<{ category: string; slug: string }> };
+type PageProps = { params: Promise<{ locale: string; category: string; slug: string }> };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { category, slug } = await params;
+  const { category, slug, locale: requestedLocale } = await params;
   const rawProduct = await getPublishedProduct(category, slug);
-  const product = rawProduct ? await applyTranslation(await getLocale(), "product", rawProduct.id, rawProduct) : null;
+  const product = rawProduct ? await applyTranslation(await getLocale(requestedLocale), "product", rawProduct.id, rawProduct) : null;
   if (!product) return { title: "Product not found | YOUJIU" };
   return {
     title: product.seo_title || `${product.name} | YOUJIU`,
@@ -24,8 +23,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function ProductDetailPage({ params }: PageProps) {
-  const { category, slug } = await params;
-  const locale = await getLocale();
+  const { category, slug, locale: requestedLocale } = await params;
+  const locale = await getLocale(requestedLocale);
   const [rawProduct, rawCategoryInfo] = await Promise.all([
     getPublishedProduct(category, slug),
     Promise.resolve(productCategories.find(item => item.id === category))

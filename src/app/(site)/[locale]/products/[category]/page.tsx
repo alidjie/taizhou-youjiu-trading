@@ -1,10 +1,10 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { notFound } from "next/navigation";
-import Header from "../../../components/Header";
-import Footer from "../../../components/Footer";
-import { productCategories } from "../../../data/company";
-import { getCmsBlock, getPublishedProducts } from "../../../lib/cms";
-import { applyTranslation, getLocale } from "../../../lib/i18n";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import { productCategories } from "@/data/company";
+import { getCmsBlock, getPublishedProducts } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
 const categoryImages: Record<string, string> = {
   "electric-motorcycles": "https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1600&q=85",
@@ -18,13 +18,11 @@ const fallbackCopy: Record<string, { headline: string; body: string }> = {
   "electric-motors": { headline: "Electric Motors", body: "Electric traction motor and BLDC solutions for two-wheelers and other electric mobility applications." },
   "suspension-systems": { headline: "Suspension Systems", body: "Motorcycle and automotive shock absorbers and suspension components for OEM and aftermarket supply." }
 };
-export const dynamic = "force-dynamic";
-
-export default async function CategoryPage({ params }: { params: Promise<{ category: string }> }) {
-  const { category } = await params;
+export default async function CategoryPage({ params }: { params: Promise<{ locale: string; category: string }> }) {
+  const { category, locale: requestedLocale } = await params;
   const currentCategory = productCategories.find(item => item.id === category);
   if (!currentCategory) notFound();
-  const locale = await getLocale();
+  const locale = await getLocale(requestedLocale);
   const [block, rawProducts] = await Promise.all([getCmsBlock(`category.${category}`), getPublishedProducts(category)]);
   const [blockContent, products, localizedCategory] = await Promise.all([
     applyTranslation(locale, "site_content", `category.${category}`, block?.content || {}),

@@ -1,26 +1,33 @@
 import type { Metadata } from "next";
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
-import FAQContent from "../../components/FAQContent";
-import { getPublishedFAQs } from "../../lib/cms";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import FAQContent from "@/components/FAQContent";
+import Link from "@/components/LocaleLink";
+import { getPublishedFAQs } from "@/lib/cms";
 
 const siteUrl = "https://www.almcp.com";
 
-export const metadata: Metadata = {
+const faqMetadata = (locale: string): Metadata => ({
   title: "Electric Mobility Buyer FAQs",
   description: "Answers for global importers, distributors and OEM buyers of electric motorcycles, e-bikes, BLDC motors and motorcycle suspension systems.",
-  alternates: { canonical: `${siteUrl}/faq` },
+  alternates: { canonical: locale === "en" ? `${siteUrl}/faq` : `${siteUrl}/${locale}/faq` },
   openGraph: {
     type: "website",
-    url: `${siteUrl}/faq`,
+    url: locale === "en" ? `${siteUrl}/faq` : `${siteUrl}/${locale}/faq`,
     title: "Electric Mobility Buyer FAQs | YOUJIU",
     description: "Technical, purchasing, certification and shipping answers for electric mobility buyers."
   },
   robots: { index: true, follow: true }
-};
+});
 
-export default async function FAQPage() {
-  const items = await getPublishedFAQs("en");
+export async function generateMetadata({params}:{params:Promise<{locale:string}>}):Promise<Metadata>{
+  const {locale}=await params;
+  return faqMetadata(locale);
+}
+
+export default async function FAQPage({params}:{params:Promise<{locale:string}>}) {
+  const {locale}=await params;
+  const items = await getPublishedFAQs(locale);
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -51,7 +58,7 @@ export default async function FAQPage() {
         <div><div className="text-[10px] tracking-widest text-[#7ca51c] font-black">BUYER SUPPORT</div><h2 className="text-2xl md:text-3xl font-black mt-2">Answers before you place an order</h2></div>
         <p className="text-xs text-slate-500">{items.length} published answers</p>
       </div>
-      {items.length ? <FAQContent items={items} /> : <div className="bg-white border border-slate-200 p-10 text-center"><h2 className="font-black text-xl">FAQ articles are being prepared</h2><p className="text-sm text-slate-500 mt-3">Contact our team for product specifications, sourcing requirements and export documentation questions.</p><a href="/inquiry" className="inline-flex mt-6 bg-[#101923] text-white px-6 py-3 text-xs font-bold">CONTACT SALES ↗</a></div>}
+      {items.length ? <FAQContent items={items} /> : <div className="bg-white border border-slate-200 p-10 text-center"><h2 className="font-black text-xl">FAQ articles are being prepared</h2><p className="text-sm text-slate-500 mt-3">Contact our team for product specifications, sourcing requirements and export documentation questions.</p><Link href="/inquiry" className="inline-flex mt-6 bg-[#101923] text-white px-6 py-3 text-xs font-bold">CONTACT SALES ↗</Link></div>}
       <p className="max-w-4xl mx-auto text-[11px] text-slate-400 leading-6 mt-10">Regulatory and certification information is general guidance, not legal advice or a certification statement. Requirements depend on the destination country, vehicle classification, product configuration and shipment date. Confirm current rules with the relevant authority and qualified local specialists before importing.</p>
     </section>
   </main><Footer/></>;

@@ -1,17 +1,17 @@
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
-import Link from "next/link";
-import { getCmsBlock } from "../../lib/cms";
-import { applyTranslation, getLocale } from "../../lib/i18n";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import Link from "@/components/LocaleLink";
+import { getCmsBlock } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
-export const dynamic = "force-dynamic";
 const fallbacks = {
   hero: { eyebrow: "ABOUT YOUJIU", headline: "BUILT AROUND GLOBAL MOBILITY.", body: "YOUJIU connects overseas buyers with electric mobility products and industrial component manufacturing resources in China." },
   intro: { eyebrow: "OUR APPROACH", headline: "Manufacturing resources. Export execution.", body: "Our business focuses on four product groups: electric motorcycles, electric bicycles, electric motors and suspension systems. We work with manufacturing resources to coordinate product selection, technical communication, quality requirements and export arrangements.", secondary_body: "Factory images, production capacity, testing records and certificates will be added after verification and approval for publication.", image_url: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1200&q=85" },
   quality: { eyebrow: "QUALITY & COMPLIANCE", headline: "Evidence before claims.", body: "Product certificates, test reports and applicable market approvals are model- and destination-specific. Request the documents relevant to your selected products.", primary_label: "Discuss Your Requirements", primary_href: "/inquiry" }
 };
-export default async function About() {
-  const locale = await getLocale();
+export default async function About({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale: requestedLocale } = await params;
+  const locale = await getLocale(requestedLocale);
   const [heroBlock, introBlock, qualityBlock] = await Promise.all([getCmsBlock("about.hero"), getCmsBlock("about.intro"), getCmsBlock("about.quality")]);
   const [heroContent, introContent, qualityContent] = await Promise.all([
     applyTranslation(locale, "site_content", "about.hero", heroBlock?.content || {}),

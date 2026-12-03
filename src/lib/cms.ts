@@ -72,6 +72,19 @@ export async function getCmsBlock(key: string): Promise<CmsBlock | null> {
   return rows?.[0] ?? null;
 }
 
+export async function getPublishedHomeProducts(): Promise<CmsProduct[]> {
+  // The homepage only needs fields used by the featured cards and motorcycle selector.
+  // Keep the full product query for detail pages and CMS workflows.
+  const query = new URLSearchParams({
+    select: "id,slug,name,model_code,category,image,hero_image,short_description,specifications,featured,published,sort_order,created_at",
+    published: "eq.true",
+    order: "sort_order.asc,created_at.desc",
+    limit: "500",
+  });
+  const rows = await publicRest<CmsProduct[]>(`website_products?${query.toString()}`);
+  return rows ?? [];
+}
+
 export async function getPublishedProducts(category?: string): Promise<CmsProduct[]> {
   const query = new URLSearchParams({
     select: "id,slug,name,model_code,category,image,hero_image,gallery,short_description,description,specs,features,specifications,certifications,featured,published,sort_order,seo_title,seo_description,created_at,updated_at,marketing_blocks",
