@@ -1,9 +1,9 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense,useEffect,useState } from "react";
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
-import { getCmsBlock } from "../../lib/cms";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import { getCmsBlock } from "@/lib/cms";
 
 function InquiryForm(){const params=useSearchParams();const [form,setForm]=useState({name:"",email:"",company:"",country:"",whatsapp:"",product_category:params.get("category")||"",product_name:"",quantity:"",message:"",website:""});const [state,setState]=useState<"idle"|"sending"|"success"|"error">("idle");const [emailStatus,setEmailStatus]=useState<"sent"|"not_configured"|"failed">("not_configured");const [errorMessage,setErrorMessage]=useState("");const [showAbandonCapture,setShowAbandonCapture]=useState(false);const [captureEmail,setCaptureEmail]=useState("");const [captureState,setCaptureState]=useState<"idle"|"sending"|"success"|"error">("idle");const [captureError,setCaptureError]=useState("");
 useEffect(()=>{if(typeof window==="undefined"||sessionStorage.getItem("youjiu-inquiry-capture-shown")==="1")return;const timer=window.setTimeout(()=>{if(sessionStorage.getItem("youjiu-inquiry-capture-shown")!=="1"){sessionStorage.setItem("youjiu-inquiry-capture-shown","1");setShowAbandonCapture(true);}},15000);return()=>window.clearTimeout(timer);},[]);

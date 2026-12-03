@@ -1,13 +1,13 @@
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
 import Link from "next/link";
-import { companyInfo } from "../../data/company";
-import { getCmsBlock } from "../../lib/cms";
-import { applyTranslation, getLocale } from "../../lib/i18n";
+import { companyInfo } from "@/data/company";
+import { getCmsBlock } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
-export const dynamic = "force-dynamic";
-export default async function Contact() {
-  const locale = await getLocale();
+export default async function Contact({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale: requestedLocale } = await params;
+  const locale = await getLocale(requestedLocale);
   const [heroBlock, introBlock] = await Promise.all([getCmsBlock("contact.hero"), getCmsBlock("contact.intro")]);
   const [heroContent, introContent] = await Promise.all([
     applyTranslation(locale, "site_content", "contact.hero", heroBlock?.content || {}),

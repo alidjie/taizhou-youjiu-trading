@@ -13,61 +13,39 @@ function detectLocale(request: NextRequest): Locale {
   return "en";
 }
 
-function addPublicHomepageCacheHeaders(response: NextResponse, request: NextRequest) {
-  // Cache only the default-English public homepage. Locale-prefixed pages,
-  // CRM, CMS, APIs and all other routes retain their existing cache behavior.
-  // The middleware has already resolved the locale, so this response is not
-  // dependent on an unkeyed Accept-Language variation.
-  if (
-    request.method === "GET" &&
-    request.nextUrl.pathname === "/" &&
-    !request.headers.has("authorization")
-  ) {
-    response.headers.set("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
-    response.headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-    response.headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-  }
+function setLocaleCookie(response: NextResponse, locale: Locale) {
+  response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
   return response;
 }
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  // Resolve the public hostname reliably behind Vercel/proxy layers.
-  const hostCandidates = [request.headers.get("host"), request.headers.get("x-forwarded-host"), request.nextUrl.hostname]
+  const hosts = [request.headers.get("host"), request.headers.get("x-forwarded-host"), request.nextUrl.hostname]
     .filter((value): value is string => Boolean(value))
     .flatMap(value => value.split(","))
     .map(value => value.trim().split(":")[0].toLowerCase());
 
-  // The CRM runs on its own subdomain. Internally map its root to /crm
-  // without exposing /crm in the browser URL or applying the public-site locale redirect.
-  if (hostCandidates.includes("crm.almcp.com")) {
-    if (pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) {
-      return NextResponse.next();
-    }
-
+  // Keep the CRM hostname isolated from the public locale router.
+  if (hosts.includes("crm.almcp.com")) {
+    if (pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) return NextResponse.next();
     const destination = request.nextUrl.clone();
-    if (pathname === "/") {
-      destination.pathname = "/crm";
-    } else if (!pathname.startsWith("/crm")) {
-      destination.pathname = `/crm${pathname}`;
-    }
+    if (pathname === "/") destination.pathname = "/crm";
+    else if (!pathname.startsWith("/crm")) destination.pathname = `/crm${pathname}`;
     return NextResponse.rewrite(destination);
   }
-  if (pathname.startsWith("/admin") || pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) {
-    return NextResponse.next();
-  }
+
+  if (pathname.startsWith("/admin") || pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) return NextResponse.next();
 
   const match = pathname.match(localePattern);
   if (match) {
     const locale = match[1].toLowerCase() as Locale;
-    const rewrittenPath = pathname.replace(localePattern, "") || "/";
-    const destination = request.nextUrl.clone();
-    destination.pathname = rewrittenPath;
-    const headers = new Headers(request.headers);
-    headers.set("x-youjiu-locale", locale);
-    const response = NextResponse.rewrite(destination, { request: { headers } });
-    response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
-    return response;
+    // English remains canonical without a language prefix.
+    if (locale === "en") {
+      const destination = request.nextUrl.clone();
+      destination.pathname = pathname.replace(localePattern, "") || "/";
+      return setLocaleCookie(NextResponse.redirect(destination), "en");
+    }
+    return setLocaleCookie(NextResponse.next(), locale);
   }
 
   const saved = request.cookies.get("youjiu-locale")?.value;
@@ -75,13 +53,15 @@ export function middleware(request: NextRequest) {
   if (locale !== "en") {
     const destination = request.nextUrl.clone();
     destination.pathname = "/" + locale + (pathname === "/" ? "" : pathname);
-    return NextResponse.redirect(destination);
+    return setLocaleCookie(NextResponse.redirect(destination), locale);
   }
 
-  const headers = new Headers(request.headers);
-  headers.set("x-youjiu-locale", "en");
-  const response = NextResponse.next({ request: { headers } });
-  return addPublicHomepageCacheHeaders(response, request);
+  const destination = request.nextUrl.clone();
+  destination.pathname = "/en" + (pathname === "/" ? "" : pathname);
+  const response = NextResponse.rewrite(destination);
+  response.headers.set("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+  response.headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+  return setLocaleCookie(response, "en");
 }
 
 export const config = { matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"] };

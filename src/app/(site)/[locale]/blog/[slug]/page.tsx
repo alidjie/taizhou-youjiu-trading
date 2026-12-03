@@ -1,21 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import Header from "../../../components/Header";
-import Footer from "../../../components/Footer";
-import BlogContent from "../../../components/BlogContent";
-import { getPublishedBlogPost } from "../../../lib/cms";
-import { applyTranslation, getLocale } from "../../../lib/i18n";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import BlogContent from "@/components/BlogContent";
+import { getPublishedBlogPost } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
 const siteUrl = "https://www.almcp.com";
-type Props={params:Promise<{slug:string}>};
-export const dynamic="force-dynamic";
+type Props={params:Promise<{locale:string;slug:string}>};
 
 export async function generateMetadata({params}:Props):Promise<Metadata>{
-  const {slug}=await params;
+  const {slug,locale:requestedLocale}=await params;
   const post=await getPublishedBlogPost(slug);
   if(!post)return {title:"Article not found",robots:{index:false,follow:false}};
-  const locale=await getLocale();
+  const locale=await getLocale(requestedLocale);
   const localized=await applyTranslation(locale,"blog",post.id,post);
   const canonicalPath=locale==="en"?`/blog/${slug}`:`/${locale}/blog/${slug}`;
   const image=localized.cover_image||localized.image||undefined;
@@ -38,7 +37,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
 }
 
 export default async function BlogArticle({params}:Props){
-  const {slug}=await params;
+  const {slug,locale:requestedLocale}=await params;
   const post=await getPublishedBlogPost(slug);
   if(!post)notFound();
   const locale=await getLocale();

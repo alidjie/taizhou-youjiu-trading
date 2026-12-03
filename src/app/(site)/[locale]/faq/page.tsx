@@ -1,26 +1,32 @@
 import type { Metadata } from "next";
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
-import FAQContent from "../../components/FAQContent";
-import { getPublishedFAQs } from "../../lib/cms";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import FAQContent from "@/components/FAQContent";
+import { getPublishedFAQs } from "@/lib/cms";
 
 const siteUrl = "https://www.almcp.com";
 
-export const metadata: Metadata = {
+const faqMetadata = (locale: string): Metadata => ({
   title: "Electric Mobility Buyer FAQs",
   description: "Answers for global importers, distributors and OEM buyers of electric motorcycles, e-bikes, BLDC motors and motorcycle suspension systems.",
-  alternates: { canonical: `${siteUrl}/faq` },
+  alternates: { canonical: locale === "en" ? `${siteUrl}/faq` : `${siteUrl}/${locale}/faq` },
   openGraph: {
     type: "website",
-    url: `${siteUrl}/faq`,
+    url: locale === "en" ? `${siteUrl}/faq` : `${siteUrl}/${locale}/faq`,
     title: "Electric Mobility Buyer FAQs | YOUJIU",
     description: "Technical, purchasing, certification and shipping answers for electric mobility buyers."
   },
   robots: { index: true, follow: true }
-};
+});
 
-export default async function FAQPage() {
-  const items = await getPublishedFAQs("en");
+export async function generateMetadata({params}:{params:Promise<{locale:string}>}):Promise<Metadata>{
+  const {locale}=await params;
+  return faqMetadata(locale);
+}
+
+export default async function FAQPage({params}:{params:Promise<{locale:string}>}) {
+  const {locale}=await params;
+  const items = await getPublishedFAQs(locale);
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",

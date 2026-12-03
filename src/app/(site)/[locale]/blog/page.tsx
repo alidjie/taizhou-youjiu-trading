@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
-import { getPublishedBlogPostCards, getPublishedBlogPostCount, getPublishedBlogCategories } from "../../lib/cms";
-import { applyTranslation, getLocale } from "../../lib/i18n";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
+import { getPublishedBlogPostCards, getPublishedBlogPostCount, getPublishedBlogCategories } from "@/lib/cms";
+import { applyTranslation, getLocale } from "@/lib/i18n";
 
-export const metadata:Metadata={title:"Blog & Industry Insights",description:"Insights on electric mobility, electric motorcycles, e-bikes, motors, suspension systems and international export markets."};
-export const dynamic="force-dynamic";
 
-export default async function BlogIndex({searchParams}:{searchParams:Promise<{page?:string;category?:string}>}) {
+export default async function BlogIndex({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<{page?:string;category?:string}>}) {
+  const {locale:requestedLocale}=await params;
   const params=await searchParams;
   const page=Math.max(1,Number(params.page)||1);
   const category=params.category||"";
-  const locale=await getLocale();
+  const locale=await getLocale(requestedLocale);
   const pageSize=12;
   const [visible,total,categories]=await Promise.all([
     getPublishedBlogPostCards(pageSize,(page-1)*pageSize,category||undefined),
