@@ -261,7 +261,6 @@ export default function ImageMigrationManager({ accessToken }: { accessToken: st
         <button type="button" disabled className="border border-slate-300 px-5 py-3 text-sm font-bold opacity-50 cursor-not-allowed">R2 迁移验证完成前暂停转换与清理</button>
       </div>
       <p className="mt-4 border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">保护规则：现有 Supabase 图片文件和数据库 URL 均保持原样。迁移工具目前只开放扫描，不开放任何转换、改写引用或删除操作。</p>
-label>
       {error && <div role="alert" className="mt-4 whitespace-pre-wrap border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
       {notice && <div role="status" className="mt-4 whitespace-pre-wrap border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
     </div>
