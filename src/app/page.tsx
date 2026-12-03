@@ -6,7 +6,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import MotorcycleProductSelector from "../components/MotorcycleProductSelector";
 import { productCategories } from "../data/company";
-import { getCmsBlock, getPublishedProducts } from "../lib/cms";
+import { getCmsBlock, getPublishedHomeProducts } from "../lib/cms";
 import { applyTranslation, getLocale } from "../lib/i18n";
 
 const highlights = [
@@ -26,8 +26,6 @@ const fallbackHero = {
   body: "Electric mobility products and industrial components, built around the needs of global distributors, importers and OEM partners.",
   primary_label: "Explore Products", primary_href: "/products", secondary_label: "Talk to Our Team", secondary_href: "/inquiry"
 };
-export const dynamic = "force-dynamic";
-
 export default async function Home() {
   // Defensive host-based rendering: even if middleware host rewriting is bypassed,
   // the CRM apex route must never fall through to the public marketing homepage.
@@ -40,7 +38,7 @@ export default async function Home() {
 
   const locale = await getLocale();
   const [heroBlock, whyBlock, ctaBlock, featuredProducts] = await Promise.all([
-    getCmsBlock("home.hero"), getCmsBlock("home.why"), getCmsBlock("home.cta"), getPublishedProducts()
+    getCmsBlock("home.hero"), getCmsBlock("home.why"), getCmsBlock("home.cta"), getPublishedHomeProducts()
   ]);
   const [heroContent, whyContent, ctaContent, products] = await Promise.all([
     applyTranslation(locale, "site_content", "home.hero", heroBlock?.content || {}),
