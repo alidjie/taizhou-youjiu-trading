@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
       if (!folderCheck.ok) return NextResponse.json({ error: "无法验证型号文件夹。" }, { status: 400 });
       const folderRows = await folderCheck.json() as Array<{ id: string; folder_name: string }>;
       if (!folderRows.length) return NextResponse.json({ error: "所选图片文件夹不存在或无权访问。" }, { status: 404 });
-      folderPath = folderRows[0].folder_name.normalize("NFKC").trim().replace(/[^\\p{L}\\p{N}-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "folder";
+      folderPath = folderRows[0].folder_name.normalize("NFKC").trim().replace(/[^A-Za-z0-9\u4e00-\u9fff-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "folder";
     }
     const input = Buffer.from(await file.arrayBuffer());
     const preset = resolveImagePreset(collection, imageRole, String(form.get("image_preset") || ""));
