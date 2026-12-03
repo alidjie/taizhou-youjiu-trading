@@ -8,9 +8,9 @@ import { applyTranslation, getLocale } from "@/lib/i18n";
 
 export default async function BlogIndex({params,searchParams}:{params:Promise<{locale:string}>;searchParams:Promise<{page?:string;category?:string}>}) {
   const {locale:requestedLocale}=await params;
-  const params=await searchParams;
-  const page=Math.max(1,Number(params.page)||1);
-  const category=params.category||"";
+  const queryParams=await searchParams;
+  const page=Math.max(1,Number(queryParams.page)||1);
+  const category=queryParams.category||"";
   const locale=await getLocale(requestedLocale);
   const pageSize=12;
   const [visible,total,categories]=await Promise.all([
