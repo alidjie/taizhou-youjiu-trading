@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function ProductDetailPage({ params }: PageProps) {
-  const { category, slug } = await params;
+  const { category, slug, locale: requestedLocale } = await params;
   const locale = await getLocale(requestedLocale);
   const [rawProduct, rawCategoryInfo] = await Promise.all([
     getPublishedProduct(category, slug),
