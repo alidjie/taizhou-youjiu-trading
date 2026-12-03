@@ -92,14 +92,16 @@ export async function POST(request: NextRequest) {
     const collections = new Set(["products", "content", "seo", "ai-generated", "misc"]);
     const collection = collections.has(collectionValue) ? collectionValue : "misc";
     const folderId = String(form.get("folder_id") || "").trim() || null;
+    let folderPath = "";
     const imageRoleValue = String(form.get("image_role") || "other");
     const imageRoles = new Set(["hero", "front", "left", "right", "rear", "detail", "other", "banner", "mobile-banner", "blog-cover", "factory", "logo"]);
     const imageRole = imageRoles.has(imageRoleValue) ? imageRoleValue : "other";
     if (folderId) {
-      const folderCheck = await fetch(SUPABASE_URL + "/rest/v1/crm_media_folders?select=id&id=eq." + encodeURIComponent(folderId) + "&limit=1", { headers: actor.headers, cache: "no-store" });
+      const folderCheck = await fetch(SUPABASE_URL + "/rest/v1/crm_media_folders?select=id,folder_name&id=eq." + encodeURIComponent(folderId) + "&limit=1", { headers: actor.headers, cache: "no-store" });
       if (!folderCheck.ok) return NextResponse.json({ error: "无法验证型号文件夹。" }, { status: 400 });
-      const folderRows = await folderCheck.json() as Array<{ id: string }>;
-      if (!folderRows.length) return NextResponse.json({ error: "所选型号文件夹不存在或无权访问。" }, { status: 404 });
+      const folderRows = await folderCheck.json() as Array<{ id: string; folder_name: string }>;
+      if (!folderRows.length) return NextResponse.json({ error: "所选图片文件夹不存在或无权访问。" }, { status: 404 });
+      folderPath = folderRows[0].folder_name.normalize("NFKC").trim().replace(/[^\\p{L}\\p{N}-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "folder";
     }
     const input = Buffer.from(await file.arrayBuffer());
     const preset = resolveImagePreset(collection, imageRole, String(form.get("image_preset") || ""));
@@ -107,7 +109,7 @@ export async function POST(request: NextRequest) {
     const limit = IMAGE_PRESETS[preset].maxBytes;
     const datePath = new Date().toISOString().slice(0,10);
     const id = randomUUID();
-    optimizedKey = collection + "/" + datePath + "/" + id + ".webp";
+    optimizedKey = collection + "/" + (folderPath ? folderPath + "/" : "") + datePath + "/" + id + ".webp";
     const optimizedUpload = await r2Request("PUT", optimizedKey, optimized.buffer, "image/webp");
     if (!optimizedUpload.ok) throw new Error("WebP 图片上传失败：" + optimizedUpload.status + " " + (await optimizedUpload.text()).slice(0,250));
     const publicBase = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "");
