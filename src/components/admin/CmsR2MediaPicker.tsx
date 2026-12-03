@@ -21,6 +21,8 @@ export type CmsMediaAsset = {
   collection?: string;
 };
 
+type CmsMediaFolder = { id: string; folder_name: string; model_code: string | null };
+
 type Props = {
   accessToken: string;
   imageRole: "blog-cover" | "other";
@@ -32,6 +34,10 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
   const [assets, setAssets] = useState<CmsMediaAsset[]>([]);
   const [search, setSearch] = useState("");
   const [collection, setCollection] = useState("all");
+  const [folders, setFolders] = useState<CmsMediaFolder[]>([]);
+  const [uploadFolderId, setUploadFolderId] = useState("");
+  const [newFolderName, setNewFolderName] = useState("");
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -48,12 +54,15 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
         order: "created_at.desc",
         limit: "500"
       });
-      const response = await fetch(API + "/rest/v1/crm_media_assets?" + query.toString(), {
-        headers: { apikey: KEY, Authorization: "Bearer " + accessToken },
-        cache: "no-store"
-      });
+      const headers = { apikey: KEY, Authorization: "Bearer " + accessToken };
+      const [response, folderResponse] = await Promise.all([
+        fetch(API + "/rest/v1/crm_media_assets?" + query.toString(), { headers, cache: "no-store" }),
+        fetch(API + "/rest/v1/crm_media_folders?select=id,folder_name,model_code&order=folder_name.asc", { headers, cache: "no-store" })
+      ]);
       if (!response.ok) throw new Error(await response.text() || "读取 R2 图片资产失败。");
+      if (!folderResponse.ok) throw new Error(await folderResponse.text() || "读取图片文件夹失败。");
       setAssets(await response.json() as CmsMediaAsset[]);
+      setFolders(await folderResponse.json() as CmsMediaFolder[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "读取图片资产失败。");
     } finally {
@@ -72,6 +81,32 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
     );
   }, [assets, search, collection]);
 
+  async function createFolder() {
+    const name = newFolderName.trim();
+    if (!name) return;
+    setCreatingFolder(true);
+    setError("");
+    try {
+      const response = await fetch(API + "/rest/v1/crm_media_folders?select=id,folder_name,model_code", {
+        method: "POST",
+        headers: { apikey: KEY, Authorization: "Bearer " + accessToken, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ folder_name: name, model_code: null })
+      });
+      if (!response.ok) throw new Error(await response.text() || "创建文件夹失败。");
+      const rows = await response.json() as CmsMediaFolder[];
+      const folder = rows[0];
+      if (!folder) throw new Error("文件夹创建成功，但未返回目录信息。");
+      setFolders(current => [...current, folder].sort((a,b) => a.folder_name.localeCompare(b.folder_name)));
+      setUploadFolderId(folder.id);
+      setNewFolderName("");
+      setNotice("已创建文件夹，后续上传将保存到该目录。");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "创建文件夹失败。");
+    } finally {
+      setCreatingFolder(false);
+    }
+  }
+
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -84,6 +119,7 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
       form.append("file", file);
       form.append("collection", "content");
       form.append("image_role", imageRole);
+      if (uploadFolderId) form.append("folder_id", uploadFolderId);
       const response = await fetch("/api/crm/media/upload", {
         method: "POST",
         headers: { Authorization: "Bearer " + accessToken },
@@ -104,14 +140,28 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
   return <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-3 sm:p-6">
     <section role="dialog" aria-modal="true" aria-label="选择 R2 图片资产" className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
-        <div><h2 className="text-lg font-black">选择 R2 图片资产</h2><p className="mt-1 text-xs text-slate-500">读取 CRM 图片资产库中的产品图片和网站内容图片；新上传图片会自动优化并登记到同一资产库。</p></div>
+        <div><h2 className="text-lg font-black">选择 R2 图片资产</h2><p className="mt-1 text-xs text-slate-500">读取 CRM 图片资产库中的产品图片和网站内容图片；上传前可选择已有文件夹或新建文件夹。</p></div>
         <button type="button" onClick={onClose} className="border border-slate-300 px-3 py-2 text-sm">关闭</button>
       </header>
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索文件名、ALT、标题或 URL" className="min-w-0 flex-1 border border-slate-300 px-3 py-2 text-sm"/>
-        <select value={collection} onChange={e => setCollection(e.target.value)} className="border border-slate-300 px-3 py-2 text-sm"><option value="all">全部图片</option><option value="products">产品图片</option><option value="content">网站内容图片</option></select>
-        <label className="cursor-pointer bg-slate-900 px-4 py-2.5 text-xs font-bold text-white">{uploading ? "上传中…" : "上传新图片到 R2"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/tiff" disabled={uploading} onChange={upload} className="hidden"/></label>
-        <button type="button" onClick={() => void load()} disabled={loading || uploading} className="border border-slate-300 px-3 py-2 text-xs">刷新</button>
+      <div className="space-y-3 border-b border-slate-100 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索文件名、ALT、标题或 URL" className="min-w-0 flex-1 border border-slate-300 px-3 py-2 text-sm"/>
+          <select value={collection} onChange={e => setCollection(e.target.value)} className="border border-slate-300 px-3 py-2 text-sm"><option value="all">全部图片</option><option value="products">产品图片</option><option value="content">网站内容图片</option></select>
+          <button type="button" onClick={() => void load()} disabled={loading || uploading} className="border border-slate-300 px-3 py-2 text-xs">刷新</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <label className="text-xs font-bold text-slate-700">上传目标文件夹
+            <select value={uploadFolderId} onChange={e => setUploadFolderId(e.target.value)} className="ml-2 min-w-48 border border-slate-300 bg-white px-3 py-2 text-xs font-normal">
+              <option value="">未分类 / 根目录</option>
+              {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.folder_name}{folder.model_code ? " · " + folder.model_code : ""}</option>)}
+            </select>
+          </label>
+          <div className="flex flex-1 items-center gap-2">
+            <input value={newFolderName} onChange={e => setNewFolderName(e.target.value)} placeholder="新建文件夹名称" className="min-w-0 flex-1 border border-slate-300 bg-white px-3 py-2 text-xs"/>
+            <button type="button" onClick={() => void createFolder()} disabled={!newFolderName.trim() || creatingFolder} className="border border-slate-300 bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">{creatingFolder ? "创建中…" : "新建文件夹"}</button>
+          </div>
+          <label className="cursor-pointer bg-slate-900 px-4 py-2.5 text-xs font-bold text-white">{uploading ? "上传中…" : "上传新图片到 R2"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/tiff" disabled={uploading} onChange={upload} className="hidden"/></label>
+        </div>
       </div>
       {error && <p role="alert" className="mx-4 mt-3 whitespace-pre-wrap bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="mx-4 mt-3 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
