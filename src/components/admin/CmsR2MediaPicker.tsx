@@ -18,6 +18,7 @@ export type CmsMediaAsset = {
   height?: number | null;
   image_role?: string;
   created_at?: string;
+  collection?: string;
 };
 
 type Props = {
@@ -30,6 +31,7 @@ type Props = {
 export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onClose }: Props) {
   const [assets, setAssets] = useState<CmsMediaAsset[]>([]);
   const [search, setSearch] = useState("");
+  const [collection, setCollection] = useState("all");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -40,8 +42,8 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
     setError("");
     try {
       const query = new URLSearchParams({
-        select: "id,public_url,original_name,alt_text,image_title,caption,description,file_size,width,height,image_role,created_at",
-        collection: "eq.content",
+        select: "id,public_url,original_name,alt_text,image_title,caption,description,file_size,width,height,image_role,created_at,collection",
+        collection: "in.(products,content)",
         status: "eq.active",
         order: "created_at.desc",
         limit: "500"
@@ -65,10 +67,11 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
     const term = search.trim().toLowerCase();
     if (!term) return assets;
     return assets.filter(asset =>
-      [asset.original_name, asset.alt_text, asset.image_title, asset.caption, asset.description, asset.public_url]
-        .some(value => (value || "").toLowerCase().includes(term))
+      (collection === "all" || asset.collection === collection) &&
+      (!term || [asset.original_name, asset.alt_text, asset.image_title, asset.caption, asset.description, asset.public_url]
+        .some(value => (value || "").toLowerCase().includes(term)))
     );
-  }, [assets, search]);
+  }, [assets, search, collection]);
 
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -102,11 +105,12 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
   return <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-3 sm:p-6">
     <section role="dialog" aria-modal="true" aria-label="选择 R2 图片资产" className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
-        <div><h2 className="text-lg font-black">选择 R2 图片资产</h2><p className="mt-1 text-xs text-slate-500">读取 CRM 图片资产库中的内容图片；新上传图片会自动优化并登记到同一资产库。</p></div>
+        <div><h2 className="text-lg font-black">选择 R2 图片资产</h2><p className="mt-1 text-xs text-slate-500">读取 CRM 图片资产库中的产品图片和网站内容图片；新上传图片会自动优化并登记到同一资产库。</p></div>
         <button type="button" onClick={onClose} className="border border-slate-300 px-3 py-2 text-sm">关闭</button>
       </header>
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索文件名、ALT、标题或 URL" className="min-w-0 flex-1 border border-slate-300 px-3 py-2 text-sm"/>
+        <select value={collection} onChange={e => setCollection(e.target.value)} className="border border-slate-300 px-3 py-2 text-sm"><option value="all">全部图片</option><option value="products">产品图片</option><option value="content">网站内容图片</option></select>
         <label className="cursor-pointer bg-slate-900 px-4 py-2.5 text-xs font-bold text-white">{uploading ? "上传中…" : "上传新图片到 R2"}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/tiff" disabled={uploading} onChange={upload} className="hidden"/></label>
         <button type="button" onClick={() => void load()} disabled={loading || uploading} className="border border-slate-300 px-3 py-2 text-xs">刷新</button>
       </div>
@@ -119,7 +123,7 @@ export default function CmsR2MediaPicker({ accessToken, imageRole, onSelect, onC
               <img src={asset.public_url} alt={asset.alt_text || asset.image_title || ""} loading="lazy" className="aspect-[4/3] w-full bg-slate-100 object-contain"/>
               <div className="space-y-1 p-2">
                 <p className="line-clamp-2 break-all text-xs font-semibold">{asset.original_name}</p>
-                <p className="text-[10px] text-slate-500">{asset.width && asset.height ? asset.width + " × " + asset.height + " px · " : ""}{(asset.file_size / 1024).toFixed(1)} KB</p>
+                <p className="text-[10px] text-slate-500">{asset.collection === "products" ? "产品图片" : "网站内容图片"} · {asset.width && asset.height ? asset.width + " × " + asset.height + " px · " : ""}{(asset.file_size / 1024).toFixed(1)} KB</p>
                 <p className="line-clamp-2 text-[10px] text-slate-500">{asset.alt_text || asset.caption || "未填写 ALT / Caption"}</p>
               </div>
             </button>)}
