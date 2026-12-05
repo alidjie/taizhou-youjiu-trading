@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+type QuoteItemData = { model_code:string|null; product_name:string; price_basis:string; quantity:number|string; unit_price:number|string; line_total?:number|string|null; packing_quantity:number|null; image_url:string|null; product_snapshot?:{ currency?:string; min_order_quantity?:number; specifications?:Record<string,unknown> } };
+
 const reply = (body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 
@@ -33,13 +35,13 @@ export async function POST(request:NextRequest){
    fetch(url+"/rest/v1/crm_quote_items?select=*&quote_id=eq."+encodeURIComponent(quoteId)+"&order=line_no.asc",{headers,cache:"no-store"}),
    fetch(url+"/rest/v1/crm_customers?select=email,contact_name,company_name&id=eq."+encodeURIComponent(quote.customer_id)+"&limit=1",{headers,cache:"no-store"})
   ]);
-  const items=await itemsResponse.json();const customers=await customerResponse.json();
+  const items=await itemsResponse.json() as QuoteItemData[];const customers=await customerResponse.json();
   const buyer=quote.buyer_snapshot||customers[0]||{};
   const recipient=String(buyer.email||customers[0]?.email||"").trim();
   if(!recipient||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return reply({error:"The customer record has no valid email address."},400);
   if(!itemsResponse.ok||!customerResponse.ok||!items.length)return reply({error:"Quotation product details could not be loaded."},502);
   const money=(n:unknown,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:2}).format(Number(n||0));
-  const rows=items.map((item:any)=>{
+  const rows=items.map((item:QuoteItemData)=>{
    const snap=item.product_snapshot||{};const currency=snap.currency||(String(item.price_basis).endsWith("CNY")?"CNY":"USD");
    const specs=snap.specifications&&typeof snap.specifications==="object"?Object.entries(snap.specifications).slice(0,8).map(([k,v])=>esc(k)+": "+esc(v)).join(" · "):"";
    return `<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0">${item.image_url?`<img src="${esc(item.image_url)}" width="100" style="width:100px;height:72px;object-fit:contain;background:#f8fafc">`:"—"}</td><td style="padding:10px;border-bottom:1px solid #e2e8f0"><b>${esc(item.model_code||item.product_name)}</b><br>${esc(item.product_name)}<br><small style="color:#64748b">${specs}</small></td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${esc(item.price_basis)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${esc(item.quantity)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${money(item.unit_price,currency)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${esc(snap.min_order_quantity||"—")}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${esc(item.packing_quantity||"—")}</td></tr>`;
