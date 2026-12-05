@@ -10,45 +10,120 @@ import { applyTranslation, getLocale } from "@/lib/i18n";
 
 type PageProps = { params: Promise<{ locale: string; category: string; slug: string }> };
 
+function productFacts(product: NonNullable<Awaited<ReturnType<typeof getPublishedProduct>>>) {
+  const facts = Object.entries(product.specifications || {})
+    .filter(([label, value]) => Boolean(label && value))
+    .map(([label, value]) => ({ label, value: String(value) }));
+  const raw = [product.short_description, product.description].filter(Boolean).join(" ");
+  const add = (label: string, value?: string | null) => {
+    if (value && !facts.some((fact) => fact.label.toLowerCase() === label.toLowerCase())) facts.push({ label, value });
+  };
+  const voltage = raw.match(/\b(\d{2,3})\s?V\b/i);
+  const power = raw.match(/\b(\d{3,5})\s?W\b/i);
+  const tire = raw.match(/\b(\d{2})\s?(?:INCH|IN)\b/i);
+  const frontBrake = raw.match(/front\s*:\s*([a-z ]+?)(?:;|,|\brear\b|$)/i);
+  const rearBrake = raw.match(/rear\s*:\s*([a-z ]+?)(?:;|,|$)/i);
+  add("Rated Voltage", voltage ? voltage[1] + "V" : null);
+  add("Motor Power", power ? power[1] + "W" : null);
+  add("Tire Size", tire ? tire[1] + " inch" : null);
+  add("Front Brake", frontBrake?.[1]?.trim());
+  add("Rear Brake", rearBrake?.[1]?.trim());
+  return facts;
+}
+
+function SpecIcon({ label }: { label: string }) {
+  const key = label.toLowerCase();
+  let drawing = <><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>;
+  if (/motor|power|watt/.test(key)) drawing = <path d="M13 2 4 13h6l-1 9 11-13h-6l-1-7Z"/>;
+  else if (/battery|voltage|capacity/.test(key)) drawing = <><rect x="4" y="6" width="15" height="12" rx="2"/><path d="M19 10h2v4h-2M11 8l-2 4h3l-1 4 4-6h-3l1-2"/></>;
+  else if (/tire|wheel/.test(key)) drawing = <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5m8 3h-5m-3 8v-5m-8-3h5"/></>;
+  else if (/brake/.test(key)) drawing = <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v3m8 5h-3m-5 8v-3m-8-5h3"/></>;
+  else if (/speed/.test(key)) drawing = <><path d="M4 17a9 9 0 1 1 16 0"/><path d="m12 13 4-4M7 17h10"/></>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true" className="h-7 w-7 text-[#a3e635]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{drawing}</svg>;
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { category, slug, locale: requestedLocale } = await params;
   const rawProduct = await getPublishedProduct(category, slug);
   const product = rawProduct ? await applyTranslation(await getLocale(requestedLocale), "product", rawProduct.id, rawProduct) : null;
   if (!product) return { title: "Product not found | YOUJIU" };
+  const title = product.seo_title || `${product.name} | YOUJIU Electric Motorcycle Supplier`;
+  const description = product.seo_description || product.short_description || product.description || `${product.name} electric motorcycle for international B2B buyers. Contact YOUJIU for product specifications, OEM options and wholesale supply.`;
   return {
-    title: product.seo_title || `${product.name} | YOUJIU`,
-    description: product.seo_description || product.short_description || product.description || `${product.name} from YOUJIU.`,
-    openGraph: { title: product.seo_title || product.name, description: product.seo_description || product.short_description || product.description || "", images: product.hero_image || product.image ? [product.hero_image || product.image || ""] : [] }
+    title,
+    description,
+    alternates: { canonical: `/${requestedLocale}/products/${category}/${slug}` },
+    openGraph: { type: "website", title, description, images: product.hero_image || product.image ? [product.hero_image || product.image || ""] : [] },
+    twitter: { card: "summary_large_image", title, description, images: product.hero_image || product.image ? [product.hero_image || product.image || ""] : [] }
   };
 }
 
 export default async function ProductDetailPage({ params }: PageProps) {
-  const { category, slug, locale: requestedLocale } = await params;
+  const { locale: requestedLocale, category, slug } = await params;
   const locale = await getLocale(requestedLocale);
   const [rawProduct, rawCategoryInfo] = await Promise.all([
     getPublishedProduct(category, slug),
-    Promise.resolve(productCategories.find(item => item.id === category))
+    Promise.resolve(productCategories.find((item) => item.id === category))
   ]);
   const product = rawProduct ? await applyTranslation(locale, "product", rawProduct.id, rawProduct) : null;
   const categoryInfo = rawCategoryInfo ? await applyTranslation(locale, "category", rawCategoryInfo.id, rawCategoryInfo) : null;
   if (!product || !categoryInfo) notFound();
 
   const images = Array.from(new Set([product.hero_image, product.image, ...(product.gallery || [])].filter((value): value is string => Boolean(value))));
-  const specifications = product.specifications && typeof product.specifications === "object" ? Object.entries(product.specifications) : [];
-  const features = product.features || [];
-  const certifications = product.certifications || [];
+  const facts = productFacts(product);
+  const inquiryHref = `/inquiry?category=${encodeURIComponent(category)}&product=${encodeURIComponent(product.name)}&model=${encodeURIComponent(product.model_code || "")}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    sku: product.model_code || undefined,
+    description: product.seo_description || product.short_description || product.description || undefined,
+    image: images,
+    category: categoryInfo.name,
+    brand: { "@type": "Brand", name: "YOUJIU" },
+    manufacturer: { "@type": "Organization", name: "YOUJIU", url: "https://www.almcp.com" }
+  };
 
-  return <><Header/><main>
-    <section className="bg-[#101923] text-white py-8"><div className="container"><div className="text-xs text-slate-400"><Link href="/products" className="hover:text-[#b8ed36]">PRODUCTS</Link><span className="mx-2">/</span><Link href={`/products/${category}`} className="hover:text-[#b8ed36]">{categoryInfo.name.toUpperCase()}</Link></div><div className="eyebrow !text-[#b8ed36] mt-8 mb-3">{product.model_code || "YOUJIU PRODUCT"}</div><h1 className="text-4xl md:text-6xl font-black max-w-4xl">{product.name}</h1><p className="text-slate-300 leading-7 max-w-3xl mt-5 whitespace-pre-line">{product.short_description}</p></div></section>
-    <section className="container py-14 grid lg:grid-cols-[1.1fr_.9fr] gap-12 items-start"><div>
-      {images.length > 0 ? <div className="grid sm:grid-cols-2 gap-4">{images.map((src,index)=><div key={src} className={index===0 ? "sm:col-span-2" : ""}><img src={src} alt={`${product.name} view ${index+1}`} className={index===0 ? "w-full max-h-[560px] object-contain bg-[#f2f4f4]" : "w-full aspect-[4/3] object-contain bg-[#f2f4f4]"}/></div>)}</div> : <div className="aspect-[4/3] bg-[#eef1f1] flex items-center justify-center text-slate-400">Product images will be added soon</div>}
-    </div>
-    <div><div className="eyebrow mb-3">PRODUCT OVERVIEW</div><h2 className="text-3xl font-black">Specifications & options</h2><p className="text-slate-600 leading-7 mt-5 whitespace-pre-line">{product.description || product.short_description}</p>
-      {specifications.length > 0 && <div className="mt-8 border-t border-slate-200"><h3 className="font-black text-lg py-4">Technical specifications</h3>{specifications.map(([label,value])=><div key={label} className="py-3 border-t border-slate-100 grid grid-cols-[.8fr_1.2fr] gap-4 text-sm"><span className="text-slate-500">{label}</span><span className="font-semibold">{value}</span></div>)}</div>}
-      {features.length > 0 && <div className="mt-8"><h3 className="font-black text-lg mb-4">Key features</h3><ul className="space-y-3">{features.map((feature,index)=><li key={index} className="flex gap-3 text-sm text-slate-600"><span className="text-[#7ca51c]">✓</span>{feature}</li>)}</ul></div>}
-      {certifications.length > 0 && <div className="mt-8"><h3 className="font-black text-lg mb-3">Documents & certifications</h3><div className="flex flex-wrap gap-2">{certifications.map((cert,index)=><span key={index} className="text-xs border border-slate-300 px-3 py-2">{cert}</span>)}</div></div>}
-      <div className="bg-[#101923] text-white p-7 mt-10"><div className="eyebrow !text-[#b8ed36] mb-3">OEM & WHOLESALE ENQUIRIES</div><h3 className="text-2xl font-black">Request a model-specific quotation</h3><p className="text-sm text-slate-300 leading-6 mt-3">Send your destination market, required configuration and estimated quantity. Our sales team will follow up with model availability and export details.</p><Link href={`/inquiry?category=${category}&product=${encodeURIComponent(product.name)}`} className="btn-primary mt-6">Request a Quote ↗</Link></div>
-    </div></section>
-    <ProductMarketingSections blocks={product.marketing_blocks}/>
+  return <><Header/><main className="bg-white">
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}/>
+    <section className="relative overflow-hidden bg-[#07111f] text-white">
+      <div className="pointer-events-none absolute -right-24 -top-32 h-[520px] w-[520px] rounded-full bg-[#a3e635]/[.07] blur-3xl"/>
+      <div className="container relative grid min-h-[600px] items-center gap-8 py-12 lg:grid-cols-[.9fr_1.1fr] lg:py-20">
+        <div className="order-2 lg:order-1">
+          <div className="mb-6 flex flex-wrap items-center gap-3 text-[10px] font-black tracking-[.2em] text-slate-400"><Link href="/products" className="hover:text-[#a3e635]">PRODUCTS</Link><span>/</span><Link href={`/products/${category}`} className="hover:text-[#a3e635]">{categoryInfo.name.toUpperCase()}</Link><span>/</span><span className="text-[#a3e635]">{product.model_code || "MODEL"}</span></div>
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#a3e635]/30 bg-[#a3e635]/10 px-3 py-2 text-[10px] font-black tracking-[.18em] text-[#c8f77a]">ELECTRIC MOTORCYCLE · B2B SUPPLY</div>
+          <h1 className="max-w-2xl text-4xl font-black leading-[1.05] tracking-tight md:text-6xl">{product.name}</h1>
+          <p className="mt-6 max-w-xl text-base leading-8 text-slate-300">{product.short_description || `A two-wheel electric motorcycle platform for distributors, importers and mobility brands sourcing from China.`}</p>
+          <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400">Sourced and coordinated by YOUJIU through our partner network in Taizhou and Wuxi. Product configuration and export requirements can be reviewed for your target market.</p>
+          <div className="mt-8 flex flex-wrap gap-3"><Link href={inquiryHref} className="inline-flex items-center rounded-md bg-[#a3e635] px-6 py-4 text-sm font-black text-[#07111f] transition hover:bg-white">REQUEST A QUOTE <span className="ml-3">↗</span></Link><a href="#technical-overview" className="inline-flex items-center rounded-md border border-white/20 px-6 py-4 text-sm font-bold text-white transition hover:border-[#a3e635]">VIEW SPECIFICATIONS</a></div>
+          <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[10px] font-bold tracking-[.12em] text-slate-400"><span>WHOLESALE</span><span>OEM / ODM DISCUSSION</span><span>CBU / SKD / CKD SUBJECT TO MODEL</span></div>
+        </div>
+        <div className="order-1 lg:order-2">
+          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white p-3 shadow-2xl shadow-black/30">
+            {images[0] ? <img src={images[0]} alt={`${product.name} electric motorcycle main product view`} fetchPriority="high" className="aspect-[4/3] w-full object-contain md:aspect-[5/4]"/> : <div className="flex aspect-[4/3] items-center justify-center text-slate-400">Product image coming soon</div>}
+            <div className="absolute bottom-6 left-6 rounded-lg bg-[#07111f]/90 px-4 py-3 text-white backdrop-blur"><div className="text-[9px] font-bold tracking-[.2em] text-[#a3e635]">MODEL</div><div className="mt-1 text-lg font-black">{product.model_code || product.slug}</div></div>
+          </div>
+          {images.length > 1 && <div className="mt-3 grid grid-cols-3 gap-3">{images.slice(1,4).map((src,index)=><div key={src} className="overflow-hidden rounded-lg border border-white/10 bg-white p-2"><img src={src} alt={`${product.name} detail view ${index+2}`} loading="lazy" className="aspect-[4/3] w-full object-contain"/></div>)}</div>}
+        </div>
+      </div>
+    </section>
+
+    <nav aria-label="Product page sections" className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="container flex gap-6 overflow-x-auto py-4 text-[10px] font-black tracking-[.12em] text-slate-500"><a href="#technical-overview" className="whitespace-nowrap hover:text-[#789d22]">SPECIFICATIONS</a><a href="#product-content" className="whitespace-nowrap hover:text-[#789d22]">PRODUCT DETAILS</a><a href="#product-gallery" className="whitespace-nowrap hover:text-[#789d22]">GALLERY</a><a href="#buyer-inquiry" className="whitespace-nowrap hover:text-[#789d22]">INQUIRY</a></div>
+    </nav>
+
+    <section id="technical-overview" className="bg-[#0b1725] py-14 text-white md:py-20">
+      <div className="container"><div className="flex flex-wrap items-end justify-between gap-4"><div><div className="text-[10px] font-black tracking-[.22em] text-[#a3e635]">TECHNICAL OVERVIEW</div><h2 className="mt-3 text-3xl font-black md:text-4xl">Key Specifications</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-slate-400">The key product data currently confirmed in the product record. Ask us for the complete supplier datasheet and any missing specifications.</p></div><span className="rounded-full border border-white/15 px-3 py-2 text-[10px] text-slate-400">{facts.length} CONFIRMED DATA POINTS</span></div>
+        {facts.length ? <div className="mt-9 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">{facts.map((fact,index)=><div key={fact.label} className="rounded-xl border border-white/10 bg-white/[.04] p-4 md:p-5"><SpecIcon label={fact.label}/><div className="mt-5 text-xs text-slate-400">{fact.label}</div><div className="mt-1 text-lg font-black text-white md:text-xl">{fact.value}</div></div>)}</div> : <div className="mt-8 rounded-xl border border-dashed border-white/20 p-6 text-sm text-slate-400">Detailed specifications are being confirmed. Contact YOUJIU for the latest technical datasheet.</div>}
+        <p className="mt-5 text-[10px] leading-5 text-slate-500">Specifications shown here are based on the currently approved product data. Performance figures such as maximum speed, range, payload and charging time will only be displayed after confirmation.</p>
+      </div>
+    </section>
+
+    <div id="product-content"><ProductMarketingSections blocks={product.marketing_blocks}/></div>
+
+    {images.length > 0 && <section id="product-gallery" className="container py-16 md:py-20"><div className="text-[10px] font-black tracking-[.22em] text-[#7b9f24]">PRODUCT VISUALS</div><h2 className="mt-3 text-3xl font-black text-[#07111f] md:text-4xl">Product Gallery</h2><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{images.map((src,index)=><figure key={src} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"><img src={src} alt={`${product.name} product image ${index+1}`} loading="lazy" className="aspect-[4/3] w-full object-contain"/><figcaption className="bg-white px-4 py-3 text-xs font-semibold text-slate-500">{index===0?"Main product view":`Product detail view ${index+1}`}</figcaption></figure>)}</div></section>}
+
+    <section id="buyer-inquiry" className="bg-[#07111f] py-16 text-white md:py-24"><div className="container grid items-center gap-8 md:grid-cols-[1fr_auto]"><div><div className="text-[10px] font-black tracking-[.22em] text-[#a3e635]">B2B WHOLESALE · OEM / ODM</div><h2 className="mt-3 max-w-3xl text-3xl font-black md:text-5xl">Discuss This Model for Your Market.</h2><p className="mt-5 max-w-2xl text-sm leading-7 text-slate-300">Share your destination country, target specifications and estimated order quantity. Our team will coordinate product details, available configurations and supply options with our partners.</p></div><Link href={inquiryHref} className="inline-flex items-center justify-center rounded-md bg-[#a3e635] px-7 py-4 text-sm font-black text-[#07111f] transition hover:bg-white">REQUEST A QUOTE ↗</Link></div></section>
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur md:hidden"><Link href={inquiryHref} className="flex w-full items-center justify-center rounded-md bg-[#a3e635] px-5 py-3.5 text-sm font-black text-[#07111f]">REQUEST A QUOTE ↗</Link></div>
   </main><Footer/></>;
 }
