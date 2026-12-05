@@ -8,8 +8,8 @@ type CustomerInput = { contact_name:string; company_name?:string; email:string; 
 type ItemInput = { product_id:string; price_basis:"SKD_USD"|"CKD_USD"|"SKD_CNY"|"CKD_CNY"; quantity:number };
 
 export async function POST(request: NextRequest) {
-  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
+  const anonKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
   const resendKey = process.env.RESEND_API_KEY;
   if (!url || !anonKey || !resendKey) return json({ success:false,error:"Automatic quotation service is not fully configured. Please contact our sales team." },503);
 
