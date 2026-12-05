@@ -681,27 +681,18 @@ async function openQuote(quote:Quote){
   }
   async function createQuoteEmailDraft(){
    if(!selectedQuote)return;
-   const recipient=String(selectedQuote.buyer_snapshot?.email||"").trim();
-   if(!recipient){setError("该客户档案没有邮箱地址，请先编辑客户资料。");return;}
-   const subject="Quotation "+selectedQuote.quote_no+" - "+String(selectedQuote.buyer_snapshot?.company_name||"");
-   const body=[
-    "Dear "+String(selectedQuote.buyer_snapshot?.contact_name||"Customer")+",","",
-    "Please find our quotation "+selectedQuote.quote_no+" for your review.",
-    "Total USD: "+cash(selectedQuote.total_usd,"USD"),
-    "Total CNY: "+cash(selectedQuote.total_cny,"CNY"),
-    "Incoterms: "+String(selectedQuote.incoterm||""),
-    "Validity: "+String(selectedQuote.valid_until||""),
-    "Payment Terms: "+String(selectedQuote.payment_terms||""),
-    "","Please review the quotation PDF and let us know your comments.","",
-    "Best regards,",String(selectedQuote.seller_snapshot?.company_name||"YOUJIU")
-   ].join("\n");
-   setBusy(true);setError("");
+   setBusy(true);setError("");setNotice("");
    try{
-    await req("crm_quote_email_logs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({quote_id:selectedQuote.id,customer_id:selectedQuote.customer_id,logged_by:userId,recipient,subject,body,method:"email_client",sent_at:new Date().toISOString(),metadata:{delivery_confirmed:false,note:"Email draft opened in the user's mail client; actual sending is not confirmed."}})});
+    const response=await fetch("/api/quotes/send",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({quoteId:selectedQuote.id})});
+    const result=await response.json().catch(()=>({error:"Server returned an unreadable response"}));
+    if(!response.ok)throw new Error(result.error||"报价邮件发送失败。");
     const logs=await req<QuoteEmailLog[]>("crm_quote_email_logs?select=id,recipient,subject,method,sent_at,body,metadata&quote_id=eq."+encodeURIComponent(selectedQuote.id)+"&order=sent_at.desc&limit=100");
-    setQuoteEmailLogs(logs);setNotice("已调起邮件客户端并记录邮件草稿。请在邮件客户端附上报价 PDF 后自行发送；CRM 不会把草稿标记为已送达。");
-    window.location.href="mailto:"+encodeURIComponent(recipient)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
-   }catch(e){setError(e instanceof Error?e.message:"邮件草稿记录失败。");}
+    setQuoteEmailLogs(logs);
+    const refreshed=await req<Quote[]>("crm_quotes?select=*&id=eq."+encodeURIComponent(selectedQuote.id)+"&limit=1");
+    if(refreshed[0])setSelectedQuote(refreshed[0]);
+    await loadQuotes();
+    setNotice("报价单 "+String(result.quoteNo||selectedQuote.quote_no)+" 已通过 Resend 提交发送至 "+String(result.recipient||"客户邮箱")+"。请注意：邮件服务商接受不等于客户最终收件箱送达。");
+   }catch(e){setError(e instanceof Error?e.message:"报价邮件发送失败。");}
    finally{setBusy(false);}
   }
   async function convertQuote(id:string){
@@ -1027,7 +1018,7 @@ function addQuoteLine(){
      </form>}
      <div className={panel}><div className="mb-4 flex items-center justify-between"><h3 className="font-bold">报价记录</h3><button onClick={loadQuotes} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">刷新</button></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["报价编号","状态","USD 总额","CNY 总额","创建日期","操作"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{quotes.map(q=><tr key={q.id} className="border-t border-slate-100"><td className="px-3 py-3 font-bold">{q.quote_no}</td><td className="px-3 py-3">{labels[q.status]||q.status}</td><td className="px-3 py-3">{cash(q.total_usd,"USD")}</td><td className="px-3 py-3">{cash(q.total_cny,"CNY")}</td><td className="px-3 py-3">{d(q.created_at)}</td><td className="px-3 py-3"><div className="flex flex-wrap gap-2"><button onClick={()=>void req<Quote[]>("crm_quotes?select=*&id=eq."+encodeURIComponent(q.id)+"&limit=1").then(rows=>rows[0]&&openQuote(rows[0])).catch(e=>setError(e instanceof Error?e.message:"报价详情加载失败。"))} className="text-xs font-bold text-sky-700">详情 / 编辑</button>{!["converted","rejected","expired"].includes(q.status)&&<button disabled={busy} onClick={()=>void convertQuote(q.id)} className="text-xs font-bold text-emerald-700">转为订单 →</button>}</div></td></tr>)}{!quotes.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-slate-400">暂无报价记录</td></tr>}</tbody></table></div></div>
      {selectedQuote&&<form onSubmit={saveQuoteDetail} className={panel+" space-y-5"}>
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">报价详情 / 编辑：{selectedQuote.quote_no}</h3><p className="mt-1 text-sm text-slate-500">{String(selectedQuote.buyer_snapshot?.company_name||"")} · {String(selectedQuote.buyer_snapshot?.country||"")} · {labels[selectedQuote.status]||selectedQuote.status}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={previewQuotePdf} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">英文预览 / 打印 / PDF</button><button type="button" disabled={busy} onClick={()=>void createQuoteEmailDraft()} className="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-bold text-emerald-800">生成邮件草稿并记录</button><button type="button" onClick={()=>{setSelectedQuote(null);setQuoteDetailItems([]);setQuoteEmailLogs([]);}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭</button></div></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">报价详情 / 编辑：{selectedQuote.quote_no}</h3><p className="mt-1 text-sm text-slate-500">{String(selectedQuote.buyer_snapshot?.company_name||"")} · {String(selectedQuote.buyer_snapshot?.country||"")} · {labels[selectedQuote.status]||selectedQuote.status}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={previewQuotePdf} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">英文预览 / 打印 / PDF</button><button type="button" disabled={busy} onClick={()=>void createQuoteEmailDraft()} className="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-bold text-emerald-800">直接发送报价邮件</button><button type="button" onClick={()=>{setSelectedQuote(null);setQuoteDetailItems([]);setQuoteEmailLogs([]);}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭</button></div></div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
        <label className="text-sm">报价有效期<input type="date" value={quoteEditDraft.valid_until} onChange={e=>setQuoteEditDraft(v=>({...v,valid_until:e.target.value}))} className={input+" mt-1"}/></label>
        <label className="text-sm">贸易术语<select value={quoteEditDraft.incoterm} onChange={e=>setQuoteEditDraft(v=>({...v,incoterm:e.target.value}))} className={input+" mt-1"}>{["EXW","FOB","CFR","CIF","DAP","DDP"].map(x=><option key={x}>{x}</option>)}</select></label>
@@ -1054,8 +1045,8 @@ function addQuoteLine(){
       </div>
       <div className="flex flex-wrap justify-end gap-4 text-sm font-bold"><span>USD 总额：{cash(quoteDetailItems.filter(x=>x.price_basis.endsWith("USD")).reduce((a,x)=>a+Number(x.quantity)*Number(x.unit_price),0),"USD")}</span><span>CNY 总额：{cash(quoteDetailItems.filter(x=>x.price_basis.endsWith("CNY")).reduce((a,x)=>a+Number(x.quantity)*Number(x.unit_price),0),"CNY")}</span></div>
       <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4"><button disabled={busy} className={btn}>{busy?"正在保存…":"保存报价修改"}</button><span className="self-center text-xs text-slate-500">金额按 USD/CNY 独立汇总；保存后报价编号不变。</span></div>
-      <div className="border-t border-slate-200 pt-4"><h4 className="font-bold">邮件发送 / 草稿记录</h4><p className="mt-1 text-xs text-slate-500">“生成邮件草稿”会调用本机默认邮件客户端，并记录草稿生成行为；CRM 无法确认邮件是否真正发送或送达。请手动附上已导出的报价 PDF。</p>
-       <div className="mt-3 space-y-2">{quoteEmailLogs.map(log=><div key={log.id} className="rounded-lg border border-slate-200 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><b>{log.subject}</b><span className="text-xs text-slate-400">{new Date(log.sent_at).toLocaleString("zh-CN")}</span></div><div className="mt-1 text-slate-600">收件人：{log.recipient} · 方式：{log.method==="email_client"?"邮件客户端草稿":"其他记录"}</div><div className="mt-1 text-xs text-amber-700">草稿已记录；实际发送状态未确认。</div></div>)}{!quoteEmailLogs.length&&<p className="text-sm text-slate-400">暂无邮件草稿/发送记录。</p>}</div>
+      <div className="border-t border-slate-200 pt-4"><h4 className="font-bold">邮件发送记录</h4><p className="mt-1 text-xs text-slate-500">通过服务器 Resend 发送报价邮件并记录服务商响应；服务商接受邮件不代表最终送达客户收件箱。</p>
+       <div className="mt-3 space-y-2">{quoteEmailLogs.map(log=><div key={log.id} className="rounded-lg border border-slate-200 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><b>{log.subject}</b><span className="text-xs text-slate-400">{new Date(log.sent_at).toLocaleString("zh-CN")}</span></div><div className="mt-1 text-slate-600">收件人：{log.recipient} · 方式：{log.method==="resend"?"Resend 发送":"其他记录"}</div><div className="mt-1 text-xs text-amber-700">邮件服务商接受状态以记录详情为准；最终送达需以邮件服务商事件为准。</div></div>)}{!quoteEmailLogs.length&&<p className="text-sm text-slate-400">暂无邮件草稿/发送记录。</p>}</div>
       </div>
      </form>}
      {quotePreviewOpen&&<div className="fixed inset-0 z-[70] bg-slate-950/75 p-2 sm:p-5" role="dialog" aria-modal="true" aria-label="英文报价单预览">
