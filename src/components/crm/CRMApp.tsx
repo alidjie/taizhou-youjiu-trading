@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import MediaSeoManager from "./MediaSeoManager";
@@ -71,6 +72,8 @@ const slug=(s:string)=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace
 const hdr=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"});
 
 export default function CRMApp(){
+ const pathname=usePathname();
+ const router=useRouter();
  const [token,setToken]=useState(""),[userId,setUserId]=useState("");
  const [profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -752,7 +755,12 @@ function addQuoteLine(){
  ];
  const filteredAccounts=useMemo(()=>accounts.filter(a=>(accountRoleFilter==="all"||a.role===accountRoleFilter)&&(!accountSearch||[a.username,a.full_name,a.email].join(" ").toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,accountRoleFilter,accountSearch]);
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
- const go=(id:Module)=>{setModule(id);setDrawer(false);setError("");setNotice("");};
+ useEffect(()=>{
+  const segment=pathname.split("/").filter(Boolean)[1]||"dashboard";
+  const routeModule=(["dashboard","customers","prospects","products","media-library","media-seo","quotes","orders","documents","accounts","branding","password"] as string[]).includes(segment)?segment as Module:"dashboard";
+  setModule(profile?.role==="factory"?"products":routeModule);
+ },[pathname,profile?.role]);
+ const go=(id:Module)=>{setModule(id);setDrawer(false);setError("");setNotice("");router.push(id==="dashboard"?"/crm":"/crm/"+id);};
 
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
   <form onSubmit={login} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
