@@ -39,15 +39,19 @@ const labels:Record<string,string> = { prospect:"潜在客户",following:"跟进
 const roleLabels:Record<Role,string> = {admin:"管理员",sales:"销售员",factory:"工厂用户"};
 const cats = [{value:"electric-motorcycles",label:"Electric Motorcycles"},{value:"electric-bicycles",label:"Electric Bicycles"},{value:"electric-motors",label:"Electric Motors"},{value:"suspension-systems",label:"Suspension Systems"}];
 const websiteBlockOptions: Array<{value:CmsMarketingBlock["type"];label:string;hint:string}> = [
- {value:"story",label:"产品故事 / 技术介绍",hint:"适合产品定位、设计理念、技术路线、品质控制介绍。"},
- {value:"image_text",label:"图文介绍",hint:"适合结构细节、工艺、材料、功能说明；需提供图片 URL。"},
- {value:"feature_grid",label:"核心优势卡片",hint:"每行填写：优势标题 | 具体说明。"},
+ {value:"story",label:"产品故事 / 技术介绍",hint:"产品定位、设计理念、技术路线；正文可分段编辑。"},
+ {value:"image_text",label:"图文介绍",hint:"结构细节、工艺、材料、功能说明；支持 R2 图片上传。"},
+ {value:"feature_grid",label:"核心优势卡片",hint:"每行填写：优势标题 | 具体说明；官网显示 2D 线性图标。"},
+ {value:"spec_grid",label:"扩展参数图标卡片",hint:"每行填写：参数名称 | 参数值；官网显示 2D 线性图标。"},
+ {value:"configuration",label:"可选配置方案",hint:"每行填写：配置项目 | 说明；必须注明需确认的选项。"},
  {value:"applications",label:"应用场景",hint:"每行填写：场景标题 | 对应使用价值。"},
- {value:"comparison_table",label:"对比参数表",hint:"表头填写：参数 | 本产品 | 对比项；每行填写对应数据。"},
- {value:"faq",label:"产品 FAQ",hint:"每行填写：采购问题 | 经过核实的回答。"},
- {value:"video",label:"产品视频",hint:"支持 YouTube / Vimeo 视频链接。"},
+ {value:"comparison_table",label:"对比参数表",hint:"表头填写：参数 | 本产品 | 对比项；仅填写可核实数据。"},
+ {value:"supply_capability",label:"供应与交付能力",hint:"供应链介绍、MOQ、交期、检验、装柜量；可上传图片。"},
+ {value:"faq",label:"采购 FAQ",hint:"每行填写：采购问题 | 经过核实的回答。"},
+ {value:"video",label:"产品视频",hint:"支持 YouTube / Vimeo 视频链接，点击后加载。"},
+ {value:"gallery",label:"产品图库",hint:"每行填写：图片说明 | Cloudflare R2 图片 URL。"},
  {value:"downloads",label:"下载资料",hint:"每行填写：文件名称 | 文件 URL。"},
- {value:"cta",label:"询盘行动区",hint:"用于展示独立的询价/联系按钮。"}
+ {value:"cta",label:"询盘行动区",hint:"产品专属询盘按钮，自动关联产品型号。"}
 ];
 const cash=(n:number,c:"USD"|"CNY")=>new Intl.NumberFormat("en-US",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(n||0));
 const d=(s:string|null|undefined)=>s?new Date(s).toLocaleDateString("zh-CN"):"—";
@@ -882,7 +886,7 @@ function addQuoteLine(){
           {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">上传图片（自动转 WebP，≤200 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" className="mt-1.5 block w-full text-xs" onChange={async e=>{const input=e.currentTarget;const file=input.files?.[0];if(!file)return;setBusy(true);try{const url=await uploadCmsImage(file);updateProductWebsiteBlock(block.id,"image_url",url);setNotice("CMS 图片已转换为 WebP 并上传。");}catch(err){setError(err instanceof Error?err.message:"图片上传失败。");}finally{setBusy(false);input.value="";}}}/><input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="也可粘贴已有图片 URL" className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
           {block.type==="video"&&<label className="text-sm sm:col-span-2">YouTube / Vimeo 视频链接<input value={block.content.video_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"video_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={input+" mt-1.5"}/></label>}
           {block.type==="comparison_table"&&<label className="text-sm sm:col-span-2">表格表头（用 | 分隔）<input value={block.content.headers||""} onChange={e=>updateProductWebsiteBlock(block.id,"headers",e.target.value)} placeholder="Parameter | This model | Alternative" className={input+" mt-1.5"}/></label>}
-          {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W\\nRange | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching\\nDurable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
+          {["feature_grid","spec_grid","configuration","applications","comparison_table","supply_capability","faq","gallery","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1200W | [confirmed alternative]\\nTire Size | 12 inch | [confirmed alternative]":block.type==="gallery"?"Front view | https://img.almcp.com/...\\nRear detail | https://img.almcp.com/...":block.type==="spec_grid"?"Rated Voltage | 72V\\nMotor Power | 1200W\\nTire Size | 12 inch":block.type==="configuration"?"Battery | Confirm chemistry and capacity with supplier\\nBranding | Subject to supplier capability and MOQ":"Front Disc Brake | Front wheel disc braking configuration\\nRear Drum Brake | Rear wheel drum braking configuration"} className={input+" mt-1.5"}/></label>}
           {block.type==="cta"&&<><label className="text-sm">按钮文字<input value={block.content.button_label||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_label",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">按钮链接<input value={block.content.button_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_url",e.target.value)} placeholder="/inquiry" className={input+" mt-1.5"}/></label></>}
          </div>
         </section>)}
