@@ -6,6 +6,8 @@ const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c
 
 type CustomerInput = { contact_name:string; company_name?:string; email:string; country:string; city?:string; phone?:string; whatsapp?:string };
 type ItemInput = { product_id:string; price_basis:"SKD_USD"|"CKD_USD"|"SKD_CNY"|"CKD_CNY"; quantity:number };
+type QuoteItemData = { model_code:string|null; product_name:string; price_basis:string; quantity:number|string; unit_price:number|string; line_total?:number|string|null; packing_quantity:number|null; image_url:string|null; product_snapshot?:{ currency?:string; min_order_quantity?:number; specifications?:Record<string,unknown> } };
+
 
 export async function POST(request: NextRequest) {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
@@ -37,7 +39,7 @@ export async function POST(request: NextRequest) {
     }
 
     const money=(amount:unknown,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:2}).format(Number(amount||0));
-    const rows=(quote.items||[]).map((item:any)=>{
+    const rows=(quote.items||[] as QuoteItemData[]).map((item:QuoteItemData)=>{
       const snapshot=item.product_snapshot||{};
       const specs=snapshot.specifications&&typeof snapshot.specifications==="object"?Object.entries(snapshot.specifications).slice(0,8).map(([key,value])=>escapeHtml(key)+": "+escapeHtml(value)).join(" · "):"";
       const currency=String(snapshot.currency||(String(item.price_basis).endsWith("CNY")?"CNY":"USD"));
