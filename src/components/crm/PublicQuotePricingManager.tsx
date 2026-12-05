@@ -69,6 +69,7 @@ export default function PublicQuotePricingManager({ token, products, onMessage }
     if (!Number.isInteger(moq) || moq < 1) { onMessage("error", "MOQ 必须为大于 0 的整数。"); return; }
     setBusy(true);
     try {
+      const actorId = await currentUserId(token);
       for (const base of bases) {
         const current = rows.find(row => row.product_id === selected.id && row.price_basis === base.key);
         const raw = values[base.key].trim();
@@ -85,7 +86,7 @@ export default function PublicQuotePricingManager({ token, products, onMessage }
         const payload = {
           product_id: selected.id, price_basis: base.key, currency: base.currency, unit_price: Number(raw),
           min_order_quantity: moq, status: approve ? "approved" : "pending", is_active: true,
-          created_by: userIdOrNull(token), approved_by: approve ? await currentUserId(token) : null,
+          created_by: actorId, approved_by: approve ? actorId : null,
           approved_at: approve ? new Date().toISOString() : null, updated_at: new Date().toISOString()
         };
         const response = await fetch(API + "/rest/v1/crm_public_quote_prices?on_conflict=product_id,price_basis", {
@@ -180,4 +181,3 @@ async function currentUserId(token: string): Promise<string> {
   const user = await response.json() as { id: string };
   return user.id;
 }
-function userIdOrNull(_token: string): null { return null; }
