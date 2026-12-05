@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import CRMApp from "../../../components/crm/CRMApp";
 
 export const metadata: Metadata = {
   title: "YOUJIU Trade CRM",
@@ -8,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function CRMNestedPage() {
-  return <CRMApp />;
+  return null;
 }
