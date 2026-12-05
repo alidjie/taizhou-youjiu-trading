@@ -1,0 +1,1 @@
+revoke all on function public.crm_create_public_quote(jsonb,jsonb) from public,anon,authenticated;
