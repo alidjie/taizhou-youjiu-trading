@@ -15,6 +15,7 @@ const API_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publisha
 
 const blockTypes = [
   ["story", "产品故事 / 技术介绍"],
+  ["spec_grid", "扩展参数图标卡片"],
   ["image_text", "图文介绍"],
   ["feature_grid", "核心优势卡片"],
   ["applications", "应用场景"],
@@ -71,7 +72,7 @@ export default function ProductMarketingEditor({ productId, accessToken }: { pro
         if (!response.ok) throw new Error(await response.text() || "读取产品营销内容失败。");
         const rows = await response.json() as Array<{ draft_content?: { marketing_blocks?: MarketingBlock[] } }>;
         const saved = rows[0]?.draft_content?.marketing_blocks;
-        if (active) setBlocks(Array.isArray(saved) && saved.length ? saved : []);
+        if (active) setBlocks(Array.isArray(saved) && saved.length ? saved : productId === "aad133ae-bf43-421a-9507-6bb71fa71aa6" ? starterBlocks : []);
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "读取产品营销内容失败。");
       } finally { if (active) setLoading(false); }
