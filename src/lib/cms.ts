@@ -15,7 +15,7 @@ export type CmsBlock = {
 
 export type CmsMarketingBlock = {
   id: string;
-  type: "story" | "image_text" | "feature_grid" | "applications" | "comparison_table" | "faq" | "video" | "downloads" | "cta";
+  type: "story" | "image_text" | "feature_grid" | "applications" | "comparison_table" | "faq" | "video" | "downloads" | "cta" | "configuration" | "supply_capability" | "gallery" | "spec_highlights";
   enabled?: boolean;
   sort_order?: number;
   content: Record<string, string>;
