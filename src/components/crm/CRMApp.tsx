@@ -76,7 +76,7 @@ export default function CRMApp(){
  const router=useRouter();
  const [token,setToken]=useState(""),[userId,setUserId]=useState("");
  const [profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState("");
- const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[authReady,setAuthReady]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [module,setModule]=useState<Module>("dashboard"),[drawer,setDrawer]=useState(false);
  const [customers,setCustomers]=useState<Customer[]>([]),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("all");
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
@@ -124,7 +124,7 @@ export default function CRMApp(){
   if(!p.ok)throw new Error("读取 CRM 权限失败，请联系管理员。");
   const rows=await p.json() as Profile[],me=rows[0];
   if(!me||!me.is_active){await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+access}});throw new Error("账号尚未获得 CRM 授权或已被禁用。");}
-  setToken(access);setUserId(user.id);setProfile(me);
+  setToken(access);setUserId(user.id);setProfile(me);setAuthReady(true);
   localStorage.setItem(SESSION_KEY,JSON.stringify({refresh_token:ref}));
   setModule(me.role==="factory"?"products":"dashboard");setPassword("");
  },[]);
@@ -142,9 +142,23 @@ export default function CRMApp(){
  },[drawer,quotePreviewOpen,docPreviewOpen]);
  useEffect(()=>{
   let active=true;
-  try{const saved=localStorage.getItem(SESSION_KEY);const value=saved?JSON.parse(saved) as {refresh_token?:string}:null;
-   if(value?.refresh_token)void(async()=>{try{const r=await fetch(API+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:value.refresh_token})});const j=await r.json() as {access_token?:string;refresh_token?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error("expired");if(active)await establish(j.access_token,j.refresh_token);}catch{localStorage.removeItem(SESSION_KEY);if(active)setError("登录状态已过期，请重新登录。");}})();
-  }catch{localStorage.removeItem(SESSION_KEY);}
+  try{
+   const saved=localStorage.getItem(SESSION_KEY);
+   const value=saved?JSON.parse(saved) as {refresh_token?:string}:null;
+   if(value?.refresh_token){
+    void(async()=>{
+     try{
+      const r=await fetch(API+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:value.refresh_token})});
+      const j=await r.json() as {access_token?:string;refresh_token?:string};
+      if(!r.ok||!j.access_token||!j.refresh_token)throw new Error("expired");
+      if(active)await establish(j.access_token,j.refresh_token);
+     }catch{
+      localStorage.removeItem(SESSION_KEY);
+      if(active){setError("登录状态已过期，请重新登录。");setAuthReady(true);}
+     }
+    })();
+   }else setAuthReady(true);
+  }catch{localStorage.removeItem(SESSION_KEY);setAuthReady(true);}
   return()=>{active=false;};
  },[establish]);
 
@@ -762,6 +776,7 @@ function addQuoteLine(){
  },[pathname,profile?.role]);
  const go=(id:Module)=>{setModule(id);setDrawer(false);setError("");setNotice("");router.push(id==="dashboard"?"/crm":"/crm/"+id);};
 
+ if(!authReady)return <main className="min-h-screen bg-[#07111F] flex items-center justify-center p-5 text-slate-200"><div className="rounded-xl border border-white/10 bg-white/5 px-6 py-5 text-sm">正在恢复 CRM 登录会话…</div></main>;
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
   <form onSubmit={login} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
    <div className="text-xs font-bold tracking-[.22em] text-emerald-700">YOUJIU BUSINESS SYSTEM</div>
