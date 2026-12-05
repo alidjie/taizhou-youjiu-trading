@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ProductMarketingSections from "@/components/ProductMarketingSections";
+import AddToQuoteListButton from "@/components/AddToQuoteListButton";
 import { productCategories } from "@/data/company";
 import { getPublishedProduct } from "@/lib/cms";
 import { applyTranslation, getLocale } from "@/lib/i18n";
@@ -83,7 +84,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
 
   const images = Array.from(new Set([product.hero_image, product.image, ...(product.gallery || [])].filter((value): value is string => Boolean(value))));
   const facts = productFacts(product);
-  const inquiryHref = `/inquiry?category=${encodeURIComponent(category)}&product=${encodeURIComponent(product.name)}&model=${encodeURIComponent(product.model_code || "")}`;
+  const inquiryHref = `/${requestedLocale}/quote-request?productId=${encodeURIComponent(product.id)}`;
   const faqs = productFaqs(product.marketing_blocks);
   const faqJsonLd = faqs.length ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqs.map((item) => ({ "@type": "Question", name: item.question, acceptedAnswer: { "@type": "Answer", text: item.answer } })) } : null;
   const jsonLd = {
@@ -110,7 +111,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
           <h1 className="max-w-2xl text-4xl font-black leading-[1.05] tracking-tight md:text-6xl">{product.name}</h1>
           <p className="mt-6 max-w-xl text-base leading-8 text-slate-300">{product.short_description || `A two-wheel electric motorcycle platform for distributors, importers and mobility brands sourcing from China.`}</p>
           <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400">Sourced and coordinated by YOUJIU through our partner network in Taizhou and Wuxi. Product configuration and export requirements can be reviewed for your target market.</p>
-          <div className="mt-8 flex flex-wrap gap-3"><Link href={inquiryHref} className="inline-flex items-center rounded-md bg-[#a3e635] px-6 py-4 text-sm font-black text-[#07111f] transition hover:bg-white">REQUEST A QUOTE <span className="ml-3">↗</span></Link><a href="#technical-overview" className="inline-flex items-center rounded-md border border-white/20 px-6 py-4 text-sm font-bold text-white transition hover:border-[#a3e635]">VIEW SPECIFICATIONS</a></div>
+          <div className="mt-8 flex flex-wrap items-center gap-3"><Link href={inquiryHref} className="inline-flex items-center rounded-md bg-[#a3e635] px-6 py-4 text-sm font-black text-[#07111f] transition hover:bg-white">REQUEST A QUOTE <span className="ml-3">↗</span></Link><AddToQuoteListButton productId={product.id} name={product.name} modelCode={product.model_code||""} locale={requestedLocale}/><a href="#technical-overview" className="inline-flex items-center rounded-md border border-white/20 px-6 py-4 text-sm font-bold text-white transition hover:border-[#a3e635]">VIEW SPECIFICATIONS</a></div>
           <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[10px] font-bold tracking-[.12em] text-slate-400"><span>WHOLESALE</span><span>OEM / ODM DISCUSSION</span><span>CBU / SKD / CKD SUBJECT TO MODEL</span></div>
         </div>
         <div className="order-1 lg:order-2">
