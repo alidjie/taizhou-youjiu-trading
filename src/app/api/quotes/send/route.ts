@@ -5,8 +5,8 @@ const reply = (body:unknown,status=200)=>NextResponse.json(body,{status,headers:
 const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 
 export async function POST(request:NextRequest){
- const url=process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL;
- const anonKey=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+ const url=process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
+ const anonKey=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
  const resendKey=process.env.RESEND_API_KEY;
  const authorization=request.headers.get("authorization")||"";
  if(!url||!anonKey||!resendKey)return reply({error:"Quotation email service is not configured."},503);
