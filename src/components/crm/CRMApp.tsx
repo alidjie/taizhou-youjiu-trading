@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import ProductMarketingSections from "../ProductMarketingSections";
+import ProductDetailTemplate from "../ProductDetailTemplate";
 import ProductBulkTools from "./ProductBulkTools";
 import MediaSeoManager from "./MediaSeoManager";
 import MediaLibrary from "./MediaLibrary";
@@ -47,7 +47,11 @@ const websiteBlockOptions: Array<{value:CmsMarketingBlock["type"];label:string;h
  {value:"faq",label:"产品 FAQ",hint:"每行填写：采购问题 | 经过核实的回答。"},
  {value:"video",label:"产品视频",hint:"支持 YouTube / Vimeo 视频链接。"},
  {value:"downloads",label:"下载资料",hint:"每行填写：文件名称 | 文件 URL。"},
- {value:"cta",label:"询盘行动区",hint:"用于展示独立的询价/联系按钮。"}
+ {value:"cta",label:"询盘行动区",hint:"用于展示独立的询价/联系按钮。"},
+ {value:"spec_highlights",label:"关键参数卡片",hint:"每行填写：参数名称 | 已确认的参数值。"},
+ {value:"configuration",label:"可选配置方案",hint:"每行填写：配置项目 | 已确认可选项；只填写该型号真实支持的配置。"},
+ {value:"supply_capability",label:"供应与产能",hint:"每行填写：供应项目 | 已确认数据，例如 MOQ、交期、40HQ 装柜量。"},
+ {value:"gallery",label:"产品细节图库",hint:"每行填写：R2 图片 URL | 图片 ALT 文本。"}
 ];
 const cash=(n:number,c:"USD"|"CNY")=>new Intl.NumberFormat("en-US",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(n||0));
 const d=(s:string|null|undefined)=>s?new Date(s).toLocaleDateString("zh-CN"):"—";
@@ -882,7 +886,7 @@ function addQuoteLine(){
           {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">上传图片（自动转 WebP，≤200 KB）<input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" className="mt-1.5 block w-full text-xs" onChange={async e=>{const input=e.currentTarget;const file=input.files?.[0];if(!file)return;setBusy(true);try{const url=await uploadCmsImage(file);updateProductWebsiteBlock(block.id,"image_url",url);setNotice("CMS 图片已转换为 WebP 并上传。");}catch(err){setError(err instanceof Error?err.message:"图片上传失败。");}finally{setBusy(false);input.value="";}}}/><input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="也可粘贴已有图片 URL" className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
           {block.type==="video"&&<label className="text-sm sm:col-span-2">YouTube / Vimeo 视频链接<input value={block.content.video_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"video_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={input+" mt-1.5"}/></label>}
           {block.type==="comparison_table"&&<label className="text-sm sm:col-span-2">表格表头（用 | 分隔）<input value={block.content.headers||""} onChange={e=>updateProductWebsiteBlock(block.id,"headers",e.target.value)} placeholder="Parameter | This model | Alternative" className={input+" mt-1.5"}/></label>}
-          {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W\\nRange | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching\\nDurable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
+          {["feature_grid","applications","comparison_table","faq","downloads","spec_highlights","configuration","supply_capability","gallery"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\\nUser Manual | https://...":block.type==="comparison_table"?"Parameter | This model | Alternative\\nMotor Power | [confirmed value] | [confirmed value]":block.type==="supply_capability"?"MOQ | [confirm with supplier]\\n40HQ Loading | [confirmed units]":block.type==="configuration"?"Battery | [confirmed options]\\nMotor | [confirmed options]":block.type==="spec_highlights"?"Rated Voltage | 72V\\nRated Motor Power | 1200W":block.type==="gallery"?"https://img.almcp.com/path/image.webp | Product detail view":"Feature | Confirmed product value\\nBenefit | Specific and verifiable explanation"} className={input+" mt-1.5"}/></label>}
           {block.type==="cta"&&<><label className="text-sm">按钮文字<input value={block.content.button_label||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_label",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">按钮链接<input value={block.content.button_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_url",e.target.value)} placeholder="/inquiry" className={input+" mt-1.5"}/></label></>}
          </div>
         </section>)}
@@ -926,9 +930,7 @@ function addQuoteLine(){
      {productPreviewOpen&&productOpen&&<div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/80 p-3 sm:p-8">
       <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"><div><h3 className="font-bold">官网产品内容预览</h3><p className="text-xs text-slate-500">显示当前编辑器中的营销模块；保存后仍需管理员发布才会影响正式网站。</p></div><button type="button" onClick={()=>setProductPreviewOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭预览</button></div>
-       <div className="bg-[#101923] px-6 py-10 text-white"><div className="mx-auto max-w-5xl"><div className="eyebrow !text-[#b8ed36] mb-3">{productDraft.model_code||"PRODUCT MODEL"}</div><h1 className="text-3xl md:text-5xl font-black">{productDraft.name||"Product name"}</h1><p className="mt-4 max-w-3xl text-slate-300 leading-7 whitespace-pre-line">{productDraft.short_description||"Short product introduction"}</p></div></div>
-       <div className="container mx-auto max-w-6xl px-4 py-8"><h2 className="text-2xl font-black text-[#101923]">Product overview</h2><p className="mt-3 max-w-4xl whitespace-pre-line text-slate-600 leading-7">{productDraft.description||"Product description"}</p></div>
-       <ProductMarketingSections blocks={productWebsiteBlocks}/>
+       <ProductDetailTemplate preview product={{id:productDraft.id||"preview",slug:slug(productDraft.model_code||productDraft.name)||"preview",name:productDraft.name||"Product name",model_code:productDraft.model_code||null,category:productDraft.category,image:productDraft.hero_image||null,hero_image:productDraft.hero_image||null,gallery:productDraft.gallery_text.split("\\n").map(x=>x.trim()).filter(Boolean),short_description:productDraft.short_description||"Short product introduction",description:productDraft.description||"",specifications:Object.fromEntries(productDraft.specifications_text.split("\\n").map(line=>{const i=line.indexOf(":");return i<0?[line,""]:[line.slice(0,i).trim(),line.slice(i+1).trim()];}).filter(([key])=>Boolean(key))),features:productDraft.features_text.split("\\n").filter(Boolean),certifications:productDraft.certifications_text.split("\\n").filter(Boolean),published:false,seo_title:productDraft.seo_title||null,seo_description:productDraft.seo_description||null}} blocks={productWebsiteBlocks}/>
       </div>
      </div>}
      <div className={panel}>
