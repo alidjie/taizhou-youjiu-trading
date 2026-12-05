@@ -53,6 +53,16 @@ const websiteBlockOptions: Array<{value:CmsMarketingBlock["type"];label:string;h
  {value:"downloads",label:"下载资料",hint:"每行填写：文件名称 | 文件 URL。"},
  {value:"cta",label:"询盘行动区",hint:"产品专属询盘按钮，自动关联产品型号。"}
 ];
+function ProductSpecIcon({label}:{label:string}){
+ const key=label.toLowerCase();
+ let shape=<><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>;
+ if(/motor|power|watt/.test(key))shape=<path d="M13 2 4 13h6l-1 9 11-13h-6l-1-7Z"/>;
+ else if(/battery|voltage|capacity/.test(key))shape=<><rect x="4" y="6" width="15" height="12" rx="2"/><path d="M19 10h2v4h-2M11 8l-2 4h3l-1 4 4-6h-3l1-2"/></>;
+ else if(/tire|wheel/.test(key))shape=<><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5m8 3h-5m-3 8v-5m-8-3h5"/></>;
+ else if(/brake/.test(key))shape=<><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v3m8 5h-3m-5 8v-3m-8-5h3"/></>;
+ else if(/speed/.test(key))shape=<><path d="M4 17a9 9 0 1 1 16 0"/><path d="m12 13 4-4M7 17h10"/></>;
+ return <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 text-lime-600" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{shape}</svg>;
+}
 const cash=(n:number,c:"USD"|"CNY")=>new Intl.NumberFormat("en-US",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(n||0));
 const d=(s:string|null|undefined)=>s?new Date(s).toLocaleDateString("zh-CN"):"—";
 const slug=(s:string)=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
@@ -931,7 +941,7 @@ function addQuoteLine(){
       <div className="mx-auto max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4"><div><h3 className="font-bold">官网产品内容预览</h3><p className="text-xs text-slate-500">显示当前编辑器中的营销模块；保存后仍需管理员发布才会影响正式网站。</p></div><button type="button" onClick={()=>setProductPreviewOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭预览</button></div>
        <div className="bg-[#101923] px-6 py-10 text-white"><div className="mx-auto max-w-5xl"><div className="eyebrow !text-[#b8ed36] mb-3">{productDraft.model_code||"PRODUCT MODEL"}</div><h1 className="text-3xl md:text-5xl font-black">{productDraft.name||"Product name"}</h1><p className="mt-4 max-w-3xl text-slate-300 leading-7 whitespace-pre-line">{productDraft.short_description||"Short product introduction"}</p></div></div>
-       <div className="container mx-auto max-w-6xl px-4 py-8"><h2 className="text-2xl font-black text-[#101923]">Product overview</h2><p className="mt-3 max-w-4xl whitespace-pre-line text-slate-600 leading-7">{productDraft.description||"Product description"}</p></div>
+       <div className="container mx-auto max-w-6xl px-4 py-8"><h2 className="text-2xl font-black text-[#101923]">Product overview</h2><p className="mt-3 max-w-4xl whitespace-pre-line text-slate-600 leading-7">{productDraft.description||"Product description"}</p>{productDraft.specifications_text.trim()&&<div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{productDraft.specifications_text.split("\n").map(line=>{const separator=line.indexOf(":");if(separator<1)return null;const label=line.slice(0,separator).trim();const value=line.slice(separator+1).trim();if(!label||!value)return null;return <div key={label} className="rounded-xl border border-slate-200 bg-[#07111f] p-4 text-white"><ProductSpecIcon label={label}/><div className="mt-4 text-xs text-slate-400">{label}</div><div className="mt-1 text-lg font-black">{value}</div></div>;})}</div>}</div>
        <ProductMarketingSections blocks={productWebsiteBlocks}/>
       </div>
      </div>}
