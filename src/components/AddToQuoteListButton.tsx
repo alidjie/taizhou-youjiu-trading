@@ -7,7 +7,7 @@ export default function AddToQuoteListButton({ productId, name, modelCode, local
   function add() {
     try {
       const key = "youjiu-quote-cart";
-      const current = JSON.parse(localStorage.getItem(key) || "[]") as Array<{productId?:string}>;
+      const current = JSON.parse(localStorage.getItem(key) || "[]") as Array<{productId?:string;name?:string;modelCode?:string}>;
       if (!current.some(item => item.productId === productId)) {
         current.push({ productId, name, modelCode });
         localStorage.setItem(key, JSON.stringify(current.slice(0,20)));
