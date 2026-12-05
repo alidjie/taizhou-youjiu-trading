@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
       body:JSON.stringify({p_quote_id:quote.id,p_email_token:quote.email_token,p_recipient:email,p_subject:subject,p_message_id:mailResponse.ok?mailData.id||null:null,p_success:mailResponse.ok,p_error:mailResponse.ok?null:String(mailData.message||"Resend rejected the email").slice(0,500)})
     });
     if(!recordResponse.ok) console.error("Quote email log RPC failed:",await recordResponse.text());
-    if(!mailResponse.ok) return json({success:false,quoteNo:quote.quote_no,error:"The quotation was saved in CRM, but the email could not be sent. Sales follow-up is required."},502);
+    if(!mailResponse.ok) return json({success:true,quoteNo:quote.quote_no,emailSent:false,message:"The quotation was saved in CRM, but the email could not be sent. Sales follow-up is required."},202);
     return json({success:true,quoteNo:quote.quote_no,emailSent:true,message:"Your quotation has been emailed."},201);
   } catch(error) {
     console.error("Website auto quotation failed:",error);
