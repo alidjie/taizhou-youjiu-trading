@@ -35,7 +35,6 @@ function videoEmbed(url: string) {
 
 function SpecGlyph({ label }: { label: string }) {
   const value = label.toLowerCase();
-  const common = "fill-none stroke-current strokeWidth={1.7} strokeLinecap='round' strokeLinejoin='round'";
   let shape = <><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>;
   if (/motor|power|watt/.test(value)) shape = <><path d="M13 2 4 13h6l-1 9 11-13h-6l-1-7Z"/></>;
   else if (/battery|voltage|capacity/.test(value)) shape = <><rect x="4" y="6" width="15" height="12" rx="2"/><path d="M19 10h2v4h-2M11 8l-2 4h3l-1 4 4-6h-3l1-2"/></>;
