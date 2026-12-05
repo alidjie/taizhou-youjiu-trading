@@ -1,9 +1,9 @@
 import type { CmsMarketingBlock } from "../lib/cms";
 
-type Props = { blocks?: CmsMarketingBlock[] | null };
+type Props = { blocks?: CmsMarketingBlock[] | null; inquiryHref?: string };
 
 function rows(value?: string) {
-  return (value || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return (value || "").replace(/\\n/g, "\n").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
 function safeUrl(value?: string) {
@@ -57,7 +57,7 @@ function FeatureCard({ title, description, index }: { title: string; description
   </article>;
 }
 
-export default function ProductMarketingSections({ blocks }: Props) {
+export default function ProductMarketingSections({ blocks, inquiryHref = "/inquiry" }: Props) {
   const visible = (blocks || []).filter((block) => block.enabled !== false).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
   if (!visible.length) return null;
 
@@ -116,7 +116,7 @@ export default function ProductMarketingSections({ blocks }: Props) {
         const embed = videoEmbed(c.video_url || "");
         return <section id={block.id} key={block.id} className="container py-16 md:py-20">
           {eyebrow && <div className="mb-3 text-xs font-black tracking-[.2em] text-[#7b9f24]">{eyebrow}</div>}{title && <h2 className="mb-7 text-3xl font-black text-[#07111f] md:text-4xl">{title}</h2>}
-          {embed ? <div className="mx-auto aspect-video max-w-5xl overflow-hidden rounded-xl bg-black"><iframe src={embed} title={title || "Product video"} className="h-full w-full" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/></div> : null}
+          {embed ? <div className="mx-auto aspect-video max-w-5xl overflow-hidden rounded-xl bg-black"><iframe src={embed} title={title || "Product video"} className="h-full w-full" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/></div> : /\.(mp4|webm|ogg)(?:$|[?#])/i.test(c.video_url || "") && safeUrl(c.video_url) ? <video className="mx-auto aspect-video max-h-[620px] w-full max-w-5xl rounded-xl bg-black" src={safeUrl(c.video_url)} controls playsInline preload="metadata"/> : <p className="mx-auto max-w-5xl rounded-lg border border-dashed border-slate-300 p-5 text-sm text-slate-500">Add a valid YouTube, Vimeo or MP4/WebM video URL to display the product video.</p>}
           {body&&<p className="mx-auto mt-4 max-w-5xl text-sm leading-7 text-slate-500">{body}</p>}
         </section>;
       }
@@ -132,7 +132,8 @@ export default function ProductMarketingSections({ blocks }: Props) {
       </section>;
 
       if (block.type === "cta") {
-        const buttonUrl = safeUrl(c.button_url);
+        const configuredButtonUrl = safeUrl(c.button_url);
+        const buttonUrl = !configuredButtonUrl || configuredButtonUrl === "/inquiry" ? inquiryHref : configuredButtonUrl;
         return <section id={block.id} key={block.id} className="bg-[#07111f] py-16 text-white md:py-24"><div className="container mx-auto max-w-5xl text-center">{eyebrow && <div className="mb-3 text-xs font-black tracking-[.22em] text-[#a3e635]">{eyebrow}</div>}{title && <h2 className="text-3xl font-black md:text-5xl">{title}</h2>}{body && <p className="mx-auto mt-5 max-w-3xl leading-7 text-slate-300">{body}</p>}{buttonUrl && <a href={buttonUrl} className="mt-8 inline-flex items-center rounded-md bg-[#a3e635] px-7 py-4 text-sm font-black text-[#07111f] transition hover:bg-white">{c.button_label || "Contact us"} ↗</a>}</div></section>;
       }
       return null;
