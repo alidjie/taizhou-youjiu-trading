@@ -964,7 +964,7 @@ export default function AdminDashboard() {
       }
       await loadAll(accessToken);
       setProductDraft(emptyProduct());
-      setNotice((isExisting ? "产品资料已更新。" : "新产品已创建。") + (websiteDraftSynced ? " 官网产品草稿已同步，原营销模块已保留。" : " 但官网草稿同步未成功，请重新打开产品并保存官网营销草稿。"));
+      setNotice(isExisting ? "产品资料已更新。" : "新产品已创建。");
     } catch (err) {
       setError(err instanceof Error ? err.message : "产品保存失败。");
     } finally {
