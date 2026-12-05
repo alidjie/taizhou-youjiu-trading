@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||contactName.length<2||country.length<2) return json({success:false,error:"A valid business email, contact name and country are required."},400);
     for(const item of items) if(!item.product_id||!["SKD_USD","CKD_USD","SKD_CNY","CKD_CNY"].includes(item.price_basis)||!Number.isFinite(Number(item.quantity))||Number(item.quantity)<=0||Number(item.quantity)>100000) return json({success:false,error:"One or more product selections are invalid."},400);
 
-    const createResponse=await fetch(url+"/rest/v1/rpc/crm_create_public_quote",{
+    const createResponse=await fetch(url+"/rest/v1/rpc/crm_create_public_quote_with_email",{
       method:"POST",headers:{apikey:anonKey,Authorization:"Bearer "+anonKey,"Content-Type":"application/json"},
       body:JSON.stringify({p_customer:{contact_name:contactName,company_name:String(customer.company_name||"").slice(0,200),email,country,city:String(customer.city||"").slice(0,100),phone:String(customer.phone||"").slice(0,100),whatsapp:String(customer.whatsapp||"").slice(0,100)},p_items:items}),
       cache:"no-store"
