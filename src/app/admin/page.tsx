@@ -3,7 +3,6 @@
 import Link from "next/link";
 import BlogManager from "../../components/admin/BlogManager";
 import FAQManager from "../../components/admin/FAQManager";
-import ProductMarketingEditor from "../../components/admin/ProductMarketingEditor";
 import ImageMigrationManager from "../../components/admin/ImageMigrationManager";
 import VisitorMonitor from "../../components/admin/VisitorMonitor";
 import { convertImageToWebP } from "../../lib/image-upload";
@@ -963,19 +962,6 @@ export default function AdminDashboard() {
         const detail = await response.text();
         throw new Error(detail || "产品保存失败。请检查 slug 是否重复或管理员权限是否有效。");
       }
-      let websiteDraftSynced = true;
-      try {
-        const contentResponse = await fetch(`${apiUrl}/rest/v1/product_website_content?select=draft_content&product_id=eq.${encodeURIComponent(payload.id)}&limit=1`, {
-          headers: jsonHeaders(accessToken), cache: "no-store"
-        });
-        const contentRows = contentResponse.ok ? await contentResponse.json() as Array<{ draft_content?: { marketing_blocks?: unknown[] } }> : [];
-        const marketingBlocks = Array.isArray(contentRows[0]?.draft_content?.marketing_blocks) ? contentRows[0].draft_content!.marketing_blocks : [];
-        const syncResponse = await fetch(`${apiUrl}/rest/v1/rpc/crm_save_product_website_draft`, {
-          method: "POST", headers: jsonHeaders(accessToken),
-          body: JSON.stringify({ p_product_id: payload.id, p_marketing_blocks: marketingBlocks })
-        });
-        websiteDraftSynced = syncResponse.ok;
-      } catch { websiteDraftSynced = false; }
       await loadAll(accessToken);
       setProductDraft(emptyProduct());
       setNotice((isExisting ? "产品资料已更新。" : "新产品已创建。") + (websiteDraftSynced ? " 官网产品草稿已同步，原营销模块已保留。" : " 但官网草稿同步未成功，请重新打开产品并保存官网营销草稿。"));
@@ -1185,8 +1171,6 @@ export default function AdminDashboard() {
             <div className="mt-7 border-t border-slate-200 pt-6"><h3 className="font-black mb-4">产品文案与详情</h3><label className="block text-xs font-bold">简短介绍 / Short Description<textarea rows={2} value={productDraft.short_description} onChange={event=>updateProductDraft("short_description",event.target.value)} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label><label className="block text-xs font-bold mt-4">详细描述 / Product Detail<textarea rows={7} value={productDraft.description} onChange={event=>updateProductDraft("description",event.target.value)} placeholder="可分段填写用途、产品特点、选配方案、包装方式、OEM 支持等内容。" className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label><p className="text-[10px] text-slate-400 mt-2">详情页会按段落显示。建议每段只写一个主题，便于海外采购商阅读。</p></div>
 
             <div className="mt-7 border-t border-slate-200 pt-6"><h3 className="font-black mb-4">技术参数与卖点</h3><div className="grid md:grid-cols-2 gap-4"><label className="block text-xs font-bold">技术参数（每行：参数名: 参数值）<textarea rows={7} value={productDraft.specifications_text} onChange={event=>updateProductDraft("specifications_text",event.target.value)} placeholder={"Motor Power: 1500W\nRated Voltage: 72V\nBattery: Lithium / Lead-acid"} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label><label className="block text-xs font-bold">产品卖点（每行一项）<textarea rows={7} value={productDraft.features_text} onChange={event=>updateProductDraft("features_text",event.target.value)} placeholder={"Efficient BLDC motor\nReinforced frame\nOEM color options"} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label><label className="block text-xs font-bold md:col-span-2">证书 / 文件（每行一项）<textarea rows={3} value={productDraft.certifications_text} onChange={event=>updateProductDraft("certifications_text",event.target.value)} placeholder="仅填写已核实且允许公开的证书或测试文件名称。" className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label></div></div>
-
-            <ProductMarketingEditor productId={productDraft.id} accessToken={accessToken}/>
 
             <div className="mt-7 border-t border-slate-200 pt-6"><div className="text-[10px] tracking-widest text-[#7ca51c] font-black mb-3">LIVE DETAIL PAGE PREVIEW</div><div className="border border-slate-200 bg-white"><div className="grid md:grid-cols-[.9fr_1.1fr]"><div className="bg-[#eef1f1] min-h-[220px]">{productDraft.hero_image?<img src={productDraft.hero_image} alt="Product preview" className="w-full h-full max-h-[340px] object-contain"/>:<div className="h-full min-h-[220px] flex items-center justify-center text-xs text-slate-400">Upload a product image</div>}</div><div className="p-6"><div className="text-[10px] font-black tracking-widest text-[#7ca51c]">{productDraft.model_code || "YOUJIU PRODUCT"}</div><h3 className="text-2xl font-black mt-2">{productDraft.name || "Product name preview"}</h3><p className="text-sm text-slate-500 leading-6 mt-3 whitespace-pre-line">{productDraft.short_description || "Your short product introduction will appear here."}</p><div className="text-[10px] font-black tracking-widest mt-6">SPECIFICATIONS</div><div className="mt-3 space-y-2">{Object.entries(parseSpecifications(productDraft.specifications_text)).slice(0,5).map(([key,value])=><div key={key} className="flex justify-between gap-4 text-xs border-b border-slate-100 pb-2"><span className="text-slate-500">{key}</span><span className="font-semibold text-right">{value}</span></div>)}</div></div></div><div className="border-t border-slate-200 p-6"><div className="font-black text-sm">Product description</div><p className="text-sm text-slate-600 leading-6 mt-3 whitespace-pre-line">{productDraft.description || "The full product description will appear here."}</p></div></div></div>
 
