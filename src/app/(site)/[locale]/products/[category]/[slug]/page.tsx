@@ -33,7 +33,7 @@ function productFacts(product: NonNullable<Awaited<ReturnType<typeof getPublishe
 
 function productFaqs(blocks: NonNullable<Awaited<ReturnType<typeof getPublishedProduct>>>["marketing_blocks"]) {
   return (blocks || []).filter((block) => block.type === "faq" && block.enabled !== false).flatMap((block) =>
-    (block.content.items || "").split("\n").map((line) => {
+    (block.content.items || "").replace(/\\n/g, "\n").split(/\r?\n/).map((line) => {
       const separator = line.indexOf("|");
       if (separator < 1) return null;
       const question = line.slice(0, separator).trim();
@@ -51,7 +51,7 @@ function SpecIcon({ label }: { label: string }) {
   else if (/tire|wheel/.test(key)) drawing = <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5m8 3h-5m-3 8v-5m-8-3h5"/></>;
   else if (/brake/.test(key)) drawing = <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v3m8 5h-3m-5 8v-3m-8-5h3"/></>;
   else if (/speed/.test(key)) drawing = <><path d="M4 17a9 9 0 1 1 16 0"/><path d="m12 13 4-4M7 17h10"/></>;
-  return <svg viewBox="0 0 24 24" aria-hidden="true" className="h-7 w-7 text-[#a3e635]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{drawing}</svg>;
+  return <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#a3e635]/35 bg-[#a3e635]/10"><svg viewBox="0 0 24 24" aria-hidden="true" className="h-7 w-7 text-[#c8f77a]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{drawing}</svg></span>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -134,7 +134,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
       </div>
     </section>
 
-    <div id="product-content"><ProductMarketingSections blocks={product.marketing_blocks}/></div>
+    <div id="product-content"><ProductMarketingSections blocks={product.marketing_blocks} inquiryHref={inquiryHref}/></div>
 
     {images.length > 0 && <section id="product-gallery" className="container py-16 md:py-20"><div className="text-[10px] font-black tracking-[.22em] text-[#7b9f24]">PRODUCT VISUALS</div><h2 className="mt-3 text-3xl font-black text-[#07111f] md:text-4xl">Product Gallery</h2><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{images.map((src,index)=><figure key={src} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"><img src={src} alt={`${product.name} product image ${index+1}`} loading="lazy" className="aspect-[4/3] w-full object-contain"/><figcaption className="bg-white px-4 py-3 text-xs font-semibold text-slate-500">{index===0?"Main product view":`Product detail view ${index+1}`}</figcaption></figure>)}</div></section>}
 
