@@ -31,6 +31,18 @@ function productFacts(product: NonNullable<Awaited<ReturnType<typeof getPublishe
   return facts;
 }
 
+function productFaqs(blocks: NonNullable<Awaited<ReturnType<typeof getPublishedProduct>>>["marketing_blocks"]) {
+  return (blocks || []).filter((block) => block.type === "faq" && block.enabled !== false).flatMap((block) =>
+    (block.content.items || "").split("\n").map((line) => {
+      const separator = line.indexOf("|");
+      if (separator < 1) return null;
+      const question = line.slice(0, separator).trim();
+      const answer = line.slice(separator + 1).trim();
+      return question && answer ? { question, answer } : null;
+    }).filter((item): item is { question: string; answer: string } => Boolean(item))
+  );
+}
+
 function SpecIcon({ label }: { label: string }) {
   const key = label.toLowerCase();
   let drawing = <><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>;
@@ -72,6 +84,8 @@ export default async function ProductDetailPage({ params }: PageProps) {
   const images = Array.from(new Set([product.hero_image, product.image, ...(product.gallery || [])].filter((value): value is string => Boolean(value))));
   const facts = productFacts(product);
   const inquiryHref = `/inquiry?category=${encodeURIComponent(category)}&product=${encodeURIComponent(product.name)}&model=${encodeURIComponent(product.model_code || "")}`;
+  const faqs = productFaqs(product.marketing_blocks);
+  const faqJsonLd = faqs.length ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqs.map((item) => ({ "@type": "Question", name: item.question, acceptedAnswer: { "@type": "Answer", text: item.answer } })) } : null;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -86,6 +100,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
 
   return <><Header/><main className="bg-white">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}/>
+    {faqJsonLd&&<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c") }}/>}
     <section className="relative overflow-hidden bg-[#07111f] text-white">
       <div className="pointer-events-none absolute -right-24 -top-32 h-[520px] w-[520px] rounded-full bg-[#a3e635]/[.07] blur-3xl"/>
       <div className="container relative grid min-h-[600px] items-center gap-8 py-12 lg:grid-cols-[.9fr_1.1fr] lg:py-20">
