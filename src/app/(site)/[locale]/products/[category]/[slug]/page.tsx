@@ -21,8 +21,8 @@ function productFacts(product: NonNullable<Awaited<ReturnType<typeof getPublishe
   const voltage = raw.match(/\b(\d{2,3})\s?V\b/i);
   const power = raw.match(/\b(\d{3,5})\s?W\b/i);
   const tire = raw.match(/\b(\d{2})\s?(?:INCH|IN)\b/i);
-  const frontBrake = raw.match(/front\s*:\s*([a-z ]+?)(?:;|,|\brear\b|$)/i);
-  const rearBrake = raw.match(/rear\s*:\s*([a-z ]+?)(?:;|,|$)/i);
+  const frontBrake = raw.match(/front\s*:\s*(disc|drum)(?:\s+brake)?/i);
+  const rearBrake = raw.match(/rear\s*:\s*(disc|drum)(?:\s+brake)?/i);
   add("Rated Voltage", voltage ? voltage[1] + "V" : null);
   add("Motor Power", power ? power[1] + "W" : null);
   add("Tire Size", tire ? tire[1] + " inch" : null);
