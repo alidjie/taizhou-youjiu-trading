@@ -48,7 +48,7 @@ export default function PublicQuotePricingManager({ token, products, onMessage }
   useEffect(() => { void load(); }, [load]);
 
   const selected = products.find(product => product.id === selectedId);
-  const selectedRows = rows.filter(row => row.product_id === selectedId);
+  const selectedRows = useMemo(() => rows.filter(row => row.product_id === selectedId), [rows, selectedId]);
   useEffect(() => {
     const next: Record<string, string> = { SKD_USD: "", CKD_USD: "", SKD_CNY: "", CKD_CNY: "", min_order_quantity: "1" };
     for (const basis of bases) {
@@ -59,7 +59,7 @@ export default function PublicQuotePricingManager({ token, products, onMessage }
       }
     }
     setValues(next);
-  }, [selectedId, rows]);
+  }, [selectedId, selectedRows]);
 
   async function savePrices(approve: boolean) {
     if (!selected) return;
