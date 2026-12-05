@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -23,6 +23,8 @@ export default function PublicQuotePricingManager({ token, products, onMessage }
   const [settings, setSettings] = useState<QuoteSettings>({ singleton: true, quote_number_format: "YJ{YY}{MM}{DD}{SEQ3}", default_incoterm: "FOB", default_payment_terms: "30% T/T deposit, balance payable by T/T before shipment.", default_validity_days: 30 });
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const onMessageRef = useRef(onMessage);
+  useEffect(() => { onMessageRef.current = onMessage; }, [onMessage]);
   const headers = useMemo(() => ({ apikey: KEY, Authorization: "Bearer " + token, "Content-Type": "application/json" }), [token]);
 
   const load = useCallback(async () => {
@@ -39,9 +41,9 @@ export default function PublicQuotePricingManager({ token, products, onMessage }
       if (settingsData[0]) setSettings(settingsData[0]);
       setLoaded(true);
     } catch (error) {
-      onMessage("error", error instanceof Error ? error.message : "对外报价价格加载失败");
+      onMessageRef.current("error", error instanceof Error ? error.message : "对外报价价格加载失败");
     }
-  }, [headers, onMessage]);
+  }, [headers]);
 
   useEffect(() => { void load(); }, [load]);
 
