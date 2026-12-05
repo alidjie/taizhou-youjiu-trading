@@ -26,8 +26,8 @@ function productFacts(product: NonNullable<Awaited<ReturnType<typeof getPublishe
   add("Rated Voltage", voltage ? voltage[1] + "V" : null);
   add("Motor Power", power ? power[1] + "W" : null);
   add("Tire Size", tire ? tire[1] + " inch" : null);
-  add("Front Brake", frontBrake?.[1]?.trim());
-  add("Rear Brake", rearBrake?.[1]?.trim());
+  add("Front Brake", frontBrake?.[1] ? frontBrake[1] + " brake" : null);
+  add("Rear Brake", rearBrake?.[1] ? rearBrake[1] + " brake" : null);
   return facts;
 }
 
