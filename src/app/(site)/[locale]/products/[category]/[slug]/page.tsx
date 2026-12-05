@@ -98,7 +98,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
     manufacturer: { "@type": "Organization", name: "YOUJIU", url: "https://www.almcp.com" }
   };
 
-  return <><Header/><main className="bg-white">
+  return <><Header/><main className="bg-white pb-20 md:pb-0">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}/>
     {faqJsonLd&&<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c") }}/>}
     <section className="relative overflow-hidden bg-[#07111f] text-white">
