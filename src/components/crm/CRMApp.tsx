@@ -7,6 +7,7 @@ import ProductBulkTools from "./ProductBulkTools";
 import MediaSeoManager from "./MediaSeoManager";
 import MediaLibrary from "./MediaLibrary";
 import ProductMediaPicker from "./ProductMediaPicker";
+import PublicQuotePricingManager from "./PublicQuotePricingManager";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { convertImageToWebP } from "../../lib/image-upload";
@@ -21,6 +22,7 @@ type Customer = { id:string; company_name:string; contact_name:string; email:str
 type Followup = { id:string; customer_id:string; method:string; summary:string; followed_at:string; next_followup_at:string|null };
 type Product = { id:string; slug:string; name:string; model_code:string|null; category:string; factory_id:string|null; image:string|null; hero_image:string|null; published:boolean; updated_at:string; short_description?:string|null; description?:string|null; gallery?:string[]; specifications?:Record<string,string>; features?:string[]; certifications?:string[]; custom_attributes?:Record<string,unknown>; featured?:boolean; sort_order?:number; seo_title?:string|null; seo_description?:string|null };
 type ProductPrice = { product_id:string; factory_id:string; skd_price_usd:number|null; skd_price_cny:number|null; ckd_price_usd:number|null; ckd_price_cny:number|null; packing_quantity_40hq:number|null };
+type PublicQuotePrice = { id:string; product_id:string; price_basis:"SKD_USD"|"CKD_USD"|"SKD_CNY"|"CKD_CNY"; currency:"USD"|"CNY"; unit_price:number; min_order_quantity:number; status:"pending"|"approved"|"rejected"; is_active:boolean; approved_at:string|null };
 type ProductWebsiteRecord = { product_id:string; draft_content:{schema_version?:number;marketing_blocks?:CmsMarketingBlock[]}|null; is_published:boolean; published_at:string|null; draft_updated_at:string };
 type Factory = { id:string; factory_code:string; name:string; status:string };
 type AttributeDefinition = { id:string; factory_id:string|null; field_key:string; label:string; data_type:"text"|"number"|"select"; options:string[]; is_required:boolean; sort_order:number };
@@ -77,7 +79,7 @@ export default function CRMApp(){
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
  const [customerOpen,setCustomerOpen]=useState(false),[customerDraft,setCustomerDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[customerEditOpen,setCustomerEditOpen]=useState(false),[customerEditDraft,setCustomerEditDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[relatedQuotes,setRelatedQuotes]=useState<Quote[]>([]),[relatedOrders,setRelatedOrders]=useState<Order[]>([]),[relatedEmailLogs,setRelatedEmailLogs]=useState<QuoteEmailLog[]>([]);
  const [followupDraft,setFollowupDraft]=useState({method:"email",summary:"",next_followup_at:""}),[customerOwnerId,setCustomerOwnerId]=useState(""),[customerEditOwnerId,setCustomerEditOwnerId]=useState("");
- const [products,setProducts]=useState<Product[]>([]),[productPrices,setProductPrices]=useState<ProductPrice[]>([]),[factories,setFactories]=useState<Factory[]>([]),[attributeDefinitions,setAttributeDefinitions]=useState<AttributeDefinition[]>([]),[productSearch,setProductSearch]=useState(""),[productExactModel,setProductExactModel]=useState(""),[productPowerFilter,setProductPowerFilter]=useState(""),[productBatteryFilter,setProductBatteryFilter]=useState(""),[productFactoryFilter,setProductFactoryFilter]=useState(""),[productOpen,setProductOpen]=useState(false),[productMediaPicker,setProductMediaPicker]=useState<"hero"|"gallery"|null>(null);
+ const [products,setProducts]=useState<Product[]>([]),[productPrices,setProductPrices]=useState<ProductPrice[]>([]),[publicQuotePrices,setPublicQuotePrices]=useState<PublicQuotePrice[]>([]),[factories,setFactories]=useState<Factory[]>([]),[attributeDefinitions,setAttributeDefinitions]=useState<AttributeDefinition[]>([]),[productSearch,setProductSearch]=useState(""),[productExactModel,setProductExactModel]=useState(""),[productPowerFilter,setProductPowerFilter]=useState(""),[productBatteryFilter,setProductBatteryFilter]=useState(""),[productFactoryFilter,setProductFactoryFilter]=useState(""),[productOpen,setProductOpen]=useState(false),[productMediaPicker,setProductMediaPicker]=useState<"hero"|"gallery"|null>(null);
  const [productWebsiteRecords,setProductWebsiteRecords]=useState<ProductWebsiteRecord[]>([]);
  const [productPublicationFilter,setProductPublicationFilter]=useState("all");
  const [publicationHistory,setPublicationHistory]=useState<Array<{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>>([]);
@@ -162,7 +164,7 @@ export default function CRMApp(){
   });
  }catch(e){setError(e instanceof Error?e.message:"看板加载失败。");}},[req]);
  const loadCustomers=useCallback(async()=>{setBusy(true);try{setCustomers(await req<Customer[]>("crm_customers?select=*&order=updated_at.desc&limit=1000"));}catch(e){setError(e instanceof Error?e.message:"客户加载失败。");}finally{setBusy(false);}},[req]);
- const loadProducts=useCallback(async()=>{setBusy(true);try{const [rows,priceRows,factoryRows,attributeRows,websiteRows]=await Promise.all([req<Product[]>("products?select=*&order=created_at.desc&limit=2000"),req<ProductPrice[]>("crm_product_prices?select=product_id,factory_id,skd_price_usd,skd_price_cny,ckd_price_usd,ckd_price_cny,packing_quantity_40hq&limit=2000"),req<Factory[]>("crm_factories?select=id,factory_code,name,status&order=name"),req<AttributeDefinition[]>("crm_product_attribute_definitions?select=*&order=factory_id.asc,sort_order.asc&limit=500"),req<ProductWebsiteRecord[]>("product_website_content?select=product_id,draft_content,is_published,published_at,draft_updated_at&limit=2000")]);setProducts(rows);setProductPrices(priceRows);setFactories(factoryRows);setAttributeDefinitions(attributeRows);setProductWebsiteRecords(websiteRows);if(profile?.role==="admin"){try{setPublicationHistory(await req<Array<{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>>("product_publication_history?select=id,product_id,action,status,created_at,details&order=created_at.desc&limit=30"));}catch{setPublicationHistory([]);}}}catch(e){setError(e instanceof Error?e.message:"产品加载失败。");}finally{setBusy(false);}},[req,profile?.role]);
+ const loadProducts=useCallback(async()=>{setBusy(true);try{const [rows,priceRows,publicPriceRows,factoryRows,attributeRows,websiteRows]=await Promise.all([req<Product[]>("products?select=*&order=created_at.desc&limit=2000"),req<ProductPrice[]>("crm_product_prices?select=product_id,factory_id,skd_price_usd,skd_price_cny,ckd_price_usd,ckd_price_cny,packing_quantity_40hq&limit=2000"),req<PublicQuotePrice[]>("crm_public_quote_prices?select=id,product_id,price_basis,currency,unit_price,min_order_quantity,status,is_active,approved_at&limit=4000"),req<Factory[]>("crm_factories?select=id,factory_code,name,status&order=name"),req<AttributeDefinition[]>("crm_product_attribute_definitions?select=*&order=factory_id.asc,sort_order.asc&limit=500"),req<ProductWebsiteRecord[]>("product_website_content?select=product_id,draft_content,is_published,published_at,draft_updated_at&limit=2000")]);setProducts(rows);setProductPrices(priceRows);setPublicQuotePrices(publicPriceRows);setFactories(factoryRows);setAttributeDefinitions(attributeRows);setProductWebsiteRecords(websiteRows);if(profile?.role==="admin"){try{setPublicationHistory(await req<Array<{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>>("product_publication_history?select=id,product_id,action,status,created_at,details&order=created_at.desc&limit=30"));}catch{setPublicationHistory([]);}}}catch(e){setError(e instanceof Error?e.message:"产品加载失败。");}finally{setBusy(false);}},[req,profile?.role]);
  const loadQuotes=useCallback(async()=>{try{setQuotes(await req<Quote[]>("crm_quotes?select=*&order=created_at.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"报价加载失败。");}},[req]);
  const loadOrders=useCallback(async()=>{try{setOrders(await req<Order[]>("crm_orders?select=id,order_no,customer_id,status,total_usd,total_cny,order_date,expected_delivery_date,actual_delivery_date,delivery_progress,buyer_snapshot&order=order_date.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"订单加载失败。");}},[req]);
  async function openOrder(order:Order){
@@ -602,18 +604,18 @@ async function openQuote(quote:Quote){
   function addQuoteDetailLine(){
    if(!selectedQuote)return;
    const product=products.find(p=>p.id===quoteLineDraft.product_id);
-   const price=productPrices.find(p=>p.product_id===quoteLineDraft.product_id);
-   if(!product||!price){setError("请选择已配置工厂价格的产品。");return;}
-   const value=(price as unknown as Record<string,number|null>)[quoteLineDraft.price_basis];
-   if(value===null||value===undefined){setError("该产品尚未配置所选 SKD/CKD 价格。");return;}
+   const price=publicQuotePrices.find(p=>p.product_id===quoteLineDraft.product_id&&p.price_basis===quoteLineDraft.price_basis&&p.status==="approved"&&p.is_active);
+   const packing=productPrices.find(p=>p.product_id===quoteLineDraft.product_id);
+   if(!product||!price){setError("请选择已批准对外报价价格的产品及报价类型。");return;}
+   const value=price.unit_price;
    const quantity=Number(quoteLineDraft.quantity);
-   if(!Number.isFinite(quantity)||quantity<=0){setError("数量必须大于零。");return;}
+   if(!Number.isFinite(quantity)||quantity<price.min_order_quantity){setError("数量不能低于 MOQ："+price.min_order_quantity);return;}
    setQuoteDetailItems(rows=>[...rows,{
     id:"new-"+crypto.randomUUID(),quote_id:selectedQuote.id,product_id:product.id,factory_id:product.factory_id,
     line_no:rows.length+1,model_code:product.model_code,product_name:product.name,
     description:product.short_description||null,price_basis:quoteLineDraft.price_basis,quantity,
-    packing_quantity:price.packing_quantity_40hq,unit_price:Number(value),line_total:Number(value)*quantity,
-    product_snapshot:{id:product.id,slug:product.slug,name:product.name,model_code:product.model_code,category:product.category,specifications:product.specifications||{}},
+    packing_quantity:packing?.packing_quantity_40hq??null,unit_price:Number(value),line_total:Number(value)*quantity,
+    product_snapshot:{id:product.id,slug:product.slug,name:product.name,model_code:product.model_code,category:product.category,specifications:product.specifications||{},min_order_quantity:price.min_order_quantity,currency:price.currency},
     image_url:product.hero_image||product.image
    }]);
    setError("");
@@ -713,11 +715,9 @@ async function openQuote(quote:Quote){
 }
 function addQuoteLine(){
   const product=products.find(p=>p.id===quoteLineDraft.product_id);
-  const price=productPrices.find(p=>p.product_id===quoteLineDraft.product_id);
-  if(!product||!price){setError("请选择已配置工厂价格的产品。");return;}
-  const amount=price[quoteLineDraft.price_basis as keyof ProductPrice];
-  if(amount===null||amount===undefined){setError("该产品未设置所选 SKD/CKD 价格。");return;}
-  if(Number(quoteLineDraft.quantity)<=0){setError("数量必须大于零。");return;}
+  const price=publicQuotePrices.find(p=>p.product_id===quoteLineDraft.product_id&&p.price_basis===quoteLineDraft.price_basis&&p.status==="approved"&&p.is_active);
+  if(!product||!price){setError("请选择已批准对外报价价格的产品及报价类型。");return;}
+  if(Number(quoteLineDraft.quantity)<price.min_order_quantity){setError("数量不能低于 MOQ："+price.min_order_quantity);return;}
   setError("");
   setQuoteItems(v=>[...v,{id:crypto.randomUUID(),...quoteLineDraft}]);
   setQuoteLineDraft(v=>({...v,product_id:""}));
@@ -998,7 +998,7 @@ function addQuoteLine(){
 
      </aside>
     </div>}{module==="quotes"&&profile.role!=="factory"&&<div className="space-y-4">
-     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">报价单管理</h2><p className="mt-1 text-sm text-slate-500">从客户档案和工厂产品价格创建 SKD / CKD、多币种报价。草稿保存后可检查并继续推进。</p></div><button onClick={()=>{setQuoteOpen(!quoteOpen);setQuoteItems([]);setError("");}} disabled={!customers.length||!products.length} className={btn}>＋ 新建报价</button></div>
+     {profile.role==="admin"&&<PublicQuotePricingManager token={token} products={products} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/>}<div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">报价单管理</h2><p className="mt-1 text-sm text-slate-500">从客户档案和工厂产品价格创建 SKD / CKD、多币种报价。草稿保存后可检查并继续推进。</p></div><button onClick={()=>{setQuoteOpen(!quoteOpen);setQuoteItems([]);setError("");}} disabled={!customers.length||!products.length} className={btn}>＋ 新建报价</button></div>
      {quoteOpen&&<form onSubmit={saveQuote} className={panel+" space-y-4"}>
       <h3 className="font-bold">新建英文报价单</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1014,16 +1014,16 @@ function addQuoteLine(){
        <label className="text-sm font-semibold sm:col-span-2">备注<textarea value={quoteRemarks} onChange={e=>setQuoteRemarks(e.target.value)} className={input+" mt-1.5 min-h-16"}/></label>
       </div>
       <div className="border-t border-slate-200 pt-4"><h4 className="font-bold">产品明细</h4><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-       <label className="text-sm">产品 / 型号<select value={quoteLineDraft.product_id} onChange={e=>setQuoteLineDraft(v=>({...v,product_id:e.target.value}))} className={input+" mt-1"}><option value="">请选择产品</option>{products.filter(p=>productPrices.some(pr=>pr.product_id===p.id)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.model_code||p.slug}</option>)}</select></label>
+       <label className="text-sm">产品 / 型号<select value={quoteLineDraft.product_id} onChange={e=>setQuoteLineDraft(v=>({...v,product_id:e.target.value}))} className={input+" mt-1"}><option value="">请选择产品</option>{products.filter(p=>publicQuotePrices.some(pr=>pr.product_id===p.id&&pr.status==="approved"&&pr.is_active)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.model_code||p.slug}</option>)}</select></label>
        <label className="text-sm">报价类型<select value={quoteLineDraft.price_basis} onChange={e=>setQuoteLineDraft(v=>({...v,price_basis:e.target.value}))} className={input+" mt-1"}><option value="SKD_USD">SKD · USD</option><option value="SKD_CNY">SKD · CNY</option><option value="CKD_USD">CKD · USD</option><option value="CKD_CNY">CKD · CNY</option></select></label>
        <label className="text-sm">数量<input type="number" min="0.01" step="0.01" value={quoteLineDraft.quantity} onChange={e=>setQuoteLineDraft(v=>({...v,quantity:e.target.value}))} className={input+" mt-1"}/></label>
        <div className="flex items-end"><button type="button" onClick={addQuoteLine} className="w-full rounded-lg border border-emerald-700 px-4 py-2.5 text-sm font-bold text-emerald-800">添加产品明细</button></div>
       </div>
-      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["产品","价格类型","数量","单价","小计",""].map(x=><th key={x} className="px-3 py-2.5">{x}</th>)}</tr></thead><tbody>{quoteItems.map(line=>{const product=products.find(p=>p.id===line.product_id);const price=productPrices.find(p=>p.product_id===line.product_id);const unit=price?Number((price as unknown as Record<string,number>)[line.price_basis]||0):0;const qty=Number(line.quantity);const currency=line.price_basis.endsWith("USD")?"USD":"CNY";return <tr key={line.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{product?.name} <span className="text-xs text-slate-400">{product?.model_code}</span></td><td className="px-3 py-3">{line.price_basis.replace("_"," · ")}</td><td className="px-3 py-3">{qty}</td><td className="px-3 py-3">{cash(unit,currency)}</td><td className="px-3 py-3 font-bold">{cash(unit*qty,currency)}</td><td className="px-3 py-3"><button type="button" onClick={()=>setQuoteItems(v=>v.filter(x=>x.id!==line.id))} className="text-xs font-bold text-red-700">移除</button></td></tr>;})}{!quoteItems.length&&<tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">请添加至少一条报价产品</td></tr>}</tbody></table></div>
-      <div className="flex flex-wrap justify-end gap-4 text-sm font-bold"><span>USD 小计：{cash(quoteItems.filter(x=>x.price_basis.endsWith("USD")).reduce((sum,x)=>{const p=productPrices.find(y=>y.product_id===x.product_id);return sum+Number((p as unknown as Record<string,number>)?.[x.price_basis]||0)*Number(x.quantity);},0),"USD")}</span><span>CNY 小计：{cash(quoteItems.filter(x=>x.price_basis.endsWith("CNY")).reduce((sum,x)=>{const p=productPrices.find(y=>y.product_id===x.product_id);return sum+Number((p as unknown as Record<string,number>)?.[x.price_basis]||0)*Number(x.quantity);},0),"CNY")}</span></div>
+      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["产品","价格类型","数量","单价","小计",""].map(x=><th key={x} className="px-3 py-2.5">{x}</th>)}</tr></thead><tbody>{quoteItems.map(line=>{const product=products.find(p=>p.id===line.product_id);const price=publicQuotePrices.find(p=>p.product_id===line.product_id&&p.price_basis===line.price_basis&&p.status==="approved"&&p.is_active);const unit=Number(price?.unit_price||0);const qty=Number(line.quantity);const currency=line.price_basis.endsWith("USD")?"USD":"CNY";return <tr key={line.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{product?.name} <span className="text-xs text-slate-400">{product?.model_code}</span></td><td className="px-3 py-3">{line.price_basis.replace("_"," · ")}</td><td className="px-3 py-3">{qty}</td><td className="px-3 py-3">{cash(unit,currency)}</td><td className="px-3 py-3 font-bold">{cash(unit*qty,currency)}</td><td className="px-3 py-3"><button type="button" onClick={()=>setQuoteItems(v=>v.filter(x=>x.id!==line.id))} className="text-xs font-bold text-red-700">移除</button></td></tr>;})}{!quoteItems.length&&<tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">请添加至少一条报价产品</td></tr>}</tbody></table></div>
+      <div className="flex flex-wrap justify-end gap-4 text-sm font-bold"><span>USD 小计：{cash(quoteItems.filter(x=>x.price_basis.endsWith("USD")).reduce((sum,x)=>{const p=publicQuotePrices.find(y=>y.product_id===x.product_id&&y.price_basis===x.price_basis&&y.status==="approved"&&y.is_active);return sum+Number(p?.unit_price||0)*Number(x.quantity);},0),"USD")}</span><span>CNY 小计：{cash(quoteItems.filter(x=>x.price_basis.endsWith("CNY")).reduce((sum,x)=>{const p=productPrices.find(y=>y.product_id===x.product_id);return sum+Number((p as unknown as Record<string,number>)?.[x.price_basis]||0)*Number(x.quantity);},0),"CNY")}</span></div>
       </div>
       <div className="flex flex-wrap gap-2"><button disabled={busy||!quoteItems.length||!quoteCustomerId} className={btn}>{busy?"正在保存…":"保存报价草稿"}</button><button type="button" onClick={()=>setQuoteOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm">取消</button></div>
-      <p className="text-xs text-slate-500">报价价格来自独立工厂价格表；保存时服务端重新读取对应价格，不接受浏览器传入的自定义单价。</p>
+      <p className="text-xs text-slate-500">报价价格来自独立的已批准对外报价价格表；内部采购价格不会用于客户报价。</p>
      </form>}
      <div className={panel}><div className="mb-4 flex items-center justify-between"><h3 className="font-bold">报价记录</h3><button onClick={loadQuotes} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">刷新</button></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["报价编号","状态","USD 总额","CNY 总额","创建日期","操作"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{quotes.map(q=><tr key={q.id} className="border-t border-slate-100"><td className="px-3 py-3 font-bold">{q.quote_no}</td><td className="px-3 py-3">{labels[q.status]||q.status}</td><td className="px-3 py-3">{cash(q.total_usd,"USD")}</td><td className="px-3 py-3">{cash(q.total_cny,"CNY")}</td><td className="px-3 py-3">{d(q.created_at)}</td><td className="px-3 py-3"><div className="flex flex-wrap gap-2"><button onClick={()=>void req<Quote[]>("crm_quotes?select=*&id=eq."+encodeURIComponent(q.id)+"&limit=1").then(rows=>rows[0]&&openQuote(rows[0])).catch(e=>setError(e instanceof Error?e.message:"报价详情加载失败。"))} className="text-xs font-bold text-sky-700">详情 / 编辑</button>{!["converted","rejected","expired"].includes(q.status)&&<button disabled={busy} onClick={()=>void convertQuote(q.id)} className="text-xs font-bold text-emerald-700">转为订单 →</button>}</div></td></tr>)}{!quotes.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-slate-400">暂无报价记录</td></tr>}</tbody></table></div></div>
      {selectedQuote&&<form onSubmit={saveQuoteDetail} className={panel+" space-y-5"}>
@@ -1040,7 +1040,7 @@ function addQuoteLine(){
        <label className="text-sm sm:col-span-2 lg:col-span-3">备注<textarea value={quoteEditDraft.remarks} onChange={e=>setQuoteEditDraft(v=>({...v,remarks:e.target.value}))} className={input+" mt-1 min-h-20"}/></label>
       </div>
       <div>
-       <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold">报价产品明细（可编辑数量、销售单价，可增加或移除产品）</h4><span className="text-xs text-slate-500">新增产品会按选定工厂的 SKD/CKD 内部价格作为默认值</span></div>
+       <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold">报价产品明细（可编辑数量、销售单价，可增加或移除产品）</h4><span className="text-xs text-slate-500">新增产品只读取管理员已批准的对外报价价格</span></div>
        <div className="mt-3 grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
         <label className="text-sm">增加产品<select value={quoteLineDraft.product_id} onChange={e=>setQuoteLineDraft(v=>({...v,product_id:e.target.value}))} className={input+" mt-1"}><option value="">请选择产品</option>{products.filter(p=>productPrices.some(pr=>pr.product_id===p.id)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.model_code||p.slug}</option>)}</select></label>
         <label className="text-sm">报价方式<select value={quoteLineDraft.price_basis} onChange={e=>setQuoteLineDraft(v=>({...v,price_basis:e.target.value}))} className={input+" mt-1"}><option value="SKD_USD">SKD USD</option><option value="SKD_CNY">SKD CNY</option><option value="CKD_USD">CKD USD</option><option value="CKD_CNY">CKD CNY</option></select></label>
