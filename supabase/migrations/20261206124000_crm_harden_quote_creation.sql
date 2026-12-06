@@ -10,6 +10,7 @@ declare
   v_quote_id uuid;
   v_quote_no text;
   v_owner uuid := (select auth.uid());
+  v_quote_owner uuid;
   v_role text := coalesce((select private.crm_current_role()), '');
   v_line jsonb;
   v_line_no integer := 0;
@@ -42,6 +43,8 @@ begin
   if v_role = 'sales' and v_customer.owner_id <> v_owner then
     raise exception 'Sales users can only quote their own customers';
   end if;
+  -- Keep quotation ownership aligned with the customer owner when an administrator creates it.
+  v_quote_owner := case when v_role = 'admin' then v_customer.owner_id else v_owner end;
 
   v_quote_no := public.crm_next_quote_number();
 
@@ -51,7 +54,7 @@ begin
     warranty_terms,remarks,seller_snapshot,buyer_snapshot,branding_snapshot
   )
   values(
-    v_quote_no,v_customer.id,v_owner,'draft',
+    v_quote_no,v_customer.id,v_quote_owner,'draft',
     nullif(p_quote->>'valid_until','')::date,
     nullif(p_quote->>'incoterm',''),
     nullif(p_quote->>'trade_term',''),
