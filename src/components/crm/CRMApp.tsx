@@ -493,6 +493,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
    setProductOpen(false);setProductPreviewOpen(false);setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
    setProductCustomAttributes({});setProductMediaPicker(null);setProductWebsiteBlocks([]);
    await loadProducts();
+   if(isProductNewRoute)router.push("/crm/products");
   }catch(e){setError(e instanceof Error?e.message:"产品保存失败。");}
   finally{setBusy(false);}
  }
