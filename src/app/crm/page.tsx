@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import CRMApp from "../../components/crm/CRMApp";
+import { CRMAuthProvider } from "../../components/crm/auth/CRMAuthProvider";
 
 export const metadata: Metadata = {
   title: "YOUJIU Trade CRM",
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function CRMPage() {
-  return <CRMApp />;
+  return <CRMAuthProvider><CRMApp /></CRMAuthProvider>;
 }
