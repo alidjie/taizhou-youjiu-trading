@@ -5,13 +5,13 @@ import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
+import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
+import { loadProductWorkspace, persistProductDraft } from "./products/productService";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
-const SESSION_KEY = "youjiu-cms-session";
-
 type Role = "admin" | "sales" | "factory";
-type Profile = { user_id:string; username:string; email:string; full_name:string; role:Role; factory_id:string|null; is_active:boolean; created_at?:string };
+type Profile = CRMProfile;
 type Customer = { id:string; company_name:string; contact_name:string; email:string|null; phone:string|null; whatsapp:string|null; website:string|null; address:string|null; country:string; city:string|null; owner_id:string; status:"prospect"|"following"|"won"|"lost"; tags:string[]; notes:string|null; last_contacted_at:string|null; next_followup_at:string|null; created_at:string; updated_at:string };
 type Followup = { id:string; customer_id:string; method:string; summary:string; followed_at:string; next_followup_at:string|null };
 type Product = { id:string; slug:string; name:string; model_code:string|null; category:string; factory_id:string|null; image:string|null; hero_image:string|null; published:boolean; updated_at:string; short_description?:string|null; description?:string|null; gallery?:string[]; specifications?:Record<string,string>; features?:string[]; certifications?:string[]; custom_attributes?:Record<string,unknown>; featured?:boolean; sort_order?:number; seo_title?:string|null; seo_description?:string|null };
@@ -50,10 +50,11 @@ const slug=(s:string)=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace
 const hdr=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"});
 
 export default function CRMApp(){
- const [token,setToken]=useState(""),[userId,setUserId]=useState("");
- const [profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState("");
+ const {token,userId,profile,authReady,authError,req,login:loginWithPassword,logout:authLogout}=useCRMAuth();
+ const [email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [module,setModule]=useState<Module>("dashboard"),[drawer,setDrawer]=useState(false);
+ useEffect(()=>{if(profile?.role==="factory")setModule("products");},[profile?.role]);
  const [customers,setCustomers]=useState<Customer[]>([]),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("all");
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
  const [customerOpen,setCustomerOpen]=useState(false),[customerDraft,setCustomerDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[customerEditOpen,setCustomerEditOpen]=useState(false),[customerEditDraft,setCustomerEditDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[relatedQuotes,setRelatedQuotes]=useState<Quote[]>([]),[relatedOrders,setRelatedOrders]=useState<Order[]>([]),[relatedEmailLogs,setRelatedEmailLogs]=useState<QuoteEmailLog[]>([]);
@@ -83,27 +84,6 @@ export default function CRMApp(){
  const [docPreviewOpen,setDocPreviewOpen]=useState(false),[docPreviewHtml,setDocPreviewHtml]=useState(""),[docPreviewZoom,setDocPreviewZoom]=useState(100),[docPreviewFullScreen,setDocPreviewFullScreen]=useState(false);
  const docPreviewFrame=useRef<HTMLIFrameElement|null>(null);
 
- const req=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
-  if(!token)throw new Error("登录状态已失效，请重新登录。");
-  const res=await fetch(API+"/rest/v1/"+path,{...init,headers:{...hdr(token),...(init.headers||{})},cache:"no-store"});
-  if(!res.ok)throw new Error((await res.text())||("HTTP "+res.status));
-  if(res.status===204)return undefined as T;
-  const txt=await res.text();return (txt?JSON.parse(txt):undefined) as T;
- },[token]);
-
- const establish=useCallback(async(access:string,ref:string)=>{
-  const u=await fetch(API+"/auth/v1/user",{headers:{apikey:KEY,Authorization:"Bearer "+access},cache:"no-store"});
-  if(!u.ok)throw new Error("登录会话校验失败。");
-  const user=await u.json() as {id:string};
-  const p=await fetch(API+"/rest/v1/crm_user_profiles?select=user_id,username,email,full_name,role,factory_id,is_active&user_id=eq."+encodeURIComponent(user.id)+"&limit=1",{headers:{apikey:KEY,Authorization:"Bearer "+access},cache:"no-store"});
-  if(!p.ok)throw new Error("读取 CRM 权限失败，请联系管理员。");
-  const rows=await p.json() as Profile[],me=rows[0];
-  if(!me||!me.is_active){await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+access}});throw new Error("账号尚未获得 CRM 授权或已被禁用。");}
-  setToken(access);setUserId(user.id);setProfile(me);
-  localStorage.setItem(SESSION_KEY,JSON.stringify({refresh_token:ref}));
-  setModule(me.role==="factory"?"products":"dashboard");setPassword("");
- },[]);
-
  useEffect(()=>{
   const lockBody=drawer||quotePreviewOpen||docPreviewOpen;
   if(!lockBody)return;
@@ -115,21 +95,15 @@ export default function CRMApp(){
   window.addEventListener("keydown",onKey);
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",onKey);};
  },[drawer,quotePreviewOpen,docPreviewOpen]);
- useEffect(()=>{
-  let active=true;
-  try{const saved=localStorage.getItem(SESSION_KEY);const value=saved?JSON.parse(saved) as {refresh_token?:string}:null;
-   if(value?.refresh_token)void(async()=>{try{const r=await fetch(API+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:value.refresh_token})});const j=await r.json() as {access_token?:string;refresh_token?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error("expired");if(active)await establish(j.access_token,j.refresh_token);}catch{localStorage.removeItem(SESSION_KEY);if(active)setError("登录状态已过期，请重新登录。");}})();
-  }catch{localStorage.removeItem(SESSION_KEY);}
-  return()=>{active=false;};
- },[establish]);
+
 
  async function generateProductWebsiteCopy(target="all"){
   if(!token||!productDraft.name.trim()){setAiCopyMessage("请先填写产品名称，并保持登录状态。");return;}
   setAiCopyBusy(true);setAiCopyMessage("");
   try{const facts={name:productDraft.name,model_code:productDraft.model_code,category:productDraft.category,short_description:productDraft.short_description,description:productDraft.description,specifications:productDraft.specifications_text.split("\n").filter(Boolean),features:productDraft.features_text.split("\n").filter(Boolean),certifications:productDraft.certifications_text.split("\n").filter(Boolean),custom_attributes:productCustomAttributes,hero_image:productDraft.hero_image,gallery:productDraft.gallery_text.split("\n").filter(Boolean)};const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:facts,target,keywords:aiKeywords.split(",").map(x=>x.trim()).filter(Boolean)})});const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};if(!response.ok||!data.generated)throw new Error(data.error||"生成失败");const g=data.generated;if(target==="all"){setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,features_text:Array.isArray(g.features)?g.features.join("\n"):v.features_text,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));if(Array.isArray(g.marketing_blocks)&&g.marketing_blocks.length)setProductWebsiteBlocks(g.marketing_blocks);}else if(target==="faq"){if(Array.isArray(g.marketing_blocks)){const faq=g.marketing_blocks.find(b=>b.type==="faq");if(faq)setProductWebsiteBlocks(rows=>[...rows.filter(b=>b.type!=="faq"),faq]);}}else if(target==="seo"){setProductDraft(v=>({...v,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));}else if(target==="description"){setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description}));}setAiReviewStatus("generated");setAiCopyMessage("生成结果已填入。请核实事实、编辑并保存草稿。");}catch(e){setAiCopyMessage(e instanceof Error?e.message:"AI内容生成失败。");}finally{setAiCopyBusy(false);}
  }
- async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{const r=await fetch(API+"/functions/v1/crm-login",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({username:email.trim(),password}),cache:"no-store"});const j=await r.json() as {access_token?:string;refresh_token?:string;error?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error(j.error||"账号或密码错误。");await establish(j.access_token,j.refresh_token);}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
- async function logout(){try{if(token)await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+token}});}finally{localStorage.removeItem(SESSION_KEY);setToken("");setUserId("");setProfile(null);setCustomers([]);setProducts([]);setSelected(null);setNotice("已安全退出。");}}
+ async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{await loginWithPassword(email,password);setPassword("");}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
+ async function logout(){try{await authLogout();}finally{setCustomers([]);setProducts([]);setSelected(null);setNotice("已安全退出。");}}
 
  const loadDashboard=useCallback(async()=>{try{
   const [p,metrics]=await Promise.all([
@@ -142,7 +116,7 @@ export default function CRMApp(){
   });
  }catch(e){setError(e instanceof Error?e.message:"看板加载失败。");}},[req]);
  const loadCustomers=useCallback(async()=>{setBusy(true);try{setCustomers(await req<Customer[]>("crm_customers?select=*&order=updated_at.desc&limit=1000"));}catch(e){setError(e instanceof Error?e.message:"客户加载失败。");}finally{setBusy(false);}},[req]);
- const loadProducts=useCallback(async()=>{setBusy(true);try{const [rows,priceRows,factoryRows,attributeRows,websiteRows]=await Promise.all([req<Product[]>("products?select=*&order=created_at.desc&limit=2000"),req<ProductPrice[]>("crm_product_prices?select=product_id,factory_id,skd_price_usd,skd_price_cny,ckd_price_usd,ckd_price_cny,packing_quantity_40hq&limit=2000"),req<Factory[]>("crm_factories?select=id,factory_code,name,status&order=name"),req<AttributeDefinition[]>("crm_product_attribute_definitions?select=*&order=factory_id.asc,sort_order.asc&limit=500"),req<ProductWebsiteRecord[]>("product_website_content?select=product_id,draft_content,is_published,published_at,draft_updated_at&limit=2000")]);setProducts(rows);setProductPrices(priceRows);setFactories(factoryRows);setAttributeDefinitions(attributeRows);setProductWebsiteRecords(websiteRows);if(profile?.role==="admin"){try{setPublicationHistory(await req<Array<{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>>("product_publication_history?select=id,product_id,action,status,created_at,details&order=created_at.desc&limit=30"));}catch{setPublicationHistory([]);}}}catch(e){setError(e instanceof Error?e.message:"产品加载失败。");}finally{setBusy(false);}},[req,profile?.role]);
+ const loadProducts=useCallback(async()=>{setBusy(true);try{const data=await loadProductWorkspace<Product,ProductPrice,Factory,AttributeDefinition,ProductWebsiteRecord,{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>(req,profile?.role||"");setProducts(data.products);setProductPrices(data.prices);setFactories(data.factories);setAttributeDefinitions(data.attributeDefinitions);setProductWebsiteRecords(data.websiteRecords);setPublicationHistory(data.publicationHistory);}catch(e){setError(e instanceof Error?e.message:"产品加载失败。");}finally{setBusy(false);}},[req,profile?.role]);
  const loadQuotes=useCallback(async()=>{try{setQuotes(await req<Quote[]>("crm_quotes?select=*&order=created_at.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"报价加载失败。");}},[req]);
  const loadOrders=useCallback(async()=>{try{setOrders(await req<Order[]>("crm_orders?select=id,order_no,customer_id,status,total_usd,total_cny,order_date,expected_delivery_date,actual_delivery_date,delivery_progress,buyer_snapshot&order=order_date.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"订单加载失败。");}},[req]);
  async function openOrder(order:Order){
@@ -409,8 +383,7 @@ export default function CRMApp(){
    const id=productDraft.id||crypto.randomUUID();
    const factoryId=profile.role==="factory"?profile.factory_id:productDraft.factory_id;
    if(!factoryId)throw new Error("请先选择所属工厂，工厂账号自动使用本厂。");
-   const parseLines=(value:string)=>value.split("
-").map(x=>x.trim()).filter(Boolean);
+   const parseLines=(value:string)=>value.split("\\n").map(x=>x.trim()).filter(Boolean);
    const specifications=Object.fromEntries(parseLines(productDraft.specifications_text).map(line=>{
     const i=line.indexOf(":");return i<0?[line,""]:[line.slice(0,i).trim(),line.slice(i+1).trim()];
    }).filter(([k])=>Boolean(k)));
@@ -430,17 +403,8 @@ export default function CRMApp(){
     featured:productDraft.featured,sort_order:Number(productDraft.sort_order)||0,custom_attributes:productCustomAttributes
    };
    if(!Object.values(prices).some(v=>v!==null))throw new Error("至少填写一项 SKD/CKD 价格或 40HQ 装箱量。");
-   if(productDraft.id){
-    const patch={...product};delete (patch as Record<string,unknown>).id;
-    await req("products?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});
-    await req("crm_product_prices?on_conflict=product_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({...prices,product_id:id,factory_id:factoryId,updated_by:userId})});
-    setNotice("产品资料、规格、自定义属性及价格已更新。");
-   }else{
-    await req<string>("rpc/crm_create_product_with_prices",{method:"POST",body:JSON.stringify({p_product:product,p_prices:prices})});
-    setNotice("新产品及价格已创建为内部草稿。");
-   }
-   const marketingBlocks=productWebsiteBlocks.map((block,index)=>({...block,sort_order:index}));
-   await req("rpc/crm_save_product_website_draft",{method:"POST",body:JSON.stringify({p_product_id:id,p_marketing_blocks:marketingBlocks})});
+   const {marketingBlocks}=await persistProductDraft(req,{product,prices,isUpdate:Boolean(productDraft.id),role:profile.role,userId,factoryId,folderName:(productDraft.model_code||productDraft.name).trim(),modelCode:productDraft.model_code.trim(),heroImage:imageUrl,gallery,websiteBlocks:productWebsiteBlocks});
+   setNotice(productDraft.id?"产品资料、规格、自定义属性、价格及官网草稿已更新。":"新产品、价格及官网草稿已创建为内部草稿。");
    setProductWebsiteBlocks(marketingBlocks);
    setProductOpen(false);setProductPreviewOpen(false);setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
    setProductCustomAttributes({});setProductImage(null);setProductWebsiteBlocks([]);
@@ -725,6 +689,7 @@ function addQuoteLine(){
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
  const go=(id:Module)=>{setModule(id);setDrawer(false);setError("");setNotice("");};
 
+ if(!authReady)return <main className="min-h-screen bg-[#07111F] flex items-center justify-center p-5 text-slate-200"><div className="rounded-xl border border-white/10 bg-white/5 px-6 py-5 text-sm">正在恢复 CRM 登录会话…</div></main>;
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
   <form onSubmit={login} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
    <div className="text-xs font-bold tracking-[.22em] text-emerald-700">YOUJIU BUSINESS SYSTEM</div>
@@ -732,7 +697,7 @@ function addQuoteLine(){
    <p className="mt-2 text-sm text-slate-500">使用管理员分配的账号和密码登录</p>
    <label className="mt-6 block text-sm font-semibold">用户名 / 登录邮箱<input required type="text" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="请输入管理员分配的用户名或邮箱" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none focus:border-emerald-600"/></label>
    <label className="mt-4 block text-sm font-semibold">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none focus:border-emerald-600"/></label>
-   {error&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+   {(error||authError)&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error||authError}</p>}
    {notice&&<p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
    <button disabled={loading} className="mt-6 w-full rounded-lg bg-slate-900 px-4 py-3 font-bold text-white disabled:opacity-50">{loading?"正在登录…":"登录系统"}</button>
    <p className="mt-4 text-xs leading-5 text-slate-400">账号由系统管理员创建并分配角色；本系统不开放公开注册。</p>
@@ -838,9 +803,7 @@ function addQuoteLine(){
       <div className="border-t border-slate-200 pt-4">
        <h4 className="font-bold">技术参数与卖点</h4>
        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">技术参数（每行：参数名: 参数值）<textarea rows={6} value={productDraft.specifications_text} onChange={e=>setProductDraft(v=>({...v,specifications_text:e.target.value}))} placeholder={"Motor Power: 1500W
-Rated Voltage: 72V
-Battery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
+        <label className="text-sm">技术参数（每行：参数名: 参数值）<textarea rows={6} value={productDraft.specifications_text} onChange={e=>setProductDraft(v=>({...v,specifications_text:e.target.value}))} placeholder={"Motor Power: 1500W\nRated Voltage: 72V\nBattery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
         <label className="text-sm">产品卖点（每行一项）<textarea rows={6} value={productDraft.features_text} onChange={e=>setProductDraft(v=>({...v,features_text:e.target.value}))} className={input+" mt-1"}/></label>
         <label className="text-sm sm:col-span-2">证书 / 文件（只填写已核实资料，每行一项）<textarea rows={3} value={productDraft.certifications_text} onChange={e=>setProductDraft(v=>({...v,certifications_text:e.target.value}))} className={input+" mt-1"}/></label>
        </div>
@@ -858,11 +821,7 @@ Battery: Lithium / Lead-acid"} className={input+" mt-1"}/></label>
           {block.type==="image_text"&&<><label className="text-sm sm:col-span-2">图片 URL<input value={block.content.image_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_url",e.target.value)} placeholder="https://..." className={input+" mt-1.5"}/></label><label className="text-sm">图片说明<input value={block.content.image_alt||""} onChange={e=>updateProductWebsiteBlock(block.id,"image_alt",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">图片位置<select value={block.content.image_position||"left"} onChange={e=>updateProductWebsiteBlock(block.id,"image_position",e.target.value)} className={input+" mt-1.5"}><option value="left">左侧</option><option value="right">右侧</option></select></label></>}
           {block.type==="video"&&<label className="text-sm sm:col-span-2">YouTube / Vimeo 视频链接<input value={block.content.video_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"video_url",e.target.value)} placeholder="https://www.youtube.com/watch?v=..." className={input+" mt-1.5"}/></label>}
           {block.type==="comparison_table"&&<label className="text-sm sm:col-span-2">表格表头（用 | 分隔）<input value={block.content.headers||""} onChange={e=>updateProductWebsiteBlock(block.id,"headers",e.target.value)} placeholder="Parameter | This model | Alternative" className={input+" mt-1.5"}/></label>}
-          {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer
-Question | Answer":block.type==="downloads"?"Specification Sheet | https://...
-User Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W
-Range | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching
-Durable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
+          {["feature_grid","applications","comparison_table","faq","downloads"].includes(block.type)&&<label className="text-sm sm:col-span-2">条目内容<textarea rows={5} value={block.content.items||""} onChange={e=>updateProductWebsiteBlock(block.id,"items",e.target.value)} placeholder={block.type==="faq"?"Question | Answer\nQuestion | Answer":block.type==="downloads"?"Specification Sheet | https://...\nUser Manual | https://...":block.type==="comparison_table"?"Motor Power | 1500W | 2000W\nRange | 100 km | 80 km":"High Efficiency | Optimized motor and controller matching\nDurable Structure | Reinforced frame and reliable components"} className={input+" mt-1.5"}/></label>}
           {block.type==="cta"&&<><label className="text-sm">按钮文字<input value={block.content.button_label||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_label",e.target.value)} className={input+" mt-1.5"}/></label><label className="text-sm">按钮链接<input value={block.content.button_url||""} onChange={e=>updateProductWebsiteBlock(block.id,"button_url",e.target.value)} placeholder="/inquiry" className={input+" mt-1.5"}/></label></>}
          </div>
         </section>)}
@@ -913,7 +872,7 @@ Durable Structure | Reinforced frame and reliable components"} className={input+
        <label className="text-xs font-semibold text-slate-600">所属工厂<select value={productFactoryFilter} onChange={e=>setProductFactoryFilter(e.target.value)} className={input+" mt-1"}><option value="">全部工厂</option>{factories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-5"><button onClick={loadProducts} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">刷新</button><button type="button" onClick={()=>{setProductSearch("");setProductExactModel("");setProductPowerFilter("");setProductBatteryFilter("");setProductFactoryFilter("");}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">清空筛选</button><span className="self-center text-xs text-slate-400">筛选结果：{filteredProducts.length} 款产品</span></div>
       </div>
-      {profile.role==="admin"&&<section className="mb-4 rounded-xl border border-slate-200 bg-white p-3"><button type="button" onClick={()=>setSchedulePanelOpen(v=>!v)} className="flex w-full items-center justify-between gap-2 text-left"><div><h3 className="text-sm font-bold">发布计划</h3><p className="text-[11px] text-slate-400">查看已登记的发布时间</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{products.filter(p=>Boolean((p as Product & {scheduled_publish_at?:string}).scheduled_publish_at)).length} 项计划</span></button>{schedulePanelOpen&&<div className="mt-3 space-y-2">{products.filter(p=>Boolean((p as Product & {scheduled_publish_at?:string}).scheduled_publish_at)).sort((a,b)=>String((a as Product & {scheduled_publish_at?:string}).scheduled_publish_at).localeCompare(String((b as Product & {scheduled_publish_at?:string}).scheduled_publish_at))).map(p=>{const dt=(p as Product & {scheduled_publish_at?:string}).scheduled_publish_at;return <div key={p.id} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2"><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{p.name}</p><p className="text-[11px] text-slate-500">{p.model_code||p.slug}</p></div><span className="shrink-0 text-xs font-medium text-sky-700">{dt?new Date(dt).toLocaleString():""}</span></div>})}{!products.some(p=>Boolean((p as Product & {scheduled_publish_at?:string}).scheduled_publish_at))&&<p className="py-3 text-center text-xs text-slate-400">目前没有登记定时发布的产品。</p>}<p className="text-[10px] text-amber-700">此面板只读取计划记录；服务器定时执行机制尚未完成。</p></div>}</section>      {profile.role==="admin"&&<section className="mb-4 rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-bold">最近发布记录</h3><p className="text-[11px] text-slate-400">最近30条发布 / 撤回记录</p></div><button type="button" onClick={()=>void loadProducts()} className="rounded-md border border-slate-200 px-2 py-1 text-xs">刷新</button></div><div className="mt-2 space-y-1.5">{publicationHistory.slice(0,8).map(h=><div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-2 text-xs"><span className={"rounded-full px-2 py-0.5 "+(h.status==="success"||h.status==="published"?"bg-emerald-100 text-emerald-700":"bg-slate-100 text-slate-600")}>{h.action}</span><span className="font-medium">{products.find(p=>p.id===h.product_id)?.name||h.product_id}</span><span className="ml-auto text-slate-400">{d(h.created_at)}</span></div>)}{!publicationHistory.length&&<p className="py-2 text-xs text-slate-400">暂无发布记录</p>}</div></section>}      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+      {profile.role==="admin"&&<section className="mb-4 rounded-xl border border-slate-200 bg-white p-3"><button type="button" onClick={()=>setSchedulePanelOpen(v=>!v)} className="flex w-full items-center justify-between gap-2 text-left"><div><h3 className="text-sm font-bold">发布计划</h3><p className="text-[11px] text-slate-400">查看已登记的发布时间</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{products.filter(p=>Boolean((p as Product & {scheduled_publish_at?:string}).scheduled_publish_at)).length} 项计划</span></button>{schedulePanelOpen&&<div className="mt-3 space-y-2">{products.filter(p=>Boolean((p as Product & {scheduled_publish_at?:string}).scheduled_publish_at)).sort((a,b)=>String((a as Product & {scheduled_publish_at?:string}).scheduled_publish_at).localeCompare(String((b as Product & {scheduled_publish_at?:string}).scheduled_publish_at))).map(p=>{const dt=(p as Product & {scheduled_publish_at?:string}).scheduled_publish_at;return <div key={p.id} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2"><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{p.name}</p><p className="text-[11px] text-slate-500">{p.model_code||p.slug}</p></div><span className="shrink-0 text-xs font-medium text-sky-700">{dt?new Date(dt).toLocaleString():""}</span></div>})}{!products.some(p=>Boolean((p as Product & {scheduled_publish_at?:string}).scheduled_publish_at))&&<p className="py-3 text-center text-xs text-slate-400">目前没有登记定时发布的产品。</p>}<p className="text-[10px] text-amber-700">此面板只读取计划记录；服务器定时执行机制尚未完成。</p></div>}</section>}{profile.role==="admin"&&<section className="mb-4 rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-bold">最近发布记录</h3><p className="text-[11px] text-slate-400">最近30条发布 / 撤回记录</p></div><button type="button" onClick={()=>void loadProducts()} className="rounded-md border border-slate-200 px-2 py-1 text-xs">刷新</button></div><div className="mt-2 space-y-1.5">{publicationHistory.slice(0,8).map(h=><div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-2 text-xs"><span className={"rounded-full px-2 py-0.5 "+(h.status==="success"||h.status==="published"?"bg-emerald-100 text-emerald-700":"bg-slate-100 text-slate-600")}>{h.action}</span><span className="font-medium">{products.find(p=>p.id===h.product_id)?.name||h.product_id}</span><span className="ml-auto text-slate-400">{d(h.created_at)}</span></div>)}{!publicationHistory.length&&<p className="py-2 text-xs text-slate-400">暂无发布记录</p>}</div></section>}      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
        {filteredProducts.map(p=>{const pr=productPrices.find(x=>x.product_id===p.id);const wc=productWebsiteRecords.find(x=>x.product_id===p.id);const pending=Boolean(p.published&&wc?.published_at&&new Date(wc.draft_updated_at).getTime()>new Date(wc.published_at).getTime());const status=p.published?(pending?"已发布 · 有修改待同步":"已发布"):(wc?"官网草稿":"未建官网内容");return <article key={p.id} className="group min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-md">
         <div className="flex gap-3 p-3">
          <div className="h-24 w-28 shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:h-28 sm:w-32">{(p.hero_image||p.image)?<img src={p.hero_image||p.image||""} alt={p.name} className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center text-xs text-slate-400">暂无图片</div>}</div>
