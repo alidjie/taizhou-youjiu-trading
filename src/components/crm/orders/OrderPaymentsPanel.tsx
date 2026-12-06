@@ -8,6 +8,7 @@ type Payment = {
   proof_url:string|null; status:"pending"|"received"|"rejected"|"reversed"; notes:string|null;
   verification_note:string|null; created_at:string; verified_at:string|null;
 };
+type Plan={id:string;order_id:string;stage:"deposit"|"balance"|"other";currency:"USD"|"CNY";percentage:number;planned_amount:number;due_date:string|null;notes:string|null};
 type Props={orderId:string;totalUsd:number;totalCny:number;paymentTerms:string};
 const field="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900";
 const btn="rounded-xl bg-[#A3E635] px-3 py-2 text-sm font-bold text-[#07111F]";
@@ -19,6 +20,12 @@ const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMont
 export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTerms}:Props){
  const {profile,req}=useCRMAuth();
  const [rows,setRows]=useState<Payment[]>([]);
+ const [plans,setPlans]=useState<Plan[]>([]);
+ const [planStage,setPlanStage]=useState<Plan["stage"]>("deposit");
+ const [planCurrency,setPlanCurrency]=useState<Plan["currency"]>("USD");
+ const [planPercentage,setPlanPercentage]=useState("30");
+ const [planDueDate,setPlanDueDate]=useState("");
+ const [planNotes,setPlanNotes]=useState("");
  const [stage,setStage]=useState<Payment["stage"]>("deposit");
  const [currency,setCurrency]=useState<Payment["currency"]>("USD");
  const [amount,setAmount]=useState("");
@@ -31,7 +38,13 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTer
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const [busy,setBusy]=useState(false);
- const load=useCallback(async()=>setRows(await req<Payment[]>("crm_order_payments?select=id,order_id,stage,currency,amount,payment_method,payment_reference,payment_date,proof_url,status,notes,verification_note,created_at,verified_at&order_id=eq."+encodeURIComponent(orderId)+"&order=created_at.desc&limit=500")),[orderId,req]);
+ const load=useCallback(async()=>{
+  const [paymentRows,planRows]=await Promise.all([
+   req<Payment[]>("crm_order_payments?select=id,order_id,stage,currency,amount,payment_method,payment_reference,payment_date,proof_url,status,notes,verification_note,created_at,verified_at&order_id=eq."+encodeURIComponent(orderId)+"&order=created_at.desc&limit=500"),
+   req<Plan[]>("crm_order_payment_plan?select=id,order_id,stage,currency,percentage,planned_amount,due_date,notes&order_id=eq."+encodeURIComponent(orderId)+"&order=currency.asc,due_date.asc")
+  ]);
+  setRows(paymentRows);setPlans(planRows);
+ },[orderId,req]);
  useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"付款记录加载失败。"));},[load]);
  const totals=useMemo(()=>{
   const calc=(c:"USD"|"CNY")=>rows.filter(x=>x.currency===c&&x.status==="received").reduce((s,x)=>s+Number(x.amount||0),0);
@@ -39,6 +52,15 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTer
   const usd=calc("USD"),cny=calc("CNY");
   return {usd,cny,pendingUsd:pending("USD"),pendingCny:pending("CNY"),outUsd:Math.max(0,totalUsd-usd),outCny:Math.max(0,totalCny-cny)};
  },[rows,totalUsd,totalCny]);
+ async function savePlan(e:FormEvent){
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  try{
+   await req<number>("rpc/crm_upsert_order_payment_plan",{method:"POST",body:JSON.stringify({p_order_id:orderId,p_plan:[{
+    stage:planStage,currency:planCurrency,percentage:Number(planPercentage),due_date:planDueDate||null,notes:planNotes||null
+   }]})});
+   await load();setNotice("付款计划已保存。计划金额根据订单对应币种总额自动计算。");
+  }catch(e){setError(e instanceof Error?e.message:"付款计划保存失败。");}finally{setBusy(false);}
+ }
  async function add(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
@@ -69,6 +91,29 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTer
     ["USD 已收",totals.usd,"USD"],["USD 待审核",totals.pendingUsd,"USD"],["USD 未收余额",totals.outUsd,"USD"],
     ["CNY 已收",totals.cny,"CNY"],["CNY 待审核",totals.pendingCny,"CNY"],["CNY 未收余额",totals.outCny,"CNY"]
    ].map(([label,value,c])=><div key={String(label)} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-lg font-bold">{Number(value).toLocaleString("en-US",{style:"currency",currency:String(c)})}</p></div>)}
+  </div>
+  <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+   <div><h4 className="font-bold">定金与尾款计划</h4><p className="mt-1 text-xs text-slate-500">按币种和款项阶段设定比例及到期日。计划金额由系统按订单总额计算；同一阶段已有确认收款后，不允许修改该阶段计划。</p></div>
+   <form onSubmit={savePlan} className="grid gap-3 md:grid-cols-3">
+    <label className="text-sm font-semibold">款项阶段<select className={field} value={planStage} onChange={e=>setPlanStage(e.target.value as Plan["stage"])}><option value="deposit">定金</option><option value="balance">尾款</option><option value="other">其他款项</option></select></label>
+    <label className="text-sm font-semibold">币种<select className={field} value={planCurrency} onChange={e=>setPlanCurrency(e.target.value as Plan["currency"])}><option value="USD">USD</option><option value="CNY">CNY</option></select></label>
+    <label className="text-sm font-semibold">订单金额比例 (%)<input className={field} type="number" min="0.01" max="100" step="0.01" required value={planPercentage} onChange={e=>setPlanPercentage(e.target.value)}/></label>
+    <label className="text-sm font-semibold">付款到期日<input className={field} type="date" value={planDueDate} onChange={e=>setPlanDueDate(e.target.value)}/></label>
+    <label className="text-sm font-semibold md:col-span-2">计划备注<input className={field} value={planNotes} onChange={e=>setPlanNotes(e.target.value)} placeholder="例如：合同生效后7日内支付30%定金"/></label>
+    <div className="md:col-span-3"><button className={btn} disabled={busy}>保存 / 更新此阶段计划</button></div>
+   </form>
+   <div className="space-y-2">
+    {plans.map(plan=>{
+     const paid=rows.filter(x=>x.currency===plan.currency&&x.stage===plan.stage&&x.status==="received").reduce((sum,x)=>sum+Number(x.amount||0),0);
+     const pending=rows.filter(x=>x.currency===plan.currency&&x.stage===plan.stage&&x.status==="pending").reduce((sum,x)=>sum+Number(x.amount||0),0);
+     const remaining=Math.max(0,Number(plan.planned_amount)-paid);
+     return <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3 text-sm">
+      <div><b>{stageLabel[plan.stage]} · {plan.currency}</b><p className="text-xs text-slate-500">{plan.percentage}% · 到期日：{plan.due_date||"未设置"}{plan.notes?" · "+plan.notes:""}</p></div>
+      <div className="text-right"><b>{Number(plan.planned_amount).toLocaleString("en-US",{style:"currency",currency:plan.currency})}</b><p className="text-xs text-slate-500">已确认 {paid.toFixed(2)} · 待审核 {pending.toFixed(2)} · 计划未收 {remaining.toFixed(2)}</p></div>
+     </div>;
+    })}
+    {!plans.length&&<p className="text-sm text-slate-500">尚未设置付款计划。</p>}
+   </div>
   </div>
   <form onSubmit={add} className="rounded-xl bg-slate-50 p-4 space-y-3">
    <h4 className="font-bold">登记一笔付款</h4>
