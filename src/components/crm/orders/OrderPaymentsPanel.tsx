@@ -8,7 +8,7 @@ type Payment = {
   proof_url:string|null; status:"pending"|"received"|"rejected"|"reversed"; notes:string|null;
   verification_note:string|null; created_at:string; verified_at:string|null;
 };
-type Props={orderId:string;totalUsd:number;totalCny:number};
+type Props={orderId:string;totalUsd:number;totalCny:number;paymentTerms:string};
 const field="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900";
 const btn="rounded-xl bg-[#A3E635] px-3 py-2 text-sm font-bold text-[#07111F]";
 const secondary="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700";
@@ -16,7 +16,7 @@ const stageLabel:Record<string,string>={deposit:"定金",balance:"尾款",other:
 const statusLabel:Record<string,string>={pending:"待审核",received:"已确认收款",rejected:"未通过",reversed:"已冲销"};
 const methodLabel:Record<string,string>={tt:"T/T 电汇",lc:"L/C 信用证",bank_transfer:"银行转账",cash:"现金",other:"其他"};
 const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
-export default function OrderPaymentsPanel({orderId,totalUsd,totalCny}:Props){
+export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTerms}:Props){
  const {profile,req}=useCRMAuth();
  const [rows,setRows]=useState<Payment[]>([]);
  const [stage,setStage]=useState<Payment["stage"]>("deposit");
@@ -63,6 +63,7 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny}:Props){
  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
   <div><h3 className="text-lg font-bold">收款与付款凭证</h3><p className="mt-1 text-sm text-slate-500">登记定金、尾款及其他款项。销售提交后进入待审核；只有管理员确认后才计入已收金额。</p></div>
   {(error||notice)&&<p className={error?"text-sm text-red-600":"text-sm text-emerald-700"}>{error||notice}</p>}
+  {/(before shipment|prior to shipment|balance before shipping|before dispatch|发货前|装运前|出货前)/i.test(paymentTerms)&&((totals.outUsd>0.005)||(totals.outCny>0.005))&&<div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><b>发货收款条件未满足：</b>订单付款条款要求发货前付清。当前仍有 USD {totals.outUsd.toFixed(2)} / CNY {totals.outCny.toFixed(2)} 未确认到账。系统将阻止将订单状态改为“已发货”，直至管理员确认全部应收款。</div>}
   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
    {[
     ["USD 已收",totals.usd,"USD"],["USD 待审核",totals.pendingUsd,"USD"],["USD 未收余额",totals.outUsd,"USD"],
