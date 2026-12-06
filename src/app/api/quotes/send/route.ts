@@ -33,7 +33,8 @@ export async function POST(request:NextRequest){
   if(quote.status!=="draft")return reply({error:"Only draft quotations can be sent. Sent, accepted, rejected, expired or converted quotations cannot be sent again.",status:quote.status},409);
   // Recover a prior provider-accepted send if the previous request failed before updating quote status.
   const priorLogResponse=await fetch(url+"/rest/v1/crm_quote_email_logs?select=id,recipient,provider_message_id,metadata&quote_id=eq."+encodeURIComponent(quoteId)+"&method=eq.resend&metadata->>provider_accepted=eq.true&order=sent_at.desc&limit=1",{headers,cache:"no-store"});
-  const priorLogs=priorLogResponse.ok?await priorLogResponse.json() as Array<{id:string;recipient:string;provider_message_id:string|null}>:[];
+  if(!priorLogResponse.ok)return reply({error:"Unable to verify previous quotation email attempts. Do not retry until the quotation email log can be checked."},502);
+  const priorLogs=await priorLogResponse.json() as Array<{id:string;recipient:string;provider_message_id:string|null}>;
   if(priorLogs[0]){
    const recovery=await fetch(url+"/rest/v1/crm_quotes?id=eq."+encodeURIComponent(quoteId),{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"sent",sent_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
    const recoveredRows=recovery.ok?await recovery.json().catch(()=>[]):[];
