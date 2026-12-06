@@ -726,7 +726,7 @@ function addQuoteLine(){
  ];
  const filteredAccounts=useMemo(()=>accounts.filter(a=>(accountRoleFilter==="all"||a.role===accountRoleFilter)&&(!accountSearch||[a.username,a.full_name,a.email].join(" ").toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,accountRoleFilter,accountSearch]);
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
- const go=(id:Module)=>{if(id==="products"){window.location.assign("/crm/products");return;}setModule(id);setDrawer(false);setError("");setNotice("");};
+ const go=(id:Module)=>{const routes:Partial<Record<Module,string>>={products:"/crm/products",customers:"/crm/customers",prospects:"/crm/customers",quotes:"/crm/quotes",orders:"/crm/orders"};const route=routes[id];if(route){window.location.assign(route);return;}setModule(id);setDrawer(false);setError("");setNotice("");};
 
  if(!authReady)return <main className="flex min-h-screen items-center justify-center bg-[#07111F] text-[#A3E635]"><div className="text-sm font-semibold">YOUJIU CRM 正在恢复登录状态…</div></main>;
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
