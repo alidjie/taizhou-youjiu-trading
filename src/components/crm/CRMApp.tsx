@@ -427,9 +427,9 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
     short_description:productDraft.short_description.trim()||null,description:productDraft.description.trim()||null,seo_title:productDraft.seo_title.trim()||null,seo_description:productDraft.seo_description.trim()||null,
     featured:productDraft.featured,sort_order:Number(productDraft.sort_order)||0,custom_attributes:productCustomAttributes
    };
-   if(!Object.values(prices).some(v=>v!==null))throw new Error("至少填写一项 SKD/   const {marketingBlocks}=await persistProductDraft(req,{product,prices,isUpdate:Boolean(productDraft.id),role:profile.role,userId,factoryId,folderName:(productDraft.model_code||productDraft.name).trim(),modelCode:productDraft.model_code.trim(),heroImage:imageUrl,gallery,websiteBlocks:productWebsiteBlocks});
+   if(!Object.values(prices).some(v=>v!==null))throw new Error("至少填写一项 SKD/CKD 价格或 40HQ 装箱量。");
+   const {marketingBlocks}=await persistProductDraft(req,{product,prices,isUpdate:Boolean(productDraft.id),role:profile.role,userId,factoryId,folderName:(productDraft.model_code||productDraft.name).trim(),modelCode:productDraft.model_code.trim(),heroImage:imageUrl,gallery,websiteBlocks:productWebsiteBlocks});
    setNotice(productDraft.id?"产品资料、规格、自定义属性、价格及官网草稿已更新。":"新产品、价格及官网草稿已创建为内部草稿。");
-marketingBlocks})});
    setProductWebsiteBlocks(marketingBlocks);
    setProductOpen(false);setProductPreviewOpen(false);setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
    setProductCustomAttributes({});setProductMediaPicker(null);setProductWebsiteBlocks([]);
