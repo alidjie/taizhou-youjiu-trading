@@ -72,7 +72,7 @@ export default function ProductWebsiteWorkflow({productId,token,profile,req,draf
    if(!response.ok||!data.generated)throw new Error(data.error||"AI 内容生成失败。");
    const g=data.generated;
    if(target==="all"||target==="description")setDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,...(target==="all"&&Array.isArray(g.features)?{features_text:g.features.join("\n")}:{})}));
-   if(target==="all"||target==="seo")setDraft((v:any)=>({...v,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));
+   if(target==="all"||target==="seo")setDraft(v=>({...v,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));
    if(Array.isArray(g.marketing_blocks)){
     if(target==="faq"){const faq=g.marketing_blocks.find(x=>x.type==="faq");if(faq)setBlocks(rows=>[...rows.filter(x=>x.type!=="faq"),faq]);}
     else if(target==="all")setBlocks(g.marketing_blocks);
