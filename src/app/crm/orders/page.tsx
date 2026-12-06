@@ -1,3 +1,4 @@
-import OrdersPage from "../../../components/crm/orders/OrdersPage";
+import CRMIndependentRoot from "../../../components/crm/CRMIndependentRoot";
+import Page from "../../../components/crm/orders/OrdersPage";
 export const metadata = { robots: { index: false, follow: false } };
-export default function OrdersListPage() { return <OrdersPage />; }
+export default function OrdersListPage() { return <CRMIndependentRoot><Page /></CRMIndependentRoot>; }
