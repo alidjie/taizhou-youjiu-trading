@@ -62,7 +62,7 @@ create or replace function public.crm_add_factory_production_update(
 )
 returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path=''
 as $function$
 declare v_item public.crm_order_items%rowtype; v_factory_id uuid; v_update_id uuid;
@@ -85,3 +85,55 @@ end;
 $function$;
 revoke all on function public.crm_add_factory_production_update(uuid,text,text,date,date) from public;
 grant execute on function public.crm_add_factory_production_update(uuid,text,text,date,date) to authenticated;
+
+
+-- Do not expose commercial order or item tables to factory accounts.
+drop policy if exists crm_orders_factory_read on public.crm_orders;
+drop policy if exists crm_order_items_factory_read on public.crm_order_items;
+drop policy if exists crm_order_updates_factory_read on public.crm_order_updates;
+drop policy if exists crm_factory_prod_updates_read on public.crm_factory_production_updates;
+create policy crm_factory_prod_updates_read on public.crm_factory_production_updates
+for select to authenticated
+using (
+  (select private.crm_current_role())='admin'
+  or ((select private.crm_current_role())='factory' and factory_id=(select private.crm_current_factory_id()))
+  or ((select private.crm_current_role())='sales' and exists(
+    select 1 from public.crm_orders o join public.crm_order_items oi on oi.order_id=o.id
+    where oi.id=crm_factory_production_updates.order_item_id and o.owner_id=(select auth.uid())
+  ))
+);
+
+create or replace function public.crm_factory_get_workbench()
+returns jsonb
+language plpgsql
+security definer
+set search_path=''
+as $function$
+declare v_factory uuid; v_result jsonb;
+begin
+ if (select auth.uid()) is null or coalesce((select private.crm_current_role()),'') <> 'factory' then
+   raise exception 'Factory account required';
+ end if;
+ v_factory := (select private.crm_current_factory_id());
+ if v_factory is null then raise exception 'Factory account is not linked to a factory'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'id',oi.id,'order_id',o.id,'order_no',o.order_no,'status',o.status,
+   'expected_delivery_date',o.expected_delivery_date,'delivery_progress',o.delivery_progress,
+   'line_no',oi.line_no,'model_code',oi.model_code,'product_name',oi.product_name,
+   'description',oi.description,'quantity',oi.quantity,'packing_quantity',oi.packing_quantity,
+   'production_updates',coalesce((
+      select jsonb_agg(jsonb_build_object('id',u.id,'update_type',u.update_type,'description',u.description,
+        'planned_completion_date',u.planned_completion_date,'actual_completion_date',u.actual_completion_date,'created_at',u.created_at)
+        order by u.created_at desc)
+      from public.crm_factory_production_updates u where u.order_item_id=oi.id
+   ),'[]'::jsonb)
+ ) order by o.expected_delivery_date nulls last,o.order_no,oi.line_no),'[]'::jsonb)
+ into v_result
+ from public.crm_order_items oi
+ join public.crm_orders o on o.id=oi.order_id
+ where oi.factory_id=v_factory;
+ return v_result;
+end;
+$function$;
+revoke all on function public.crm_factory_get_workbench() from public;
+grant execute on function public.crm_factory_get_workbench() to authenticated;
