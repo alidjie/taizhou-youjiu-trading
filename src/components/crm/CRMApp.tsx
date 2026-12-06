@@ -493,7 +493,7 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
    setProductOpen(false);setProductPreviewOpen(false);setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
    setProductCustomAttributes({});setProductMediaPicker(null);setProductWebsiteBlocks([]);
    await loadProducts();
-   if(isProductNewRoute)router.push("/crm/products");
+   if(isProductFormRoute)router.push("/crm/products");
   }catch(e){setError(e instanceof Error?e.message:"产品保存失败。");}
   finally{setBusy(false);}
  }
@@ -772,15 +772,21 @@ function addQuoteLine(){
  const routeParts=pathname.split("/").filter(Boolean);
  const segment=routeParts[1]||"dashboard";
  const isProductNewRoute=segment==="products"&&routeParts[2]==="new";
- const pageTitle=isProductNewRoute?"新建产品":menu.find(x=>x.id===module)?.label||"CRM";
+ const isProductEditRoute=segment==="products"&&routeParts.length===4&&routeParts[3]==="edit";
+ const isProductFormRoute=isProductNewRoute||isProductEditRoute;
+ const handledProductRoute=useRef("");
+ const pageTitle=isProductNewRoute?"新建产品":isProductEditRoute?"编辑产品":menu.find(x=>x.id===module)?.label||"CRM";
  useEffect(()=>{
   const routeModule=(["dashboard","customers","prospects","products","media-library","media-seo","quotes","orders","documents","accounts","branding","password"] as string[]).includes(segment)?segment as Module:"dashboard";
   setModule(profile?.role==="factory"?"products":routeModule);
-  if(segment==="products"&&profile?.role){
-   if(isProductNewRoute){resetProductDraft();}
-   else {setProductOpen(false);setProductPreviewOpen(false);setProductMediaPicker(null);}
+  if(segment==="products"&&profile?.role&&handledProductRoute.current!==pathname){
+   if(isProductNewRoute){resetProductDraft();handledProductRoute.current=pathname;}
+   else if(isProductEditRoute){
+    const product=products.find(p=>p.id===routeParts[2]);
+    if(product){beginEditProduct(product);handledProductRoute.current=pathname;}
+   }else{setProductOpen(false);setProductPreviewOpen(false);setProductMediaPicker(null);handledProductRoute.current=pathname;}
   }
- },[pathname,profile?.role]);
+ },[pathname,profile?.role,products]);
  const go=(id:Module)=>{setModule(id);setDrawer(false);setError("");setNotice("");router.push(id==="dashboard"?"/crm":"/crm/"+id);};
 
  if(!authReady)return <main className="min-h-screen bg-[#07111F] flex items-center justify-center p-5 text-slate-200"><div className="rounded-xl border border-white/10 bg-white/5 px-6 py-5 text-sm">正在恢复 CRM 登录会话…</div></main>;
@@ -873,9 +879,9 @@ function addQuoteLine(){
      <section className="min-w-0 space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-black">产品库 / 工厂报价维护</h2><p className="mt-1 text-sm text-slate-500">工厂仅维护本厂产品和价格；销售员只读产品库；管理员管理全部工厂产品。</p></div>
-      {profile.role!=="sales"&&!isProductNewRoute&&<button onClick={()=>router.push("/crm/products/new")} className={btn}>＋ 新增产品</button>}
+      {profile.role!=="sales"&&!isProductFormRoute&&<button onClick={()=>router.push("/crm/products/new")} className={btn}>＋ 新增产品</button>}
      </div>
-     {(productOpen||isProductNewRoute)&&<form onSubmit={saveProduct} className={panel+" space-y-5"}>
+     {(productOpen||isProductFormRoute)&&<form onSubmit={saveProduct} className={panel+" space-y-5"}>
       <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">{productDraft.id?"编辑产品":"新增工厂产品"}</h3><p className="mt-1 text-xs text-slate-500">CRM 是唯一产品资料入口。官网内容独立保存为草稿，需管理员发布后才更新线上页面。</p></div><div className="flex gap-2"><button type="button" onClick={()=>setProductPreviewOpen(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">预览官网内容</button><button type="button" onClick={()=>{setProductOpen(false);router.push("/crm/products");}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">返回产品列表</button></div></div>
       <div className="mb-3 rounded-xl border border-slate-200 bg-white p-3"><h4 className="text-sm font-bold">内容质量自检</h4><div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><div className="rounded bg-slate-50 p-2"><p className="text-slate-500">资料完整度</p><strong>{[productDraft.name,productDraft.model_code,productDraft.short_description,productDraft.description,productDraft.hero_image,productDraft.specifications_text,productDraft.features_text].filter(x=>String(x||"").trim()).length}/7</strong></div><div className="rounded bg-slate-50 p-2"><p className="text-slate-500">SEO标题</p><strong>{productDraft.seo_title.length}/60</strong></div><div className="rounded bg-slate-50 p-2"><p className="text-slate-500">Meta描述</p><strong>{productDraft.seo_description.length}/155</strong></div><div className="rounded bg-slate-50 p-2"><p className="text-slate-500">营销模块</p><strong>{productWebsiteBlocks.length} 个</strong></div></div><p className="mt-2 text-xs text-slate-500">风险提醒：AI生成内容需人工核实参数、认证和功能声明；该自检只依据当前编辑器资料和长度，不代表事实验证或搜索排名保证。</p></div>
 <div className="my-3 rounded-xl border border-emerald-200 bg-white p-3 space-y-3"><div className="flex items-center justify-between gap-2"><h4 className="font-bold">AI审核闭环</h4><button type="button" onClick={()=>void loadProductWorkflow(productDraft.id)} className="rounded border px-2 py-1 text-xs">刷新审核记录</button></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-sm">{(["seo","keywords","completeness","content_quality","risk"] as const).map(k=><div key={k} className="rounded bg-slate-50 p-2"><div className="text-xs text-slate-500">{({seo:"SEO",keywords:"关键词",completeness:"资料完整度",content_quality:"内容质量",risk:"风险"} as any)[k]}</div><strong>{workflow?.score_breakdown?.[k]??"—"}</strong></div>)}</div><div className="text-sm font-bold">总分：{workflow?.score_total??"尚未评分"} / 100 · 状态：{workflow?.status||"未提交"}</div>{workflow?.risk_flags?.length>0&&<div className="rounded bg-amber-50 p-2 text-sm text-amber-800"><b>风险提示</b><ul className="list-disc pl-5">{workflow.risk_flags.map((r:any,i:number)=><li key={i}>{typeof r==="string"?r:JSON.stringify(r)}</li>)}</ul></div>}<label className="block text-sm">审核备注<textarea value={reviewNote} onChange={e=>setReviewNote(e.target.value)} className={input+" mt-1 min-h-20"}/></label><div className="flex flex-wrap gap-2"><button type="button" disabled={workflowBusy} onClick={()=>void runContentReview("score")} className="rounded border px-3 py-2 text-sm">评分/保存审核</button><button type="button" disabled={workflowBusy} onClick={()=>void runContentReview("review")} className="rounded border px-3 py-2 text-sm">提交审核</button><button type="button" disabled={workflowBusy} onClick={()=>void runContentReview("revision")} className="rounded border px-3 py-2 text-sm">退回修改</button><button type="button" disabled={workflowBusy||profile.role!=="admin"} onClick={()=>void runContentReview("approve")} className="rounded bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">批准</button></div><div className="max-h-56 overflow-y-auto border-t pt-2"><div className="mb-2 text-sm font-bold">历史记录</div>{reviewLog.map((row:any)=><div key={row.id} className="border-b py-2 text-xs"><div className="font-semibold">{row.action} · {row.from_status||"—"} → {row.to_status||"—"}</div><div className="text-slate-500">{new Date(row.created_at).toLocaleString("zh-CN")} · {row.actor_id||"系统"}</div>{row.notes&&<div className="mt-1">{row.notes}</div>}</div>)}{!reviewLog.length&&<div className="text-xs text-slate-400">暂无记录</div>}</div></div>
@@ -976,7 +982,7 @@ function addQuoteLine(){
        {productDraft.gallery_text.split("\n").map(x=>x.trim()).filter(Boolean).length>0&&<section className="mx-auto max-w-6xl px-5 py-12 md:px-10"><h2 className="text-2xl font-black text-[#07111f]">Product Gallery</h2><div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{productDraft.gallery_text.split("\n").map(x=>x.trim()).filter(Boolean).map((url,index)=><img key={url} src={url} alt={`Product detail ${index+1}`} className="aspect-[4/3] w-full rounded-xl bg-slate-50 object-contain"/>)}</div></section>}
        <section id="buyer-inquiry" className="bg-[#07111f] px-5 py-12 text-center text-white md:px-10"><div className="text-[10px] font-black tracking-widest text-lime-300">B2B WHOLESALE · OEM / ODM</div><h2 className="mx-auto mt-3 max-w-3xl text-3xl font-black">Discuss This Model for Your Market.</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-300">Share your target country, preferred configuration and estimated order quantity.</p><a href={`/inquiry?category=${encodeURIComponent(productDraft.category)}&product=${encodeURIComponent(productDraft.name)}&model=${encodeURIComponent(productDraft.model_code)}`} target="_blank" rel="noreferrer" className="mt-6 inline-flex rounded-md bg-lime-300 px-6 py-4 text-xs font-black text-slate-950">REQUEST A QUOTE ↗</a></section>
       </div>
-     </div>}     {!isProductNewRoute&&<>
+     </div>}     {!isProductFormRoute&&<>
      <div className={panel}>
       <div className="mb-3 flex flex-wrap gap-1.5"><button type="button" onClick={()=>setProductPublicationFilter("all")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="all"?"bg-slate-900 text-white":"border border-slate-200 text-slate-600")}>全部 {products.length}</button><button type="button" onClick={()=>setProductPublicationFilter("published")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="published"?"bg-emerald-700 text-white":"border border-slate-200 text-slate-600")}>已发布 {products.filter(p=>p.published).length}</button><button type="button" onClick={()=>setProductPublicationFilter("draft")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="draft"?"bg-amber-600 text-white":"border border-slate-200 text-slate-600")}>官网草稿 {products.filter(p=>!p.published&&productWebsiteRecords.some(w=>w.product_id===p.id)).length}</button><button type="button" onClick={()=>setProductPublicationFilter("missing")} className={"rounded-full px-3 py-1.5 text-xs font-semibold "+(productPublicationFilter==="missing"?"bg-slate-700 text-white":"border border-slate-200 text-slate-600")}>未建内容 {products.filter(p=>!p.published&&!productWebsiteRecords.some(w=>w.product_id===p.id)).length}</button></div><div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
        <label className="text-xs font-semibold text-slate-600">关键词<input value={productSearch} onChange={e=>setProductSearch(e.target.value)} placeholder="名称、型号或分类" className={input+" mt-1"}/></label>
@@ -1000,7 +1006,7 @@ function addQuoteLine(){
          <div className="col-span-2 flex items-center justify-between pt-1"><span className="text-slate-400">40HQ 装箱量</span><span className="font-semibold">{pr?.packing_quantity_40hq??"—"}</span></div>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2.5">
-         {profile.role!=="sales"?<><button type="button" onClick={()=>beginEditProduct(p)} className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">编辑</button>{profile.role==="admin"&&<button type="button" disabled={busy} onClick={()=>void setProductWebsitePublication(p,!p.published||pending||!wc)} className="rounded-md bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{p.published?(pending?"发布修改":!wc?"补建官网内容":"撤回网站"):"发布到网站"}</button>}<button type="button" onClick={()=>void deleteProduct(p)} className="rounded-md border border-red-100 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">删除</button></>:<span className="text-xs text-slate-400">只读</span>}
+         {profile.role!=="sales"?<><button type="button" onClick={()=>router.push("/crm/products/"+p.id+"/edit")} className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">编辑</button>{profile.role==="admin"&&<button type="button" disabled={busy} onClick={()=>void setProductWebsitePublication(p,!p.published||pending||!wc)} className="rounded-md bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{p.published?(pending?"发布修改":!wc?"补建官网内容":"撤回网站"):"发布到网站"}</button>}<button type="button" onClick={()=>void deleteProduct(p)} className="rounded-md border border-red-100 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">删除</button></>:<span className="text-xs text-slate-400">只读</span>}
          <span className="ml-auto text-[10px] text-slate-400">更新 {d(p.updated_at)}</span>
         </div>
        </article>})}
@@ -1010,7 +1016,7 @@ function addQuoteLine(){
 
      </>}
      </section>
-{!isProductNewRoute&&<aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+{!isProductFormRoute&&<aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
       <div className="rounded-xl border border-slate-200 bg-white p-3"><h3 className="mb-3 font-bold">批量导入与产品工具</h3><ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/></div>
            {profile.role!=="sales"&&<div className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">产品自定义属性</h3><p className="mt-1 text-xs text-slate-500">支持单行文本、数值和下拉单选。属性按工厂隔离，并写入产品自定义属性字段。</p></div><button type="button" onClick={()=>setAttributeOpen(v=>!v)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{attributeOpen?"收起":"＋ 管理属性字段"}</button></div>
