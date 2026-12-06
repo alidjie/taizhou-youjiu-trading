@@ -6,7 +6,7 @@ import { useCRMAuth } from "../auth/CRMAuthProvider";
 import { loadProductWorkspace, type CRMProduct, type CRMProductPrice, type CRMWebsiteRecord } from "./productService";
 
 export default function ProductDetailPage({ productId }: { productId: string }) {
-  const { profile, authReady, authError, token, login, logout, req } = useCRMAuth();
+  const { profile, authReady, authError, login, logout, req } = useCRMAuth();
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false); const [busy, setBusy] = useState(false);
   const [error, setError] = useState(""); const [product, setProduct] = useState<CRMProduct | null>(null);
