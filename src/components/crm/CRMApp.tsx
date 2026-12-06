@@ -13,7 +13,7 @@ import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { convertImageToWebP } from "../../lib/image-upload";
 import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
-import { loadProductWorkspace } from "./products/productService";
+import { loadProductWorkspace, persistProductDraft } from "./products/productService";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -427,27 +427,9 @@ async function loadProductWorkflow(id:string){if(!id||!token)return;try{const [r
     short_description:productDraft.short_description.trim()||null,description:productDraft.description.trim()||null,seo_title:productDraft.seo_title.trim()||null,seo_description:productDraft.seo_description.trim()||null,
     featured:productDraft.featured,sort_order:Number(productDraft.sort_order)||0,custom_attributes:productCustomAttributes
    };
-   if(!Object.values(prices).some(v=>v!==null))throw new Error("至少填写一项 SKD/CKD 价格或 40HQ 装箱量。");
-   if(productDraft.id){
-    const patch={...product};delete (patch as Record<string,unknown>).id;
-    await req("products?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});
-    await req("crm_product_prices?on_conflict=product_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({...prices,product_id:id,factory_id:factoryId,updated_by:userId})});
-    setNotice("产品资料、规格、自定义属性及价格已更新。");
-   }else{
-    await req<string>("rpc/crm_create_product_with_prices",{method:"POST",body:JSON.stringify({p_product:product,p_prices:prices})});
-    setNotice("新产品及价格已创建为内部草稿。");
-   }
-   if(profile.role!=="factory"){
-    const folderRows=await req<Array<{id:string}>>("crm_media_folders?select=id&product_id=eq."+encodeURIComponent(id)+"&limit=1");
-    let folderId=folderRows[0]?.id;
-    if(!folderId){const created=await req<Array<{id:string}>>("crm_media_folders?select=id",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({product_id:id,folder_name:(productDraft.model_code||productDraft.name).trim(),model_code:productDraft.model_code.trim()||null})});folderId=created[0]?.id;}
-    if(folderId){
-     const mediaUrls=Array.from(new Set([imageUrl,...gallery,...productWebsiteBlocks.map(b=>b.content.image_url||"")].filter((url):url is string=>Boolean(url&&url.startsWith("https://img.almcp.com/")))));
-     for(const url of mediaUrls){const assets=await req<Array<{id:string}>>("crm_media_assets?select=id&public_url=eq."+encodeURIComponent(url)+"&limit=1");if(assets[0])await req("crm_media_assets?id=eq."+encodeURIComponent(assets[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({folder_id:folderId,image_role:url===imageUrl?"hero":"detail"})});}
-    }
-   }
-   const marketingBlocks=productWebsiteBlocks.map((block,index)=>({...block,sort_order:index}));
-   await req("rpc/crm_save_product_website_draft",{method:"POST",body:JSON.stringify({p_product_id:id,p_marketing_blocks:marketingBlocks})});
+   if(!Object.values(prices).some(v=>v!==null))throw new Error("至少填写一项 SKD/   const {marketingBlocks}=await persistProductDraft(req,{product,prices,isUpdate:Boolean(productDraft.id),role:profile.role,userId,factoryId,folderName:(productDraft.model_code||productDraft.name).trim(),modelCode:productDraft.model_code.trim(),heroImage:imageUrl,gallery,websiteBlocks:productWebsiteBlocks});
+   setNotice(productDraft.id?"产品资料、规格、自定义属性、价格及官网草稿已更新。":"新产品、价格及官网草稿已创建为内部草稿。");
+marketingBlocks})});
    setProductWebsiteBlocks(marketingBlocks);
    setProductOpen(false);setProductPreviewOpen(false);setProductDraft({id:"",name:"",model_code:"",category:"electric-motorcycles",factory_id:profile.role==="factory"?(profile.factory_id||""):"",short_description:"",description:"",hero_image:"",gallery_text:"",specifications_text:"",features_text:"",certifications_text:"",seo_title:"",seo_description:"",featured:false,sort_order:"0",skd_price_usd:"",skd_price_cny:"",ckd_price_usd:"",ckd_price_cny:"",packing_quantity_40hq:""});
    setProductCustomAttributes({});setProductMediaPicker(null);setProductWebsiteBlocks([]);
