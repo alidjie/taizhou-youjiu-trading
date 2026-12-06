@@ -95,7 +95,7 @@ export default function CustomerPage() {
       const assignedOwner = profile?.role === "admin" ? (ownerId || userId) : userId;
       if (profile?.role === "admin" && assignedOwner !== userId && !owners.some(o => o.user_id === assignedOwner && o.role === "sales" && o.is_active)) throw new Error("请选择有效的在职销售员或当前管理员作为客户负责人。");
       if (mode === "new") {
-        const created = await req<Customer[]>("crm_customers?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...payload, owner_id: assignedOwner }) });
+        const created = await req<Customer[]>("crm_customers?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...payload, owner_id: assignedOwner, status: payload.status }) });
         const newId = created[0]?.id;
         if (!newId) throw new Error("客户已提交，但未能读取新客户编号，请刷新客户列表确认是否创建成功。");
         router.replace("/crm/customers/" + newId);
