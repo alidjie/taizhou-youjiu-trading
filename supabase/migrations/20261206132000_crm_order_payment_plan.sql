@@ -103,7 +103,7 @@ begin
     raise exception 'Payment plan must contain at least one milestone';
   end if;
 
-  select * into v_order from public.crm_orders where id = p_order_id;
+  select * into v_order from public.crm_orders where id = p_order_id for update;
   if not found then raise exception 'Order not found or access denied'; end if;
 
   for v_item in select value from jsonb_array_elements(p_plan)
