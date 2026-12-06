@@ -15,7 +15,7 @@ declare
   v_order public.crm_orders%rowtype;
   v_user_id uuid := (select auth.uid());
 begin
-  if v_user_id is null or (select private.crm_current_role()) not in ('admin','sales') then
+  if v_user_id is null or coalesce((select private.crm_current_role()), '') not in ('admin','sales') then
     raise exception 'Not authorized to update order progress';
   end if;
 
