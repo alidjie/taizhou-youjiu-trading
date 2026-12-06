@@ -110,10 +110,9 @@ export default function CustomerPage() {
   async function addFollowup(e: FormEvent) {
     e.preventDefault(); if (!record) return; setBusy(true); setError("");
     try {
-      const next = followupDraft.next_followup_at ? new Date(followupDraft.next_followup_at).toISOString() : null;
-      await req("crm_customer_followups", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ customer_id: record.id, created_by: userId, method: followupDraft.method, summary: followupDraft.summary.trim(), followed_at: new Date().toISOString(), next_followup_at: next }) });
-      await req("crm_customers?id=eq." + encodeURIComponent(record.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_contacted_at: new Date().toISOString(), next_followup_at: next }) });
-      setFollowupDraft({ method: "email", summary: "", next_followup_at: "" }); await loadRecord(); setNotice("跟进记录已保存。");
+      const next = followupDraft.next_followup_at ? new Date(followupDraft.next_followup_at + "T12:00:00").toISOString() : null;
+      await req<string>("rpc/crm_add_customer_followup", { method: "POST", body: JSON.stringify({ p_customer_id: record.id, p_method: followupDraft.method, p_summary: followupDraft.summary.trim(), p_next_followup_at: next }) });
+      setFollowupDraft({ method: "email", summary: "", next_followup_at: "" }); await loadRecord(); setNotice("跟进记录及客户跟进日期已在同一数据库事务中保存。");
     } catch (e) { setError(e instanceof Error ? e.message : "添加跟进失败。"); }
     finally { setBusy(false); }
   }
