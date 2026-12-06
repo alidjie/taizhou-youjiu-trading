@@ -41,7 +41,7 @@ export async function loadProductWorkspace<TProduct, TPrice, TPublicPrice, TFact
 
 import type { CmsMarketingBlock } from "../../../lib/cms";
 
-export async function persistProductDraft<TProduct extends { id: string }, TPrices extends Record<string, unknown>>(
+export async function persistProductDraft<TProduct extends { id: string }, TPrices extends object>(
   req: CRMRequest,
   input: {
     product: TProduct;
