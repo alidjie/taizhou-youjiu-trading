@@ -38,7 +38,8 @@ export default function CustomerPage() {
   const [quotes, setQuotes] = useState<Related[]>([]);
   const [orders, setOrders] = useState<Related[]>([]);
   const [draft, setDraft] = useState<CustomerDraft>(empty);
-  const [query, setQuery] = useState("");\n  const [statusFilter, setStatusFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -114,7 +115,15 @@ export default function CustomerPage() {
     finally { setBusy(false); }
   }
 
-  const filtered = useMemo(() => rows.filter(r => (statusFilter === "all" || r.status === statusFilter) && [r.company_name, r.contact_name, r.country, r.email || ""].join(" ").toLowerCase().includes(query.toLowerCase())), [rows, query, statusFilter]);\n\n  async function removeCustomer() {\n    if (!record || !window.confirm("确认删除该客户档案？如果已关联报价或订单，系统会阻止删除以保护业务历史。")) return;\n    setBusy(true); setError("");\n    try { await req("crm_customers?id=eq." + encodeURIComponent(record.id), { method: "DELETE", headers: { Prefer: "return=minimal" } }); router.replace("/crm/customers"); }\n    catch (e) { setError("客户未删除：可能已关联报价或订单。请保留客户档案并调整为已流失。详细信息：" + (e instanceof Error ? e.message : "删除失败")); }\n    finally { setBusy(false); }\n  }
+  const filtered = useMemo(() => rows.filter(r => (statusFilter === "all" || r.status === statusFilter) && [r.company_name, r.contact_name, r.country, r.email || ""].join(" ").toLowerCase().includes(query.toLowerCase())), [rows, query, statusFilter]);
+
+  async function removeCustomer() {
+    if (!record || !window.confirm("确认删除该客户档案？如果已关联报价或订单，系统会阻止删除以保护业务历史。")) return;
+    setBusy(true); setError("");
+    try { await req("crm_customers?id=eq." + encodeURIComponent(record.id), { method: "DELETE", headers: { Prefer: "return=minimal" } }); router.replace("/crm/customers"); }
+    catch (e) { setError("客户未删除：可能已关联报价或订单。请保留客户档案并调整为已流失。详细信息：" + (e instanceof Error ? e.message : "删除失败")); }
+    finally { setBusy(false); }
+  }
 
   if (!authReady) return <main className="min-h-screen bg-[#07111F] p-10 text-[#A3E635]">正在恢复 CRM 登录状态…</main>;
   if (profile?.role === "factory") return <main className="min-h-screen bg-[#07111F] p-10 text-white"><h1 className="text-xl font-bold">当前账号无权访问客户管理</h1><button className={btn + " mt-4"} onClick={() => router.replace("/crm/products")}>返回产品库</button></main>;
