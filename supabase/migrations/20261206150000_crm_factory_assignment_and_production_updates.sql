@@ -137,3 +137,17 @@ end;
 $function$;
 revoke all on function public.crm_factory_get_workbench() from public;
 grant execute on function public.crm_factory_get_workbench() to authenticated;
+
+
+-- Factory assignment is an administrator-only commercial/operational control.
+-- Sales may create order lines through quote conversion, but cannot reassign or delete them directly.
+drop policy if exists crm_order_items_update on public.crm_order_items;
+create policy crm_order_items_update on public.crm_order_items
+for update to authenticated
+using ((select private.crm_current_role())='admin')
+with check ((select private.crm_current_role())='admin');
+
+drop policy if exists crm_order_items_delete on public.crm_order_items;
+create policy crm_order_items_delete on public.crm_order_items
+for delete to authenticated
+using ((select private.crm_current_role())='admin');
