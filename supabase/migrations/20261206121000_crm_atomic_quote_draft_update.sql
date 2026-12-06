@@ -18,7 +18,7 @@ declare
   v_seen integer := 0;
   v_existing integer;
 begin
-  if (select private.crm_current_role()) not in ('admin','sales') then
+  if coalesce((select private.crm_current_role()), '') not in ('admin','sales') then
     raise exception 'Not authorized to update quotations';
   end if;
   if p_terms is null or jsonb_typeof(p_terms) <> 'object' then
@@ -35,8 +35,8 @@ begin
   if not found then
     raise exception 'Quote not found or access denied';
   end if;
-  if v_quote.status = 'converted' then
-    raise exception 'Converted quotations cannot be edited';
+  if v_quote.status <> 'draft' then
+    raise exception 'Only draft quotations can be edited; sent or accepted quotations must be revised through a new version';
   end if;
 
   select count(*) into v_existing
