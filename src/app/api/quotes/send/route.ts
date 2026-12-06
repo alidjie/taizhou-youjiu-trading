@@ -31,6 +31,7 @@ export async function POST(request:NextRequest){
   if(!quoteResponse.ok||!quote)return reply({error:"Quotation not found or access denied."},404);
   if(profiles[0].role==="sales"&&quote.owner_id!==user.id)return reply({error:"Sales users can only send their own quotations."},403);
   if(quote.status!=="draft")return reply({error:"Only draft quotations can be sent. Sent, accepted, rejected, expired or converted quotations cannot be sent again.",status:quote.status},409);
+  if(quote.valid_until&&String(quote.valid_until)<new Date().toISOString().slice(0,10))return reply({error:"This draft quotation has expired. Edit its validity date before sending."},409);
   // Recover a prior provider-accepted send if the previous request failed before updating quote status.
   const priorLogResponse=await fetch(url+"/rest/v1/crm_quote_email_logs?select=id,recipient,provider_message_id,metadata&quote_id=eq."+encodeURIComponent(quoteId)+"&method=eq.resend&metadata->>provider_accepted=eq.true&order=sent_at.desc&limit=1",{headers,cache:"no-store"});
   if(!priorLogResponse.ok)return reply({error:"Unable to verify previous quotation email attempts. Do not retry until the quotation email log can be checked."},502);
