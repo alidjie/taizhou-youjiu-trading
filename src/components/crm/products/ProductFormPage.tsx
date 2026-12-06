@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import ProductMediaPicker from "../ProductMediaPicker";
+import ProductWebsiteWorkflow from "./ProductWebsiteWorkflow";
+import type { CmsMarketingBlock } from "../../../lib/cms";
 import { useCRMAuth } from "../auth/CRMAuthProvider";
 import { loadProductWorkspace, type CRMProduct } from "./productService";
 
@@ -18,7 +20,7 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
   const {profile,authReady,authError,login,logout,req,token,userId}=useCRMAuth();
   const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [loginBusy,setLoginBusy]=useState(false);
   const [draft,setDraft]=useState<Draft>(emptyDraft);const [factories,setFactories]=useState<Array<{id:string;name:string;status:string}>>([]);
-  const [existing,setExisting]=useState<CRMProduct|null>(null);const [marketingBlocks,setMarketingBlocks]=useState<unknown[]>([]);
+  const [existing,setExisting]=useState<CRMProduct|null>(null);const [marketingBlocks,setMarketingBlocks]=useState<CmsMarketingBlock[]>([]);
   const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [picker,setPicker]=useState<"hero"|"gallery"|null>(null);const [aiBusy,setAiBusy]=useState(false);
   const isEdit=Boolean(productId);
@@ -36,7 +38,7 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
         setExisting(product);
         const price=data.prices.find(item=>item.product_id===productId);
         const website=data.websiteRecords.find(item=>item.product_id===productId);
-        setMarketingBlocks(Array.isArray(website?.draft_content?.marketing_blocks)?website?.draft_content?.marketing_blocks as unknown[]:[]);
+        setMarketingBlocks(Array.isArray(website?.draft_content?.marketing_blocks)?website.draft_content.marketing_blocks as CmsMarketingBlock[]:[]);
         setDraft({
           name:product.name||"",model_code:product.model_code||"",category:product.category||"electric-motorcycles",factory_id:product.factory_id||"",
           short_description:product.short_description||"",description:product.description||"",hero_image:product.hero_image||product.image||"",
@@ -59,10 +61,11 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
     setAiBusy(true);setError("");setNotice("");
     try{
       const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:{name:draft.name,model_code:draft.model_code,category:draft.category,short_description:draft.short_description,description:draft.description,specifications:lines(draft.specifications_text),features:lines(draft.features_text),certifications:lines(draft.certifications_text),hero_image:draft.hero_image,gallery:lines(draft.gallery_text)},target:"all"})});
-      const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string};error?:string};
+      const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};
       if(!response.ok||!data.generated)throw new Error(data.error||"AI 内容生成失败。");
       const generated=data.generated;
       setDraft(value=>({...value,short_description:generated.short_description||value.short_description,description:generated.description||value.description,features_text:Array.isArray(generated.features)?generated.features.join("\n"):value.features_text,seo_title:generated.seo_title||value.seo_title,seo_description:generated.seo_description||value.seo_description}));
+      if(Array.isArray(generated.marketing_blocks)&&generated.marketing_blocks.length)setMarketingBlocks(generated.marketing_blocks);
       setNotice("AI 已生成产品文案和 SEO 草稿，请逐项核实后保存。");
     }catch(cause){setError(cause instanceof Error?cause.message:"AI 内容生成失败。");}finally{setAiBusy(false);}
   }
@@ -118,6 +121,7 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
         <section className="rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-bold">技术参数与配置</h2><div className="mt-3 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold sm:col-span-2">技术参数（每行：参数名: 参数值）<textarea value={draft.specifications_text} onChange={e=>setDraft(v=>({...v,specifications_text:e.target.value}))} rows={7} placeholder={"Motor Power: 1500W\nBattery: 72V 32Ah\nMax Speed: 55 km/h"} className={input+" mt-1"}/></label><label className="text-sm font-semibold">产品卖点（每行一项）<textarea value={draft.features_text} onChange={e=>setDraft(v=>({...v,features_text:e.target.value}))} rows={5} className={input+" mt-1"}/></label><label className="text-sm font-semibold">认证信息（每行一项）<textarea value={draft.certifications_text} onChange={e=>setDraft(v=>({...v,certifications_text:e.target.value}))} rows={5} className={input+" mt-1"}/></label><label className="text-sm font-semibold sm:col-span-2">自定义属性 JSON<textarea value={draft.custom_attributes_text} onChange={e=>setDraft(v=>({...v,custom_attributes_text:e.target.value}))} rows={4} className={input+" mt-1"}/></label></div></section>
         <section className="rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-bold">价格与装柜信息</h2><div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{([["SKD USD","skd_price_usd"],["SKD CNY","skd_price_cny"],["CKD USD","ckd_price_usd"],["CKD CNY","ckd_price_cny"],["40HQ 装箱量","packing_quantity_40hq"]] as const).map(([label,key])=><label key={key} className="text-sm font-semibold">{label}<input type="number" min="0" step="0.01" value={draft[key]} onChange={e=>setDraft(v=>({...v,[key]:e.target.value}))} className={input+" mt-1"}/></label>)}</div></section>
         <section className="rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-bold">SEO / GEO 内容</h2><div className="mt-3 grid gap-4"><label className="text-sm font-semibold">SEO Title<input value={draft.seo_title} onChange={e=>setDraft(v=>({...v,seo_title:e.target.value}))} maxLength={70} className={input+" mt-1"}/></label><label className="text-sm font-semibold">Meta Description<textarea value={draft.seo_description} onChange={e=>setDraft(v=>({...v,seo_description:e.target.value}))} maxLength={180} rows={3} className={input+" mt-1"}/></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={e=>setDraft(v=>({...v,featured:e.target.checked}))}/>设为精选产品</label></div></section>
+        <ProductWebsiteWorkflow productId={productId} token={token} profile={profile} req={req} draft={draft} setDraft={setDraft} blocks={marketingBlocks} setBlocks={setMarketingBlocks}/>
         <div className="flex flex-wrap justify-end gap-3"><Link href={productId?"/crm/products/"+productId:"/crm/products"} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm">取消</Link><button disabled={busy||loading} className="rounded-lg bg-[#A3E635] px-6 py-3 text-sm font-bold text-[#07111F] disabled:opacity-50">{busy?"保存中…":"保存产品资料"}</button></div>
       </form>}
       {picker&&<ProductMediaPicker token={token} multiple={picker==="gallery"} initialUrls={picker==="hero"?(draft.hero_image?[draft.hero_image]:[]):lines(draft.gallery_text)} onClose={()=>setPicker(null)} onConfirm={urls=>{setDraft(v=>picker==="hero"?({...v,hero_image:urls[0]||""}):({...v,gallery_text:urls.join("\n")}));setPicker(null);}}/>}
