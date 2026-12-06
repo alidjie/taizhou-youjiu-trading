@@ -89,7 +89,7 @@ export default function CustomerPage() {
         await req("crm_customers", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...payload, owner_id: userId }) });
         router.push("/crm/customers");
       } else {
-        await req("crm_customers?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...payload, ...(profile.role === "admin" ? { owner_id: assignedOwner } : {}) }) });
+        await req("crm_customers?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...payload, ...(profile?.role === "admin" ? { owner_id: assignedOwner } : {}) }) });
         router.push("/crm/customers/" + id);
       }
     } catch (e) { setError(e instanceof Error ? e.message : "保存客户失败。"); }
