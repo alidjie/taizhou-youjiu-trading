@@ -69,12 +69,12 @@ export default function ProductListPage() {
       (publication === "published" && product.published) ||
       (publication === "draft" && !product.published && Boolean(record)) ||
       (publication === "missing" && !product.published && !record);
-    return (!search || text.includes(search.toLowerCase())) &&
+    return (profile.role !== "factory" || product.factory_id === profile.factory_id) && (!search || text.includes(search.toLowerCase())) &&
       (!exactModel || (product.model_code || "").trim().toLowerCase() === exactModel.trim().toLowerCase()) &&
       (!factoryId || product.factory_id === factoryId) &&
       (!power || (/power/i.test(allSpecs) && allSpecs.includes(power.toLowerCase()))) &&
       (!battery || batteryValue.includes(battery.toLowerCase())) && publicationMatch;
-  }), [products, websiteRecords, search, exactModel, factoryId, power, battery, publication]);
+  }), [products, websiteRecords, search, exactModel, factoryId, power, battery, publication, profile]);
 
   async function handleLogin(event: React.FormEvent) {
     event.preventDefault(); setLoginBusy(true); setError("");
