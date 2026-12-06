@@ -70,11 +70,13 @@ const d=(s:string|null|undefined)=>s?new Date(s).toLocaleDateString("zh-CN"):"�
 const slug=(s:string)=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
 const hdr=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"});
 
-export default function CRMApp(){
+export type CRMInitialModule = "dashboard" | "customers" | "quotes" | "orders";
+
+export default function CRMApp({ initialModule = "dashboard" }: { initialModule?: CRMInitialModule }){
  const { token, userId, profile, authReady, authError, req, login: loginWithPassword, logout: authLogout } = useCRMAuth();
  const [email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [module,setModule]=useState<Module>("dashboard"),[drawer,setDrawer]=useState(false);
+ const [module,setModule]=useState<Module>(initialModule),[drawer,setDrawer]=useState(false);
  const [customers,setCustomers]=useState<Customer[]>([]),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("all");
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
  const [customerOpen,setCustomerOpen]=useState(false),[customerDraft,setCustomerDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[customerEditOpen,setCustomerEditOpen]=useState(false),[customerEditDraft,setCustomerEditDraft]=useState({company_name:"",contact_name:"",email:"",phone:"",whatsapp:"",website:"",address:"",country:"",city:"",notes:"",tags:""}),[relatedQuotes,setRelatedQuotes]=useState<Quote[]>([]),[relatedOrders,setRelatedOrders]=useState<Order[]>([]),[relatedEmailLogs,setRelatedEmailLogs]=useState<QuoteEmailLog[]>([]);
@@ -726,7 +728,7 @@ function addQuoteLine(){
  ];
  const filteredAccounts=useMemo(()=>accounts.filter(a=>(accountRoleFilter==="all"||a.role===accountRoleFilter)&&(!accountSearch||[a.username,a.full_name,a.email].join(" ").toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,accountRoleFilter,accountSearch]);
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
- const go=(id:Module)=>{if(id==="products"){window.location.assign("/crm/products");return;}setModule(id);setDrawer(false);setError("");setNotice("");};
+ const go=(id:Module)=>{const routes:Partial<Record<Module,string>>={products:"/crm/products",customers:"/crm/customers",quotes:"/crm/quotes",orders:"/crm/orders"};const route=routes[id];if(route){window.location.assign(route);return;}setModule(id);setDrawer(false);setError("");setNotice("");};
 
  if(!authReady)return <main className="flex min-h-screen items-center justify-center bg-[#07111F] text-[#A3E635]"><div className="text-sm font-semibold">YOUJIU CRM 正在恢复登录状态…</div></main>;
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
