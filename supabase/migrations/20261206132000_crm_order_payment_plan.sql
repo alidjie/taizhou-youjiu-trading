@@ -34,46 +34,10 @@ using (
 );
 
 drop policy if exists crm_order_payment_plan_insert on public.crm_order_payment_plan;
-create policy crm_order_payment_plan_insert on public.crm_order_payment_plan
-for insert to authenticated
-with check (
-  created_by = (select auth.uid())
-  and exists (
-    select 1 from public.crm_orders o
-    where o.id = crm_order_payment_plan.order_id
-      and (
-        (select private.crm_current_role()) = 'admin'
-        or (o.owner_id = (select auth.uid()) and (select private.crm_current_role()) = 'sales')
-      )
-  )
-);
-
 drop policy if exists crm_order_payment_plan_update on public.crm_order_payment_plan;
-create policy crm_order_payment_plan_update on public.crm_order_payment_plan
-for update to authenticated
-using (
-  exists (
-    select 1 from public.crm_orders o
-    where o.id = crm_order_payment_plan.order_id
-      and (
-        (select private.crm_current_role()) = 'admin'
-        or (o.owner_id = (select auth.uid()) and (select private.crm_current_role()) = 'sales')
-      )
-  )
-)
-with check (
-  exists (
-    select 1 from public.crm_orders o
-    where o.id = crm_order_payment_plan.order_id
-      and (
-        (select private.crm_current_role()) = 'admin'
-        or (o.owner_id = (select auth.uid()) and (select private.crm_current_role()) = 'sales')
-      )
-  )
-);
 
-revoke all on public.crm_order_payment_plan from anon;
-grant select,insert,update on public.crm_order_payment_plan to authenticated;
+revoke all on public.crm_order_payment_plan from public, anon;
+grant select on public.crm_order_payment_plan to authenticated;
 
 create or replace function public.crm_upsert_order_payment_plan(
   p_order_id uuid,
@@ -81,7 +45,7 @@ create or replace function public.crm_upsert_order_payment_plan(
 )
 returns integer
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $function$
 declare
@@ -95,15 +59,20 @@ declare
   v_count integer := 0;
   v_id uuid;
   v_user_id uuid := (select auth.uid());
+  v_role text := coalesce((select private.crm_current_role()), '');
 begin
-  if v_user_id is null or coalesce((select private.crm_current_role()), '') not in ('admin','sales') then
+  if v_user_id is null or v_role not in ('admin','sales') then
     raise exception 'Not authorized to manage order payment plans';
   end if;
   if p_plan is null or jsonb_typeof(p_plan) <> 'array' or jsonb_array_length(p_plan) = 0 then
     raise exception 'Payment plan must contain at least one milestone';
   end if;
 
-  select * into v_order from public.crm_orders where id = p_order_id for update;
+  select * into v_order
+  from public.crm_orders
+  where id = p_order_id
+    and (v_role = 'admin' or (v_role = 'sales' and owner_id = v_user_id))
+  for update;
   if not found then raise exception 'Order not found or access denied'; end if;
 
   for v_item in select value from jsonb_array_elements(p_plan)
@@ -171,5 +140,5 @@ begin
 end;
 $function$;
 
-revoke all on function public.crm_upsert_order_payment_plan(uuid,jsonb) from public;
+revoke all on function public.crm_upsert_order_payment_plan(uuid,jsonb) from public, anon;
 grant execute on function public.crm_upsert_order_payment_plan(uuid,jsonb) to authenticated;
