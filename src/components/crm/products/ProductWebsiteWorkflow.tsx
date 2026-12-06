@@ -1,22 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { CmsMarketingBlock } from "../../../lib/cms";
 import type { CRMProfile } from "../auth/CRMAuthProvider";
 import ProductMarketingSections from "../../../components/ProductMarketingSections";
 
 type Draft = {
-  name:string; model_code:string; category:string; short_description:string; description:string;
+  name:string; model_code:string; category:string; factory_id:string; short_description:string; description:string;
   hero_image:string; gallery_text:string; specifications_text:string; features_text:string;
-  certifications_text:string; seo_title:string; seo_description:string;
+  certifications_text:string; seo_title:string; seo_description:string; skd_price_usd:string; skd_price_cny:string;
+  ckd_price_usd:string; ckd_price_cny:string; packing_quantity_40hq:string; featured:boolean; sort_order:string;
+  custom_attributes_text:string;
 };
+type ReviewLog = { id:string; action?:string; from_status?:string|null; to_status?:string|null; created_at?:string; note?:string|null; notes?:string|null };
 type Workflow = {
   status?:string; score_total?:number; score_breakdown?:Record<string,number>;
   risk_flags?:Array<string|Record<string,unknown>>; updated_at?:string;
 };
 type Props = {
   productId?:string; token:string; profile:CRMProfile; req:<T>(path:string,init?:RequestInit)=>Promise<T>;
-  draft:Draft; setDraft:React.Dispatch<React.SetStateAction<any>>;
+  draft:Draft; setDraft:Dispatch<SetStateAction<Draft>>;
   blocks:CmsMarketingBlock[]; setBlocks:React.Dispatch<React.SetStateAction<CmsMarketingBlock[]>>; onPickImage:(blockId:string)=>void;
 };
 const input="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
@@ -44,22 +47,22 @@ const makeContent=(draft:Draft,blocks:CmsMarketingBlock[])=>({
 });
 
 export default function ProductWebsiteWorkflow({productId,token,profile,req,draft,setDraft,blocks,setBlocks}:Props){
- const [workflow,setWorkflow]=useState<Workflow|null>(null),[logs,setLogs]=useState<Array<Record<string,any>>>([]);
+ const [workflow,setWorkflow]=useState<Workflow|null>(null),[logs,setLogs]=useState<ReviewLog[]>([]);
  const [keywords,setKeywords]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[aiBusy,setAiBusy]=useState(false),[message,setMessage]=useState("");
  const [blockType,setBlockType]=useState<CmsMarketingBlock["type"]>("story");
  const [preview,setPreview]=useState(false);
  const canReview=profile.role==="admin";
- async function reload(){
+ const reload=useCallback(async()=>{
   if(!productId)return;
   try{
    const [rows,history]=await Promise.all([
     req<Workflow[]>("product_content_workflow?select=*&product_id=eq."+encodeURIComponent(productId)+"&limit=1"),
-    req<Array<Record<string,any>>>("product_content_review_log?select=*&product_id=eq."+encodeURIComponent(productId)+"&order=created_at.desc&limit=30")
+    req<ReviewLog[]>("product_content_review_log?select=*&product_id=eq."+encodeURIComponent(productId)+"&order=created_at.desc&limit=30")
    ]);
    setWorkflow(rows[0]||null);setLogs(history);
   }catch(e){setMessage(e instanceof Error?e.message:"审核记录读取失败。");}
- }
- useEffect(()=>{void reload();},[productId]);
+ },[productId,req]);
+ useEffect(()=>{void reload();},[reload]);
  async function generate(target:"all"|"description"|"seo"|"faq"){
   if(!draft.name.trim()){setMessage("请先填写产品名称。");return;}
   setAiBusy(true);setMessage("");
@@ -68,7 +71,7 @@ export default function ProductWebsiteWorkflow({productId,token,profile,req,draf
    const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};
    if(!response.ok||!data.generated)throw new Error(data.error||"AI 内容生成失败。");
    const g=data.generated;
-   if(target==="all"||target==="description")setDraft((v:any)=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,...(target==="all"&&Array.isArray(g.features)?{features_text:g.features.join("\n")}:{})}));
+   if(target==="all"||target==="description")setDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,...(target==="all"&&Array.isArray(g.features)?{features_text:g.features.join("\n")}:{})}));
    if(target==="all"||target==="seo")setDraft((v:any)=>({...v,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));
    if(Array.isArray(g.marketing_blocks)){
     if(target==="faq"){const faq=g.marketing_blocks.find(x=>x.type==="faq");if(faq)setBlocks(rows=>[...rows.filter(x=>x.type!=="faq"),faq]);}
