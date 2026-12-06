@@ -21,7 +21,7 @@ begin
   if (select private.crm_current_role()) not in ('admin','sales') then
     raise exception 'Not authorized to update quotations';
   end if;
-  if jsonb_typeof(p_items) <> 'array' then
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then
     raise exception 'Quote items must be an array';
   end if;
 
@@ -61,7 +61,7 @@ begin
   loop
     v_item_id := (v_item->>'id')::uuid;
     v_quantity := (v_item->>'quantity')::numeric;
-    if v_quantity is null or v_quantity <= 0 then
+    if v_item_id is null or v_quantity is null or v_quantity <= 0 then
       raise exception 'Quote item quantity must be greater than zero';
     end if;
 
