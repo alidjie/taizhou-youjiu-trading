@@ -58,6 +58,7 @@ export default function CustomerPage() {
     const item = data[0] || null;
     setRecord(item);
     if (!item) return;
+    setOwnerId(item.owner_id || "");
     const [f, q, o] = await Promise.all([
       req<Followup[]>("crm_customer_followups?select=*&customer_id=eq." + encodeURIComponent(id) + "&order=followed_at.desc&limit=200"),
       req<Related[]>("crm_quotes?select=id,quote_no,status,total_usd,total_cny,created_at&customer_id=eq." + encodeURIComponent(id) + "&order=created_at.desc&limit=100"),
@@ -94,8 +95,10 @@ export default function CustomerPage() {
       const assignedOwner = profile?.role === "admin" ? (ownerId || userId) : userId;
       if (profile?.role === "admin" && assignedOwner !== userId && !owners.some(o => o.user_id === assignedOwner && o.role === "sales" && o.is_active)) throw new Error("请选择有效的在职销售员或当前管理员作为客户负责人。");
       if (mode === "new") {
-        await req("crm_customers", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...payload, owner_id: assignedOwner, status: "prospect" }) });
-        router.push("/crm/customers");
+        const created = await req<Customer[]>("crm_customers?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...payload, owner_id: assignedOwner }) });
+        const newId = created[0]?.id;
+        if (!newId) throw new Error("客户已提交，但未能读取新客户编号，请刷新客户列表确认是否创建成功。");
+        router.replace("/crm/customers/" + newId);
       } else {
         await req("crm_customers?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...payload, ...(profile?.role === "admin" ? { owner_id: assignedOwner } : {}) }) });
         router.push("/crm/customers/" + id);
