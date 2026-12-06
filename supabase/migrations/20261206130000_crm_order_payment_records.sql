@@ -22,12 +22,44 @@ create table if not exists public.crm_order_payments (
   constraint crm_order_payments_proof_https check (proof_url is null or proof_url ~ '^https://')
 );
 
+create table if not exists public.crm_order_payment_events (
+  id uuid primary key default gen_random_uuid(),
+  payment_id uuid not null references public.crm_order_payments(id) on delete restrict,
+  order_id uuid not null references public.crm_orders(id) on delete restrict,
+  event_type text not null check (event_type in ('submitted','received','rejected','reversed')),
+  previous_status text,
+  new_status text not null check (new_status in ('pending','received','rejected','reversed')),
+  actor_id uuid references auth.users(id) on delete restrict,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists crm_order_payment_events_payment_created_idx
+  on public.crm_order_payment_events(payment_id, created_at desc);
+create index if not exists crm_order_payment_events_order_created_idx
+  on public.crm_order_payment_events(order_id, created_at desc);
+
 create index if not exists crm_order_payments_order_created_idx
   on public.crm_order_payments(order_id, created_at desc);
 create index if not exists crm_order_payments_order_status_idx
   on public.crm_order_payments(order_id, status, currency);
 
 alter table public.crm_order_payments enable row level security;
+alter table public.crm_order_payment_events enable row level security;
+
+drop policy if exists crm_order_payment_events_read on public.crm_order_payment_events;
+create policy crm_order_payment_events_read on public.crm_order_payment_events
+for select to authenticated
+using (
+  exists (
+    select 1 from public.crm_orders o
+    where o.id = crm_order_payment_events.order_id
+      and (
+        (select private.crm_current_role()) = 'admin'
+        or (o.owner_id = (select auth.uid()) and (select private.crm_current_role()) = 'sales')
+      )
+  )
+);
 
 drop policy if exists crm_order_payments_read on public.crm_order_payments;
 create policy crm_order_payments_read on public.crm_order_payments
@@ -62,13 +94,59 @@ with check (
 );
 
 drop policy if exists crm_order_payments_update on public.crm_order_payments;
-create policy crm_order_payments_update on public.crm_order_payments
-for update to authenticated
-using ((select private.crm_current_role()) = 'admin')
-with check ((select private.crm_current_role()) = 'admin');
 
-revoke all on public.crm_order_payments from anon;
-grant select, insert, update on public.crm_order_payments to authenticated;
+revoke all on public.crm_order_payments from public, anon;
+grant select, insert on public.crm_order_payments to authenticated;
+
+revoke all on public.crm_order_payment_events from public, anon, authenticated;
+grant select on public.crm_order_payment_events to authenticated;
+
+-- The trigger writes immutable audit events for payment submission and every status transition.
+-- Its function is not exposed through the Data API.
+create or replace function private.crm_log_order_payment_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_event_type text;
+  v_previous_status text;
+begin
+  if tg_op = 'INSERT' then
+    v_event_type := 'submitted';
+    v_previous_status := null;
+  else
+    if new.status is not distinct from old.status then
+      return new;
+    end if;
+    v_event_type := new.status;
+    v_previous_status := old.status;
+  end if;
+
+  insert into public.crm_order_payment_events(
+    payment_id, order_id, event_type, previous_status, new_status, actor_id, note
+  )
+  values (
+    new.id,
+    new.order_id,
+    v_event_type,
+    v_previous_status,
+    new.status,
+    (select auth.uid()),
+    coalesce(nullif(trim(new.verification_note), ''), nullif(trim(new.notes), ''))
+  );
+
+  return new;
+end;
+$function$;
+
+revoke all on function private.crm_log_order_payment_event() from public, anon, authenticated;
+
+drop trigger if exists crm_order_payment_event_audit on public.crm_order_payments;
+create trigger crm_order_payment_event_audit
+after insert or update of status on public.crm_order_payments
+for each row execute function private.crm_log_order_payment_event();
 
 create or replace function public.crm_record_order_payment(
   p_order_id uuid,
@@ -129,6 +207,7 @@ create or replace function public.crm_review_order_payment(
 )
 returns uuid
 language plpgsql
+security definer
 set search_path = ''
 as $function$
 declare
@@ -184,7 +263,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.crm_record_order_payment(uuid,text,text,numeric,text,date,text,text,text) from public;
-revoke all on function public.crm_review_order_payment(uuid,text,text) from public;
+revoke all on function public.crm_record_order_payment(uuid,text,text,numeric,text,date,text,text,text) from public, anon;
+revoke all on function public.crm_review_order_payment(uuid,text,text) from public, anon;
 grant execute on function public.crm_record_order_payment(uuid,text,text,numeric,text,date,text,text,text) to authenticated;
 grant execute on function public.crm_review_order_payment(uuid,text,text) to authenticated;
