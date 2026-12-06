@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { CRMAuthProvider } from "./auth/CRMAuthProvider";
+import type { CRMInitialModule } from "./CRMApp";
 
 const CRMApp = dynamic(() => import("./CRMApp"), {
   ssr: false,
@@ -12,6 +13,6 @@ const CRMApp = dynamic(() => import("./CRMApp"), {
   ),
 });
 
-export default function CRMClientRoot() {
-  return <CRMAuthProvider><CRMApp /></CRMAuthProvider>;
+export default function CRMClientRoot({ initialModule = "dashboard" }: { initialModule?: CRMInitialModule }) {
+  return <CRMAuthProvider><CRMApp initialModule={initialModule} /></CRMAuthProvider>;
 }
