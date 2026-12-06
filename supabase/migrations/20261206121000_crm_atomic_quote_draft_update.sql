@@ -21,6 +21,9 @@ begin
   if (select private.crm_current_role()) not in ('admin','sales') then
     raise exception 'Not authorized to update quotations';
   end if;
+  if p_terms is null or jsonb_typeof(p_terms) <> 'object' then
+    raise exception 'Quote terms must be an object';
+  end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' then
     raise exception 'Quote items must be an array';
   end if;
@@ -40,8 +43,9 @@ begin
   from public.crm_quote_items
   where quote_id = p_quote_id;
 
-  if jsonb_array_length(p_items) <> v_existing or v_existing = 0 then
-    raise exception 'All existing quote lines must be retained';
+  if jsonb_array_length(p_items) <> v_existing or v_existing = 0
+     or (select count(distinct value->>'id') from jsonb_array_elements(p_items)) <> v_existing then
+    raise exception 'All existing quote lines must be retained exactly once';
   end if;
 
   update public.crm_quotes
