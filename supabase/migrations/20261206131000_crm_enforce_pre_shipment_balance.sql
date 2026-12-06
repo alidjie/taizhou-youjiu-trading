@@ -18,8 +18,8 @@ declare
   v_paid_usd numeric(14,2) := 0;
   v_paid_cny numeric(14,2) := 0;
 begin
-  if v_user_id is null or coalesce((select private.crm_current_role()), '') not in ('admin','sales') then
-    raise exception 'Not authorized to update order progress';
+  if v_user_id is null or coalesce((select private.crm_current_role()), '') <> 'admin' then
+    raise exception 'Only administrators can change order status or delivery milestones';
   end if;
 
   if p_status is null or p_status not in ('ordered','production','shipped','completed','cancelled') then
@@ -76,3 +76,66 @@ $function$;
 
 revoke all on function public.crm_update_order_progress(uuid,text,text,date,date) from public;
 grant execute on function public.crm_update_order_progress(uuid,text,text,date,date) to authenticated;
+
+
+-- Factory users can read only orders containing items assigned to their factory.
+drop policy if exists crm_orders_factory_read on public.crm_orders;
+create policy crm_orders_factory_read on public.crm_orders
+for select to authenticated
+using (
+  exists (
+    select 1
+    from public.crm_user_profiles fp
+    join public.crm_order_items oi on oi.factory_id = fp.factory_id
+    where fp.user_id = (select auth.uid())
+      and fp.role = 'factory'
+      and fp.is_active = true
+      and oi.order_id = crm_orders.id
+  )
+);
+
+-- Factory users may read only their own factory's assigned order lines.
+drop policy if exists crm_order_items_factory_read on public.crm_order_items;
+create policy crm_order_items_factory_read on public.crm_order_items
+for select to authenticated
+using (
+  exists (
+    select 1 from public.crm_user_profiles fp
+    where fp.user_id = (select auth.uid())
+      and fp.role = 'factory'
+      and fp.is_active = true
+      and fp.factory_id = crm_order_items.factory_id
+  )
+);
+
+-- Factory users may read production timeline entries only for orders assigned to them.
+drop policy if exists crm_order_updates_factory_read on public.crm_order_updates;
+create policy crm_order_updates_factory_read on public.crm_order_updates
+for select to authenticated
+using (
+  exists (
+    select 1
+    from public.crm_user_profiles fp
+    join public.crm_order_items oi on oi.factory_id = fp.factory_id
+    where fp.user_id = (select auth.uid())
+      and fp.role = 'factory'
+      and fp.is_active = true
+      and oi.order_id = crm_order_updates.order_id
+  )
+);
+
+-- Order status and delivery milestones are administrator-controlled.
+drop policy if exists crm_orders_update on public.crm_orders;
+create policy crm_orders_update on public.crm_orders
+for update to authenticated
+using ((select private.crm_current_role()) = 'admin')
+with check ((select private.crm_current_role()) = 'admin');
+
+-- Prevent sales and factory users from writing order timeline/status history directly.
+drop policy if exists crm_order_updates_insert on public.crm_order_updates;
+create policy crm_order_updates_insert on public.crm_order_updates
+for insert to authenticated
+with check (
+  updated_by = (select auth.uid())
+  and (select private.crm_current_role()) = 'admin'
+);
