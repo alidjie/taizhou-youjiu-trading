@@ -109,6 +109,9 @@ begin
     if not found then
       raise exception 'Approved public quotation price is not configured for product %', v_product.name;
     end if;
+    if v_public_price.currency <> (case when right(v_basis,3) = 'USD' then 'USD' else 'CNY' end) then
+      raise exception 'Approved price currency does not match price basis % for product %', v_basis, v_product.name;
+    end if;
 
     v_quantity := (v_line->>'quantity')::numeric;
     if v_quantity is null or v_quantity <= 0 or v_quantity < v_public_price.min_order_quantity then
