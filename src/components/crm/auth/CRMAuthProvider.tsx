@@ -71,6 +71,7 @@ export function CRMAuthProvider({ children }: { children: ReactNode }) {
     setUserId(user.id);
     setProfile(currentProfile);
     setAuthError("");
+    setAuthReady(true);
     localStorage.setItem(SESSION_KEY, JSON.stringify({ refresh_token: refreshToken }));
   }, []);
 
