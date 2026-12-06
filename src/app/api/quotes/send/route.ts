@@ -32,12 +32,12 @@ export async function POST(request:NextRequest){
   if(profiles[0].role==="sales"&&quote.owner_id!==user.id)return reply({error:"Sales users can only send their own quotations."},403);
   if(quote.status!=="draft")return reply({error:"Only draft quotations can be sent. Sent, accepted, rejected, expired or converted quotations cannot be sent again.",status:quote.status},409);
   // Recover a prior provider-accepted send if the previous request failed before updating quote status.
-  const priorLogResponse=await fetch(url+"/rest/v1/crm_quote_email_logs?select=id,provider_message_id,metadata&quote_id=eq."+encodeURIComponent(quoteId)+"&method=eq.resend&metadata->>provider_accepted=eq.true&order=sent_at.desc&limit=1",{headers,cache:"no-store"});
-  const priorLogs=priorLogResponse.ok?await priorLogResponse.json() as Array<{id:string;provider_message_id:string|null}>:[];
+  const priorLogResponse=await fetch(url+"/rest/v1/crm_quote_email_logs?select=id,recipient,provider_message_id,metadata&quote_id=eq."+encodeURIComponent(quoteId)+"&method=eq.resend&metadata->>provider_accepted=eq.true&order=sent_at.desc&limit=1",{headers,cache:"no-store"});
+  const priorLogs=priorLogResponse.ok?await priorLogResponse.json() as Array<{id:string;recipient:string;provider_message_id:string|null}>:[];
   if(priorLogs[0]){
    const recovery=await fetch(url+"/rest/v1/crm_quotes?id=eq."+encodeURIComponent(quoteId),{method:"PATCH",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({status:"sent",sent_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
    const recoveredRows=recovery.ok?await recovery.json().catch(()=>[]):[];
-   return reply({success:true,quoteNo:quote.quote_no,recipient:priorLogs[0].id, messageId:priorLogs[0].provider_message_id||null,recovered:true,warning:!recovery.ok||!recoveredRows.length?"The email provider had already accepted this quotation. The CRM status could not be confirmed; do not send it again until the record is checked.":null},200);
+   return reply({success:true,quoteNo:quote.quote_no,recipient:priorLogs[0].recipient, messageId:priorLogs[0].provider_message_id||null,recovered:true,warning:!recovery.ok||!recoveredRows.length?"The email provider had already accepted this quotation. The CRM status could not be confirmed; do not send it again until the record is checked.":null},200);
   }
   const [itemsResponse,customerResponse]=await Promise.all([
    fetch(url+"/rest/v1/crm_quote_items?select=*&quote_id=eq."+encodeURIComponent(quoteId)+"&order=line_no.asc",{headers,cache:"no-store"}),
