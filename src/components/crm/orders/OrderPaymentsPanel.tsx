@@ -15,6 +15,7 @@ const secondary="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semib
 const stageLabel:Record<string,string>={deposit:"定金",balance:"尾款",other:"其他款项"};
 const statusLabel:Record<string,string>={pending:"待审核",received:"已确认收款",rejected:"未通过",reversed:"已冲销"};
 const methodLabel:Record<string,string>={tt:"T/T 电汇",lc:"L/C 信用证",bank_transfer:"银行转账",cash:"现金",other:"其他"};
+const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
 export default function OrderPaymentsPanel({orderId,totalUsd,totalCny}:Props){
  const {profile,req}=useCRMAuth();
  const [rows,setRows]=useState<Payment[]>([]);
@@ -22,7 +23,7 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny}:Props){
  const [currency,setCurrency]=useState<Payment["currency"]>("USD");
  const [amount,setAmount]=useState("");
  const [method,setMethod]=useState("tt");
- const [paymentDate,setPaymentDate]=useState(new Date().toISOString().slice(0,10));
+ const [paymentDate,setPaymentDate]=useState(localDate());
  const [reference,setReference]=useState("");
  const [proofUrl,setProofUrl]=useState("");
  const [notes,setNotes]=useState("");
