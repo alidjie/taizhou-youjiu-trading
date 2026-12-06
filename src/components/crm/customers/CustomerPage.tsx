@@ -67,6 +67,11 @@ export default function CustomerPage() {
   }, [id, req]);
 
   useEffect(() => {
+    if (profile?.role !== "admin") return;
+    void req<SalesOwner[]>("crm_user_profiles?select=user_id,username,full_name,role,is_active&role=in.(admin,sales)&is_active=eq.true&order=full_name.asc").then(setOwners).catch(e => setError(e instanceof Error ? e.message : "客户负责人列表加载失败。"));
+  }, [profile?.role, req]);
+
+  useEffect(() => {
     if (!profile) return;
     setBusy(true); setError("");
     const task = mode === "list" ? loadList() : loadRecord();
@@ -85,8 +90,10 @@ export default function CustomerPage() {
         status: draft.status,
       };
       if (!payload.company_name || !payload.country) throw new Error("公司名称和国家为必填项。");
+      const assignedOwner = profile?.role === "admin" ? (ownerId || userId) : userId;
+      if (profile?.role === "admin" && assignedOwner !== userId && !owners.some(o => o.user_id === assignedOwner && o.role === "sales" && o.is_active)) throw new Error("请选择有效的在职销售员或当前管理员作为客户负责人。");
       if (mode === "new") {
-        await req("crm_customers", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...payload, owner_id: userId }) });
+        await req("crm_customers", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...payload, owner_id: assignedOwner, status: "prospect" }) });
         router.push("/crm/customers");
       } else {
         await req("crm_customers?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...payload, ...(profile?.role === "admin" ? { owner_id: assignedOwner } : {}) }) });
