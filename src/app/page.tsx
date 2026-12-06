@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import CRMApp from "../components/crm/CRMApp";
+import CRMClientRoot from "../components/crm/CRMClientRoot";
 import Link from "next/link";
 import Image from "next/image";
 import Header from "../components/Header";
@@ -35,7 +35,7 @@ export default async function Home() {
     .filter((value): value is string => Boolean(value))
     .flatMap(value => value.split(","))
     .map(value => value.trim().split(":")[0].toLowerCase());
-  if (hostCandidates.includes("crm.almcp.com")) return <CRMApp />;
+  if (hostCandidates.includes("crm.almcp.com")) return <CRMClientRoot />;
 
   const locale = await getLocale();
   const [heroBlock, whyBlock, ctaBlock, featuredProducts] = await Promise.all([
