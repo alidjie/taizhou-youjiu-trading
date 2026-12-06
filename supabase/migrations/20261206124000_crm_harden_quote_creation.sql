@@ -34,8 +34,7 @@ begin
 
   select * into v_customer
   from public.crm_customers
-  where id = (p_quote->>'customer_id')::uuid
-  for share;
+  where id = (p_quote->>'customer_id')::uuid;
 
   if not found then
     raise exception 'Customer not found or access denied';
@@ -103,8 +102,7 @@ begin
     where product_id = v_product.id
       and price_basis = v_basis
       and status = 'approved'
-      and is_active = true
-    for share;
+      and is_active = true;
 
     if not found then
       raise exception 'Approved public quotation price is not configured for product %', v_product.name;
