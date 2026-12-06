@@ -729,6 +729,7 @@ function addQuoteLine(){
  const go=(id:Module)=>{const routes:Partial<Record<Module,string>>={products:"/crm/products",customers:"/crm/customers",prospects:"/crm/customers",quotes:"/crm/quotes",orders:"/crm/orders"};const route=routes[id];if(route){window.location.assign(route);return;}setModule(id);setDrawer(false);setError("");setNotice("");};
 
  if(!authReady)return <main className="flex min-h-screen items-center justify-center bg-[#07111F] text-[#A3E635]"><div className="text-sm font-semibold">YOUJIU CRM 正在恢复登录状态…</div></main>;
+ if(profile.role==="factory")return <main className="flex min-h-screen items-center justify-center bg-[#07111F] p-6 text-white"><section className="max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8"><p className="text-xs font-bold tracking-[.2em] text-[#A3E635]">YOUJIU FACTORY WORKSPACE</p><h1 className="mt-3 text-2xl font-black">工厂生产工作台</h1><p className="mt-3 text-sm text-slate-300">工厂账号仅可查看分配给所属工厂的生产任务，不开放产品、客户、报价、订单财务或账户管理。</p><button className="mt-6 rounded-lg bg-[#A3E635] px-5 py-3 font-bold text-[#07111F]" onClick={()=>window.location.assign("/crm/factory")}>进入生产工作台</button></section></main>;
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
   <form onSubmit={login} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
    <div className="text-xs font-bold tracking-[.22em] text-emerald-700">YOUJIU BUSINESS SYSTEM</div>
