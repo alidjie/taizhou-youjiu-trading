@@ -46,7 +46,7 @@ const makeContent=(draft:Draft,blocks:CmsMarketingBlock[])=>({
  seo_description:draft.seo_description,marketing_blocks:blocks
 });
 
-export default function ProductWebsiteWorkflow({productId,token,profile,req,draft,setDraft,blocks,setBlocks}:Props){
+export default function ProductWebsiteWorkflow({productId,token,profile,req,draft,setDraft,blocks,setBlocks,onPickImage}:Props){
  const [workflow,setWorkflow]=useState<Workflow|null>(null),[logs,setLogs]=useState<ReviewLog[]>([]);
  const [keywords,setKeywords]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[aiBusy,setAiBusy]=useState(false),[message,setMessage]=useState("");
  const [blockType,setBlockType]=useState<CmsMarketingBlock["type"]>("story");
