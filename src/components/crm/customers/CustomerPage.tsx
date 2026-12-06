@@ -15,7 +15,7 @@ type Customer = {
 type Followup = { id: string; method: string; summary: string; followed_at: string; next_followup_at: string | null };
 type Related = { id: string; quote_no?: string; order_no?: string; status: string; total_usd?: number; total_cny?: number; created_at?: string; order_date?: string };
 
-const empty = { company_name: "", contact_name: "", email: "", phone: "", whatsapp: "", website: "", address: "", country: "", city: "", notes: "", tags: "", status: "prospect" as Customer["status"] };
+type CustomerDraft = { company_name: string; contact_name: string; email: string; phone: string; whatsapp: string; website: string; address: string; country: string; city: string; notes: string; tags: string; status: Customer["status"] };\nconst empty: CustomerDraft = { company_name: "", contact_name: "", email: "", phone: "", whatsapp: "", website: "", address: "", country: "", city: "", notes: "", tags: "", status: "prospect" as Customer["status"] };
 const field = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-lime-500";
 const panel = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const btn = "rounded-xl bg-[#A3E635] px-4 py-2.5 text-sm font-bold text-[#07111F] disabled:opacity-50";
@@ -33,7 +33,7 @@ export default function CustomerPage() {
   const [followups, setFollowups] = useState<Followup[]>([]);
   const [quotes, setQuotes] = useState<Related[]>([]);
   const [orders, setOrders] = useState<Related[]>([]);
-  const [draft, setDraft] = useState(empty);
+  const [draft, setDraft] = useState<CustomerDraft>(empty);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -59,7 +59,7 @@ export default function CustomerPage() {
       req<Related[]>("crm_orders?select=id,order_no,status,total_usd,total_cny,order_date&customer_id=eq." + encodeURIComponent(id) + "&order=order_date.desc&limit=100"),
     ]);
     setFollowups(f); setQuotes(q); setOrders(o);
-    setDraft({ ...empty, ...item, tags: (item.tags || []).join(", ") });
+    setDraft({ company_name: item.company_name || "", contact_name: item.contact_name || "", email: item.email || "", phone: item.phone || "", whatsapp: item.whatsapp || "", website: item.website || "", address: item.address || "", country: item.country || "", city: item.city || "", notes: item.notes || "", tags: (item.tags || []).join(", "), status: item.status || "prospect" });
   }, [id, req]);
 
   useEffect(() => {
