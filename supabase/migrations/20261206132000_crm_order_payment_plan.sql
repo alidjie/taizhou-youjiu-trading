@@ -119,11 +119,18 @@ begin
     end if;
 
     if (
-      select coalesce(sum((x->>'percentage')::numeric),0)
-      from jsonb_array_elements(p_plan) x
+      select count(*) from jsonb_array_elements(p_plan) x
       where upper(coalesce(x->>'currency','')) = v_currency
-    ) > 100 then
-      raise exception 'Payment plan percentages cannot exceed 100%% for a currency';
+        and lower(coalesce(x->>'stage','')) = v_stage
+    ) > 1 then
+      raise exception 'A payment stage can appear only once per currency in one plan update';
+    end if;
+
+    if coalesce((
+      select sum(percentage) from public.crm_order_payment_plan
+      where order_id = p_order_id and currency = v_currency and stage <> v_stage
+    ),0) + v_percentage > 100 then
+      raise exception 'Payment plan percentages cannot exceed 100%% across all stages for a currency';
     end if;
 
     v_total := case when v_currency = 'USD' then v_order.total_usd else v_order.total_cny end;
