@@ -383,8 +383,7 @@ export default function CRMApp(){
    const id=productDraft.id||crypto.randomUUID();
    const factoryId=profile.role==="factory"?profile.factory_id:productDraft.factory_id;
    if(!factoryId)throw new Error("请先选择所属工厂，工厂账号自动使用本厂。");
-   const parseLines=(value:string)=>value.split("
-").map(x=>x.trim()).filter(Boolean);
+   const parseLines=(value:string)=>value.split("\\n").map(x=>x.trim()).filter(Boolean);
    const specifications=Object.fromEntries(parseLines(productDraft.specifications_text).map(line=>{
     const i=line.indexOf(":");return i<0?[line,""]:[line.slice(0,i).trim(),line.slice(i+1).trim()];
    }).filter(([k])=>Boolean(k)));
