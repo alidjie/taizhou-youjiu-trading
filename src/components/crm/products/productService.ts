@@ -74,10 +74,13 @@ export async function persistProductDraft<TProduct extends { id: string }, TPric
       body: JSON.stringify({ ...prices, product_id: id, factory_id: factoryId, updated_by: userId }),
     });
   } else {
-    await req("rpc/crm_create_product_with_prices", {
+    const createdId = await req<string>("rpc/crm_create_product_with_prices", {
       method: "POST",
       body: JSON.stringify({ p_product: product, p_prices: prices }),
     });
+    if (createdId !== id) {
+      throw new Error("产品已提交，但数据库返回的产品 ID 与当前记录不一致；为防止跳转到错误详情页，已中止后续操作。");
+    }
   }
 
   if (role !== "factory") {
