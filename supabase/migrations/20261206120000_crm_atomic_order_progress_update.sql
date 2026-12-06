@@ -19,7 +19,7 @@ begin
     raise exception 'Not authorized to update order progress';
   end if;
 
-  if p_status not in ('ordered','production','shipped','completed','cancelled') then
+  if p_status is null or p_status not in ('ordered','production','shipped','completed','cancelled') then
     raise exception 'Invalid order status';
   end if;
 
