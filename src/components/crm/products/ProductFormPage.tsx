@@ -77,7 +77,7 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
       const specs=Object.fromEntries(lines(draft.specifications_text).map(line=>{const index=line.indexOf(":");return index<0?[line,""]:[line.slice(0,index).trim(),line.slice(index+1).trim()];}).filter(([key])=>Boolean(key)));
       const prices={skd_price_usd:draft.skd_price_usd||null,skd_price_cny:draft.skd_price_cny||null,ckd_price_usd:draft.ckd_price_usd||null,ckd_price_cny:draft.ckd_price_cny||null,packing_quantity_40hq:draft.packing_quantity_40hq||null};
       if(!Object.values(prices).some(value=>value!==null))throw new Error("至少填写一项 SKD/CKD 价格或 40HQ 装箱量。");
-      let id=productId||crypto.randomUUID();
+      const id=productId||crypto.randomUUID();
       const image=draft.hero_image.trim()||null;const gallery=lines(draft.gallery_text);
       let custom:Record<string,unknown>={};
       try{const parsed=JSON.parse(draft.custom_attributes_text||"{}");if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")throw new Error();custom=parsed;}catch{throw new Error("自定义属性必须是有效 JSON 对象。");}
