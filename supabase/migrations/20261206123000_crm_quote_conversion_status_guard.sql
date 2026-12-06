@@ -72,3 +72,6 @@ begin
   return v_order_id;
 end;
 $function$;
+
+revoke all on function public.crm_convert_quote_to_order(uuid) from public;
+grant execute on function public.crm_convert_quote_to_order(uuid) to authenticated;
