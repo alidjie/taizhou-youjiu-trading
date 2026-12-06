@@ -12,13 +12,14 @@ import PublicQuotePricingManager from "./PublicQuotePricingManager";
 import ProspectPool from "./ProspectPool";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { convertImageToWebP } from "../../lib/image-upload";
+import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const SESSION_KEY = "youjiu-cms-session";
 
 type Role = "admin" | "sales" | "factory";
-type Profile = { user_id:string; username:string; email:string; full_name:string; role:Role; factory_id:string|null; is_active:boolean; created_at?:string };
+type Profile = CRMProfile;
 type Customer = { id:string; company_name:string; contact_name:string; email:string|null; phone:string|null; whatsapp:string|null; website:string|null; address:string|null; country:string; city:string|null; owner_id:string; status:"prospect"|"following"|"won"|"lost"; tags:string[]; notes:string|null; last_contacted_at:string|null; next_followup_at:string|null; created_at:string; updated_at:string };
 type Followup = { id:string; customer_id:string; method:string; summary:string; followed_at:string; next_followup_at:string|null };
 type Product = { id:string; slug:string; name:string; model_code:string|null; category:string; factory_id:string|null; image:string|null; hero_image:string|null; published:boolean; updated_at:string; short_description?:string|null; description?:string|null; gallery?:string[]; specifications?:Record<string,string>; features?:string[]; certifications?:string[]; custom_attributes?:Record<string,unknown>; featured?:boolean; sort_order?:number; seo_title?:string|null; seo_description?:string|null };
@@ -74,9 +75,9 @@ const hdr=(token:string)=>({apikey:KEY,Authorization:"Bearer "+token,"Content-Ty
 export default function CRMApp(){
  const pathname=usePathname();
  const router=useRouter();
- const [token,setToken]=useState(""),[userId,setUserId]=useState("");
- const [profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState("");
- const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[authReady,setAuthReady]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const {token,userId,profile,authReady,authError,req,login:loginWithPassword,logout:authLogout}=useCRMAuth();
+ const [email,setEmail]=useState(""),[password,setPassword]=useState("");
+ const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [module,setModule]=useState<Module>("dashboard"),[drawer,setDrawer]=useState(false);
  const [customers,setCustomers]=useState<Customer[]>([]),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("all");
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
@@ -108,26 +109,6 @@ export default function CRMApp(){
  const [docPreviewOpen,setDocPreviewOpen]=useState(false),[docPreviewHtml,setDocPreviewHtml]=useState(""),[docPreviewZoom,setDocPreviewZoom]=useState(100),[docPreviewFullScreen,setDocPreviewFullScreen]=useState(false);
  const docPreviewFrame=useRef<HTMLIFrameElement|null>(null);
 
- const req=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
-  if(!token)throw new Error("登录状态已失效，请重新登录。");
-  const res=await fetch(API+"/rest/v1/"+path,{...init,headers:{...hdr(token),...(init.headers||{})},cache:"no-store"});
-  if(!res.ok)throw new Error((await res.text())||("HTTP "+res.status));
-  if(res.status===204)return undefined as T;
-  const txt=await res.text();return (txt?JSON.parse(txt):undefined) as T;
- },[token]);
-
- const establish=useCallback(async(access:string,ref:string)=>{
-  const u=await fetch(API+"/auth/v1/user",{headers:{apikey:KEY,Authorization:"Bearer "+access},cache:"no-store"});
-  if(!u.ok)throw new Error("登录会话校验失败。");
-  const user=await u.json() as {id:string};
-  const p=await fetch(API+"/rest/v1/crm_user_profiles?select=user_id,username,email,full_name,role,factory_id,is_active&user_id=eq."+encodeURIComponent(user.id)+"&limit=1",{headers:{apikey:KEY,Authorization:"Bearer "+access},cache:"no-store"});
-  if(!p.ok)throw new Error("读取 CRM 权限失败，请联系管理员。");
-  const rows=await p.json() as Profile[],me=rows[0];
-  if(!me||!me.is_active){await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+access}});throw new Error("账号尚未获得 CRM 授权或已被禁用。");}
-  setToken(access);setUserId(user.id);setProfile(me);setAuthReady(true);
-  localStorage.setItem(SESSION_KEY,JSON.stringify({refresh_token:ref}));
-  setModule(me.role==="factory"?"products":"dashboard");setPassword("");
- },[]);
 
  useEffect(()=>{
   const lockBody=drawer||quotePreviewOpen||docPreviewOpen;
@@ -140,35 +121,13 @@ export default function CRMApp(){
   window.addEventListener("keydown",onKey);
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",onKey);};
  },[drawer,quotePreviewOpen,docPreviewOpen]);
- useEffect(()=>{
-  let active=true;
-  try{
-   const saved=localStorage.getItem(SESSION_KEY);
-   const value=saved?JSON.parse(saved) as {refresh_token?:string}:null;
-   if(value?.refresh_token){
-    void(async()=>{
-     try{
-      const r=await fetch(API+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:value.refresh_token})});
-      const j=await r.json() as {access_token?:string;refresh_token?:string};
-      if(!r.ok||!j.access_token||!j.refresh_token)throw new Error("expired");
-      if(active)await establish(j.access_token,j.refresh_token);
-     }catch{
-      localStorage.removeItem(SESSION_KEY);
-      if(active){setError("登录状态已过期，请重新登录。");setAuthReady(true);}
-     }
-    })();
-   }else setAuthReady(true);
-  }catch{localStorage.removeItem(SESSION_KEY);setAuthReady(true);}
-  return()=>{active=false;};
- },[establish]);
-
  async function generateProductWebsiteCopy(target="all"){
   if(!token||!productDraft.name.trim()){setAiCopyMessage("请先填写产品名称，并保持登录状态。");return;}
   setAiCopyBusy(true);setAiCopyMessage("");
   try{const facts={name:productDraft.name,model_code:productDraft.model_code,category:productDraft.category,short_description:productDraft.short_description,description:productDraft.description,specifications:productDraft.specifications_text.split("\n").filter(Boolean),features:productDraft.features_text.split("\n").filter(Boolean),certifications:productDraft.certifications_text.split("\n").filter(Boolean),custom_attributes:productCustomAttributes,hero_image:productDraft.hero_image,gallery:productDraft.gallery_text.split("\n").filter(Boolean)};const response=await fetch("/api/products/generate-copy",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({product:facts,target,keywords:aiKeywords.split(",").map(x=>x.trim()).filter(Boolean)})});const data=await response.json() as {generated?:{short_description?:string;description?:string;features?:string[];seo_title?:string;seo_description?:string;marketing_blocks?:CmsMarketingBlock[]};error?:string};if(!response.ok||!data.generated)throw new Error(data.error||"生成失败");const g=data.generated;if(target==="all"){setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description,features_text:Array.isArray(g.features)?g.features.join("\n"):v.features_text,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));if(Array.isArray(g.marketing_blocks)&&g.marketing_blocks.length)setProductWebsiteBlocks(g.marketing_blocks);}else if(target==="faq"){if(Array.isArray(g.marketing_blocks)){const faq=g.marketing_blocks.find(b=>b.type==="faq");if(faq)setProductWebsiteBlocks(rows=>[...rows.filter(b=>b.type!=="faq"),faq]);}}else if(target==="seo"){setProductDraft(v=>({...v,seo_title:g.seo_title||v.seo_title,seo_description:g.seo_description||v.seo_description}));}else if(target==="description"){setProductDraft(v=>({...v,short_description:g.short_description||v.short_description,description:g.description||v.description}));}setAiReviewStatus("generated");setAiCopyMessage("生成结果已填入。请核实事实、编辑并保存草稿。");}catch(e){setAiCopyMessage(e instanceof Error?e.message:"AI内容生成失败。");}finally{setAiCopyBusy(false);}
  }
- async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{const r=await fetch(API+"/functions/v1/crm-login",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({username:email.trim(),password}),cache:"no-store"});const j=await r.json() as {access_token?:string;refresh_token?:string;error?:string};if(!r.ok||!j.access_token||!j.refresh_token)throw new Error(j.error||"账号或密码错误。");await establish(j.access_token,j.refresh_token);}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
- async function logout(){try{if(token)await fetch(API+"/auth/v1/logout",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+token}});}finally{localStorage.removeItem(SESSION_KEY);setToken("");setUserId("");setProfile(null);setCustomers([]);setProducts([]);setSelected(null);setNotice("已安全退出。");}}
+ async function login(e:React.FormEvent){e.preventDefault();setLoading(true);setError("");setNotice("");try{await loginWithPassword(email,password);setPassword("");}catch(e){setError(e instanceof Error?e.message:"登录失败。");}finally{setLoading(false);}}
+ async function logout(){try{await authLogout();}finally{setCustomers([]);setProducts([]);setSelected(null);setNotice("已安全退出。");}}
 
  const loadDashboard=useCallback(async()=>{try{
   const [p,metrics]=await Promise.all([
@@ -799,7 +758,7 @@ function addQuoteLine(){
    <p className="mt-2 text-sm text-slate-500">使用管理员分配的账号和密码登录</p>
    <label className="mt-6 block text-sm font-semibold">用户名 / 登录邮箱<input required type="text" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="请输入管理员分配的用户名或邮箱" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none focus:border-emerald-600"/></label>
    <label className="mt-4 block text-sm font-semibold">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none focus:border-emerald-600"/></label>
-   {error&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+   {(error||authError)&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error||authError}</p>}
    {notice&&<p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
    <button disabled={loading} className="mt-6 w-full rounded-lg bg-slate-900 px-4 py-3 font-bold text-white disabled:opacity-50">{loading?"正在登录…":"登录系统"}</button>
    <p className="mt-4 text-xs leading-5 text-slate-400">账号由系统管理员创建并分配角色；本系统不开放公开注册。</p>
