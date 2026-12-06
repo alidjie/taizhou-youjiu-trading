@@ -22,7 +22,7 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTer
  const [rows,setRows]=useState<Payment[]>([]);
  const [plans,setPlans]=useState<Plan[]>([]);
  const [planStage,setPlanStage]=useState<Plan["stage"]>("deposit");
- const [planCurrency,setPlanCurrency]=useState<Plan["currency"]>("USD");
+ const [planCurrency,setPlanCurrency]=useState<Plan["currency"]>(totalUsd>0?"USD":"CNY");
  const [planPercentage,setPlanPercentage]=useState("30");
  const [planDueDate,setPlanDueDate]=useState("");
  const [planNotes,setPlanNotes]=useState("");
