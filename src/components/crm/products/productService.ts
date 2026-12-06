@@ -3,8 +3,9 @@ import type { CRMProfile } from "../auth/CRMAuthProvider";
 export type CRMProduct = {
   id: string; slug: string; name: string; model_code: string | null; category: string;
   factory_id: string | null; image: string | null; hero_image: string | null;
-  published: boolean; updated_at: string; short_description?: string | null;
-  specifications?: Record<string, string>; custom_attributes?: Record<string, unknown>;
+  published: boolean; updated_at: string; short_description?: string | null; description?: string | null;
+  gallery?: string[]; features?: string[]; certifications?: string[]; seo_title?: string | null; seo_description?: string | null;
+  featured?: boolean; sort_order?: number; specifications?: Record<string, string>; custom_attributes?: Record<string, unknown>;
 };
 export type CRMProductPrice = {
   product_id: string; factory_id: string; skd_price_usd: number | null; skd_price_cny: number | null;
