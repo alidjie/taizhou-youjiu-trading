@@ -9,6 +9,7 @@ type Payment = {
   verification_note:string|null; created_at:string; verified_at:string|null;
 };
 type Plan={id:string;order_id:string;stage:"deposit"|"balance"|"other";currency:"USD"|"CNY";percentage:number;planned_amount:number;due_date:string|null;notes:string|null};
+type PaymentEvent={id:string;payment_id:string;event_type:"submitted"|"received"|"rejected"|"reversed";previous_status:string|null;new_status:string;note:string|null;created_at:string};
 type Props={orderId:string;totalUsd:number;totalCny:number;paymentTerms:string};
 const field="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900";
 const btn="rounded-xl bg-[#A3E635] px-3 py-2 text-sm font-bold text-[#07111F]";
@@ -16,11 +17,13 @@ const secondary="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semib
 const stageLabel:Record<string,string>={deposit:"定金",balance:"尾款",other:"其他款项"};
 const statusLabel:Record<string,string>={pending:"待审核",received:"已确认收款",rejected:"未通过",reversed:"已冲销"};
 const methodLabel:Record<string,string>={tt:"T/T 电汇",lc:"L/C 信用证",bank_transfer:"银行转账",cash:"现金",other:"其他"};
+const eventLabel:Record<string,string>={submitted:"提交付款凭证",received:"管理员确认收款",rejected:"管理员驳回付款",reversed:"管理员冲销收款"};
 const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
 export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTerms}:Props){
  const {profile,req}=useCRMAuth();
  const [rows,setRows]=useState<Payment[]>([]);
  const [plans,setPlans]=useState<Plan[]>([]);
+ const [events,setEvents]=useState<PaymentEvent[]>([]);
  const [planStage,setPlanStage]=useState<Plan["stage"]>("deposit");
  const [planCurrency,setPlanCurrency]=useState<Plan["currency"]>(totalUsd>0?"USD":"CNY");
  const [planPercentage,setPlanPercentage]=useState("30");
@@ -39,11 +42,12 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTer
  const [notice,setNotice]=useState("");
  const [busy,setBusy]=useState(false);
  const load=useCallback(async()=>{
-  const [paymentRows,planRows]=await Promise.all([
+  const [paymentRows,planRows,eventRows]=await Promise.all([
    req<Payment[]>("crm_order_payments?select=id,order_id,stage,currency,amount,payment_method,payment_reference,payment_date,proof_url,status,notes,verification_note,created_at,verified_at&order_id=eq."+encodeURIComponent(orderId)+"&order=created_at.desc&limit=500"),
-   req<Plan[]>("crm_order_payment_plan?select=id,order_id,stage,currency,percentage,planned_amount,due_date,notes&order_id=eq."+encodeURIComponent(orderId)+"&order=currency.asc,due_date.asc")
+   req<Plan[]>("crm_order_payment_plan?select=id,order_id,stage,currency,percentage,planned_amount,due_date,notes&order_id=eq."+encodeURIComponent(orderId)+"&order=currency.asc,due_date.asc"),
+   req<PaymentEvent[]>("crm_order_payment_events?select=id,payment_id,event_type,previous_status,new_status,note,created_at&order_id=eq."+encodeURIComponent(orderId)+"&order=created_at.desc&limit=1000")
   ]);
-  setRows(paymentRows);setPlans(planRows);
+  setRows(paymentRows);setPlans(planRows);setEvents(eventRows);
  },[orderId,req]);
  useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"付款记录加载失败。"));},[load]);
  const totals=useMemo(()=>{
@@ -135,6 +139,7 @@ export default function OrderPaymentsPanel({orderId,totalUsd,totalCny,paymentTer
     {x.notes&&<p className="text-sm text-slate-600">{x.notes}</p>}
     {x.proof_url&&<a className="text-sm font-semibold text-blue-700 underline" href={x.proof_url} target="_blank" rel="noreferrer">查看付款凭证</a>}
     {x.verification_note&&<p className="text-xs text-slate-500">审核备注：{x.verification_note}</p>}
+    {events.filter(event=>event.payment_id===x.id).length>0&&<div className="rounded-lg bg-slate-50 p-3"><p className="mb-2 text-xs font-bold text-slate-600">不可覆盖的付款审核历史</p>{events.filter(event=>event.payment_id===x.id).map(event=><div key={event.id} className="flex flex-wrap justify-between gap-2 border-t border-slate-200 py-2 text-xs"><div><b>{eventLabel[event.event_type]||event.event_type}</b>{event.note&&<p className="mt-1 text-slate-500">{event.note}</p>}</div><span className="text-slate-400">{new Date(event.created_at).toLocaleString()}</span></div>)}</div>}
     {profile?.role==="admin"&&(x.status==="pending"||x.status==="received")&&<div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3"><input className={field+" min-w-[220px] flex-1"} value={reviewNotes[x.id]||""} onChange={e=>setReviewNotes(v=>({...v,[x.id]:e.target.value}))} placeholder={x.status==="received"?"冲销时必须填写原因":"审核备注（驳回时建议填写）"}/>{x.status==="pending"?<><button className={btn} disabled={busy} onClick={()=>void review(x.id,"received")}>确认收款</button><button className={secondary} disabled={busy} onClick={()=>void review(x.id,"rejected")}>驳回</button></>:<button className={secondary} disabled={busy||!reviewNotes[x.id]?.trim()} onClick={()=>void review(x.id,"reversed")}>冲销收款</button>}</div>}
    </div>)}
    {!rows.length&&<p className="text-sm text-slate-500">暂无付款记录。</p>}
