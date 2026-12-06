@@ -12,10 +12,12 @@ type Customer = {
   notes: string | null; last_contacted_at: string | null; next_followup_at: string | null;
   created_at: string; updated_at: string;
 };
-type SalesOwner = { user_id: string; username: string; full_name: string | null; role: string; is_active: boolean };\ntype Followup = { id: string; method: string; summary: string; followed_at: string; next_followup_at: string | null };
+type SalesOwner = { user_id: string; username: string; full_name: string | null; role: string; is_active: boolean };
+type Followup = { id: string; method: string; summary: string; followed_at: string; next_followup_at: string | null };
 type Related = { id: string; quote_no?: string; order_no?: string; status: string; total_usd?: number; total_cny?: number; created_at?: string; order_date?: string };
 
-type CustomerDraft = { company_name: string; contact_name: string; email: string; phone: string; whatsapp: string; website: string; address: string; country: string; city: string; notes: string; tags: string; status: Customer["status"] };\nconst empty: CustomerDraft = { company_name: "", contact_name: "", email: "", phone: "", whatsapp: "", website: "", address: "", country: "", city: "", notes: "", tags: "", status: "prospect" as Customer["status"] };
+type CustomerDraft = { company_name: string; contact_name: string; email: string; phone: string; whatsapp: string; website: string; address: string; country: string; city: string; notes: string; tags: string; status: Customer["status"] };
+const empty: CustomerDraft = { company_name: "", contact_name: "", email: "", phone: "", whatsapp: "", website: "", address: "", country: "", city: "", notes: "", tags: "", status: "prospect" as Customer["status"] };
 const field = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-lime-500";
 const panel = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 const btn = "rounded-xl bg-[#A3E635] px-4 py-2.5 text-sm font-bold text-[#07111F] disabled:opacity-50";
@@ -28,7 +30,9 @@ export default function CustomerPage() {
   const parts = pathname.split("/").filter(Boolean);
   const mode = parts.length === 2 ? "list" : parts[2] === "new" ? "new" : parts[3] === "edit" ? "edit" : "detail";
   const id = mode === "detail" || mode === "edit" ? parts[2] : "";
-  const [rows, setRows] = useState<Customer[]>([]);\n  const [owners, setOwners] = useState<SalesOwner[]>([]);\n  const [ownerId, setOwnerId] = useState("");
+  const [rows, setRows] = useState<Customer[]>([]);
+  const [owners, setOwners] = useState<SalesOwner[]>([]);
+  const [ownerId, setOwnerId] = useState("");
   const [record, setRecord] = useState<Customer | null>(null);
   const [followups, setFollowups] = useState<Followup[]>([]);
   const [quotes, setQuotes] = useState<Related[]>([]);
@@ -106,7 +110,8 @@ export default function CustomerPage() {
   const filtered = useMemo(() => rows.filter(r => [r.company_name, r.contact_name, r.country, r.email || ""].join(" ").toLowerCase().includes(query.toLowerCase())), [rows, query]);
 
   if (!authReady) return <main className="min-h-screen bg-[#07111F] p-10 text-[#A3E635]">正在恢复 CRM 登录状态…</main>;
-  if (profile?.role === "factory") return <main className="min-h-screen bg-[#07111F] p-10 text-white"><h1 className="text-xl font-bold">当前账号无权访问客户管理</h1><button className={btn + " mt-4"} onClick={() => router.replace("/crm/products")}>返回产品库</button></main>;\n  if (!profile) return <main className="flex min-h-screen items-center justify-center bg-[#07111F] p-5"><form className="w-full max-w-md space-y-4 rounded-2xl bg-white p-7" onSubmit={async e => { e.preventDefault(); try { await login(email, password); } catch (x) { setError(x instanceof Error ? x.message : "登录失败"); } }}><h1 className="text-xl font-black">YOUJIU CRM 登录</h1><input className={field} value={email} onChange={e => setEmail(e.target.value)} placeholder="用户名 / 邮箱" /><input className={field} type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="密码" /><button className={btn}>登录</button>{(error || authError) && <p className="text-sm text-red-600">{error || authError}</p>}</form></main>;
+  if (profile?.role === "factory") return <main className="min-h-screen bg-[#07111F] p-10 text-white"><h1 className="text-xl font-bold">当前账号无权访问客户管理</h1><button className={btn + " mt-4"} onClick={() => router.replace("/crm/products")}>返回产品库</button></main>;
+  if (!profile) return <main className="flex min-h-screen items-center justify-center bg-[#07111F] p-5"><form className="w-full max-w-md space-y-4 rounded-2xl bg-white p-7" onSubmit={async e => { e.preventDefault(); try { await login(email, password); } catch (x) { setError(x instanceof Error ? x.message : "登录失败"); } }}><h1 className="text-xl font-black">YOUJIU CRM 登录</h1><input className={field} value={email} onChange={e => setEmail(e.target.value)} placeholder="用户名 / 邮箱" /><input className={field} type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="密码" /><button className={btn}>登录</button>{(error || authError) && <p className="text-sm text-red-600">{error || authError}</p>}</form></main>;
 
   const heading = mode === "list" ? "客户管理" : mode === "new" ? "新建客户" : mode === "edit" ? "编辑客户档案" : "客户详情";
   return <main className="min-h-screen bg-[#F3F6F8] text-slate-900">
