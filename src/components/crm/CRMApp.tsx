@@ -16,7 +16,6 @@ import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
-const SESSION_KEY = "youjiu-cms-session";
 
 type Role = "admin" | "sales" | "factory";
 type Profile = CRMProfile;
