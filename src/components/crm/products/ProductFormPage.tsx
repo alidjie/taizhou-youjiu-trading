@@ -19,7 +19,7 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
   const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [loginBusy,setLoginBusy]=useState(false);
   const [draft,setDraft]=useState<Draft>(emptyDraft);const [factories,setFactories]=useState<Array<{id:string;name:string;status:string}>>([]);
   const [existing,setExisting]=useState<CRMProduct|null>(null);const [marketingBlocks,setMarketingBlocks]=useState<unknown[]>([]);
-  const [loading,setLoading]=useState(Boolean(productId));const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
+  const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
   const [picker,setPicker]=useState<"hero"|"gallery"|null>(null);const [aiBusy,setAiBusy]=useState(false);
   const isEdit=Boolean(productId);
 
@@ -103,6 +103,8 @@ export default function ProductFormPage({ productId }: { productId?: string }) {
   }
 
   if(!authReady)return <main className="flex min-h-screen items-center justify-center bg-[#07111F] text-[#A3E635]">正在恢复 CRM 登录状态…</main>;
+  if(profile?.role==="sales")return <main className="flex min-h-screen items-center justify-center bg-[#07111F] p-6 text-white"><div className="max-w-md rounded-xl border border-white/10 bg-[#101d2d] p-6"><h1 className="text-xl font-bold">无编辑权限</h1><p className="mt-2 text-sm text-slate-300">销售员账号仅可查看产品资料，不能新增或修改产品。</p><Link href="/crm/products" className="mt-4 inline-block rounded-lg bg-[#A3E635] px-4 py-2 font-bold text-[#07111F]">返回产品库</Link></div></main>;
+
   if(!profile)return <main className="flex min-h-screen items-center justify-center bg-[#07111F] px-4 text-white"><form onSubmit={handleLogin} className="w-full max-w-md rounded-2xl border border-white/10 bg-[#101d2d] p-7"><b className="tracking-widest text-[#A3E635]">YOUJIU CRM</b><h1 className="mt-3 text-2xl font-black">产品资料登录</h1>{(error||authError)&&<p className="mt-3 text-sm text-red-300">{error||authError}</p>}<input required placeholder="账号 / 邮箱" value={email} onChange={e=>setEmail(e.target.value)} className="mt-5 w-full rounded-lg border border-white/15 bg-[#07111F] p-3"/><input required type="password" placeholder="密码" value={password} onChange={e=>setPassword(e.target.value)} className="mt-3 w-full rounded-lg border border-white/15 bg-[#07111F] p-3"/><button disabled={loginBusy} className="mt-5 w-full rounded-lg bg-[#A3E635] p-3 font-bold text-[#07111F]">{loginBusy?"登录中…":"登录 CRM"}</button></form></main>;
 
   return <div className="min-h-screen bg-[#f3f6f8] text-slate-900"><aside className="fixed inset-y-0 left-0 hidden w-64 flex-col bg-[#07111F] text-white lg:flex"><div className="border-b border-white/10 p-5"><b className="tracking-[.2em]">YOUJIU</b><p className="text-[10px] text-slate-400">TRADE CRM</p></div><nav className="flex-1 p-3"><Link href="/crm/products" className="block rounded-lg bg-[#A3E635] px-3 py-3 text-sm font-bold text-[#07111F]">产品库</Link></nav><div className="border-t border-white/10 p-4"><div className="text-sm font-semibold">{profile.full_name}</div><button onClick={()=>void logout()} className="mt-3 w-full rounded-lg border border-white/20 px-3 py-2 text-sm">退出登录</button></div></aside>
