@@ -74,6 +74,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyReady, setHistoryReady] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -164,7 +165,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
           <div className="flex items-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 rounded-full bg-[#a3e635]"/>{hasFilters ? "Filters applied" : "All published products"}</div>
         </div>
 
-        {visibleProducts.length > 0 ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {visibleProducts.length > 0 ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleProducts.map(product => {
             const specs = [
               ["POWER", specValue(product, "power")],
