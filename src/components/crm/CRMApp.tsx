@@ -726,9 +726,10 @@ function addQuoteLine(){
  ];
  const filteredAccounts=useMemo(()=>accounts.filter(a=>(accountRoleFilter==="all"||a.role===accountRoleFilter)&&(!accountSearch||[a.username,a.full_name,a.email].join(" ").toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,accountRoleFilter,accountSearch]);
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
- const go=(id:Module)=>{if(id==="products"){window.location.assign("/crm/products");return;}setModule(id);setDrawer(false);setError("");setNotice("");};
+ const go=(id:Module)=>{const routes:Partial<Record<Module,string>>={products:"/crm/products",customers:"/crm/customers",prospects:"/crm/customers",quotes:"/crm/quotes",orders:"/crm/orders"};const route=routes[id];if(route){window.location.assign(route);return;}setModule(id);setDrawer(false);setError("");setNotice("");};
 
  if(!authReady)return <main className="flex min-h-screen items-center justify-center bg-[#07111F] text-[#A3E635]"><div className="text-sm font-semibold">YOUJIU CRM 正在恢复登录状态…</div></main>;
+ if(profile?.role==="factory")return <main className="flex min-h-screen items-center justify-center bg-[#07111F] p-6 text-white"><section className="max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8"><p className="text-xs font-bold tracking-[.2em] text-[#A3E635]">YOUJIU FACTORY WORKSPACE</p><h1 className="mt-3 text-2xl font-black">工厂生产工作台</h1><p className="mt-3 text-sm text-slate-300">工厂账号仅可查看分配给所属工厂的生产任务，不开放产品、客户、报价、订单财务或账户管理。</p><button className="mt-6 rounded-lg bg-[#A3E635] px-5 py-3 font-bold text-[#07111F]" onClick={()=>window.location.assign("/crm/factory")}>进入生产工作台</button></section></main>;
  if(!profile)return <main className="min-h-screen bg-[#f3f6f8] flex items-center justify-center p-5">
   <form onSubmit={login} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
    <div className="text-xs font-bold tracking-[.22em] text-emerald-700">YOUJIU BUSINESS SYSTEM</div>
@@ -759,7 +760,7 @@ function addQuoteLine(){
     {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}<button onClick={()=>setError("")} className="float-right font-bold">×</button></div>}
     {notice&&<div role="status" className="whitespace-pre-wrap rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}<button onClick={()=>setNotice("")} className="float-right font-bold">×</button></div>}
 
-    {module==="dashboard"&&profile.role!=="factory"&&<div className="space-y-5">
+    {module==="dashboard"&&<div className="space-y-5">
      <div><h2 className="text-xl font-black">销售经营概览</h2><p className="mt-1 text-sm text-slate-500">统计范围由当前账号的数据权限自动控制；已取消订单不计入业绩。</p></div>
      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
       {[["客户总数",kpis.customers.toLocaleString()],["成交客户",kpis.won.toLocaleString()],["客户转化率",kpis.conversion.toFixed(2)+"%"],["订单数量",kpis.orders.toLocaleString()],["订单总额 USD",cash(kpis.usd,"USD")],["订单总额 CNY",cash(kpis.cny,"CNY")]].map(([l,v])=><div key={l} className={panel}><div className="text-xs text-slate-500">{l}</div><div className="mt-2 text-2xl font-black tabular-nums">{v}</div></div>)}
@@ -767,10 +768,10 @@ function addQuoteLine(){
      <div className={panel}><div className="mb-4 flex items-center justify-between"><h3 className="font-bold">销售人员业绩对比</h3><span className="text-xs text-slate-400">USD / CNY 分开统计</span></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["业务员","订单 USD","订单 CNY","订单数","客户数","成交客户","转化率"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{perf.map(p=><tr key={p.sales_user_id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{p.full_name} <span className="text-xs text-slate-400">({p.username})</span></td><td className="px-3 py-3">{cash(p.order_total_usd,"USD")}</td><td className="px-3 py-3">{cash(p.order_total_cny,"CNY")}</td><td className="px-3 py-3">{p.order_count}</td><td className="px-3 py-3">{p.customer_count}</td><td className="px-3 py-3">{p.won_customer_count}</td><td className="px-3 py-3 font-bold">{Number(p.conversion_rate).toFixed(2)}%</td></tr>)}{!perf.length&&<tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">暂无销售业绩数据</td></tr>}</tbody></table></div></div>
     </div>}
 
-    {module==="media-library"&&profile.role!=="factory"&&<MediaLibrary token={token}/>}
-    {module==="media-seo"&&profile.role!=="factory"&&<MediaSeoManager token={token}/>}
-    {module==="prospects"&&profile.role!=="factory"&&<ProspectPool token={token} userId={userId} role={profile.role} onOpenCustomer={async(id)=>{try{const existing=customers.find(c=>c.id===id);const customer=existing||await req<Customer[]>("crm_customers?select=*&id=eq."+encodeURIComponent(id)+"&limit=1").then(rows=>rows[0]);if(!customer)throw new Error("客户档案不存在或当前账号无权查看");setModule("customers");await openCustomer(customer);}catch(e){setError(e instanceof Error?e.message:"打开客户档案失败");}}}/>}
-    {module==="customers"&&profile.role!=="factory"&&<div className="space-y-4">
+    {module==="media-library"&&<MediaLibrary token={token}/>}
+    {module==="media-seo"&&<MediaSeoManager token={token}/>}
+    {module==="prospects"&&<ProspectPool token={token} userId={userId} role={profile.role} onOpenCustomer={async(id)=>{try{const existing=customers.find(c=>c.id===id);const customer=existing||await req<Customer[]>("crm_customers?select=*&id=eq."+encodeURIComponent(id)+"&limit=1").then(rows=>rows[0]);if(!customer)throw new Error("客户档案不存在或当前账号无权查看");setModule("customers");await openCustomer(customer);}catch(e){setError(e instanceof Error?e.message:"打开客户档案失败");}}}/>}
+    {module==="customers"&&<div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">客户档案与跟进</h2><p className="mt-1 text-sm text-slate-500">维护客户资料、跟进时间线，并反查该客户关联的报价与订单。</p></div><button onClick={()=>{setCustomerOwnerId(userId);setCustomerOpen(!customerOpen);}} className={btn}>＋ 新建客户</button></div>
       {customerOpen&&<form onSubmit={saveCustomer} className={panel}><h3 className="mb-4 font-bold">新建客户档案</h3><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
        {([["company_name","公司名称",true],["contact_name","联系人",true],["email","邮箱",false],["phone","电话",false],["whatsapp","WhatsApp",false],["website","网站",false],["country","国家/地区",true],["city","城市",false],["address","详细地址",false],["tags","标签（逗号分隔）",false]] as [string,string,boolean][]).map(([k,l,reqd])=><label key={k} className="text-sm font-semibold">{l}<input required={Boolean(reqd)} className={input+" mt-1.5"} value={(customerDraft as Record<string,string>)[k]} onChange={e=>setCustomerDraft(v=>({...v,[k]:e.target.value}))}/></label>)}
@@ -970,7 +971,7 @@ function addQuoteLine(){
      </div>}
 
      </aside>
-    </div>}{module==="quotes"&&profile.role!=="factory"&&<div className="space-y-4">
+    </div>}{module==="quotes"&&<div className="space-y-4">
      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">报价单管理</h2><p className="mt-1 text-sm text-slate-500">从客户档案和工厂产品价格创建 SKD / CKD、多币种报价。草稿保存后可检查并继续推进。</p></div><button onClick={()=>{setQuoteOpen(!quoteOpen);setQuoteItems([]);setError("");}} disabled={!products.length} className={btn}>＋ 新建报价</button></div>
      {quoteOpen&&<form onSubmit={saveQuote} className={panel+" space-y-4"}>
       <h3 className="font-bold">新建英文报价单</h3>
@@ -1053,7 +1054,7 @@ function addQuoteLine(){
        </div>
       </div>
      </div>}
-    </div>}{module==="orders"&&profile.role!=="factory"&&<div className="space-y-4">
+    </div>}{module==="orders"&&<div className="space-y-4">
      <div className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-black">订单管理</h2><p className="mt-2 text-sm text-slate-500">从报价转入的订单在此维护状态、预计交付日期、实际交付日期及进度历史。</p></div><button onClick={loadOrders} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">刷新订单</button></div>
       <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[880px] text-left text-sm">
@@ -1089,7 +1090,7 @@ function addQuoteLine(){
      </div>}
     </div>}
 
-    {module==="documents"&&profile.role!=="factory"&&<div className="space-y-4">
+    {module==="documents"&&<div className="space-y-4">
       <div className={panel}>
        <div><h2 className="text-xl font-black">外贸单据管理（CI / PI / PL）</h2><p className="mt-2 text-sm text-slate-500">从订单快照生成英文商业发票、形式发票与装箱单；单据与订单独立，允许编辑、重置和打印保存为 PDF。</p></div>
        <div className="mt-4 flex flex-wrap items-end gap-2">
