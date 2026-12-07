@@ -78,19 +78,20 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
   async function uploadCover(event:React.ChangeEvent<HTMLInputElement>) {
     const file=event.target.files?.[0]; event.target.value="";
     if(!file) return;
-    setUploading(true);setError("");
+    setUploading(true);setError("");setNotice("");
     try {
-      const webpFile=await convertImageToWebP(file);
+      const webpFile=await convertImageToWebP(file,200*1024);
       const formData=new FormData();
       formData.append("file",webpFile);
-      formData.append("slug",draft.slug||draft.title||"article");
-      const response=await fetch("/api/storage/blog-images",{
+      formData.append("collection","content");
+      formData.append("image_role","blog-cover");
+      const response=await fetch("/api/crm/media/upload",{
         method:"POST",headers:{Authorization:`Bearer ${accessToken}`},body:formData
       });
-      const result=await response.json() as {url?:string;error?:string};
-      if(!response.ok||!result.url) throw new Error(result.error||"封面上传失败。");
-      setDraft(d=>({...d,cover_image:result.url||""}));
-      setNotice(`封面已转换为 WebP（${formatImageCompression(file.size,webpFile.size)}）。保存文章后生效。`);
+      const result=await response.json() as {asset?:{public_url:string};optimization?:{outputBytes:number};error?:string};
+      if(!response.ok||!result.asset?.public_url) throw new Error(result.error||"封面上传失败。");
+      setDraft(d=>({...d,cover_image:result.asset?.public_url||""}));
+      setNotice(`封面已转换为 WebP，最终 ${Math.round((result.optimization?.outputBytes||webpFile.size)/1024)} KB（${formatImageCompression(file.size,webpFile.size)}）。保存文章后生效。`);
     } catch(e) {setError(e instanceof Error?e.message:"封面上传失败。");}
     finally {setUploading(false);}
   }
