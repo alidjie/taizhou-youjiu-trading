@@ -95,10 +95,28 @@ begin
       raise exception 'A payment stage can appear only once per currency in one plan update';
     end if;
 
-    if coalesce((
-      select sum(percentage) from public.crm_order_payment_plan
-      where order_id = p_order_id and currency = v_currency and stage <> v_stage
-    ),0) + v_percentage > 100 then
+    -- Validate the complete resulting plan, not just the currently processed row.
+    -- Existing milestones omitted from this request remain in place.
+    if (
+      coalesce((
+        select sum(percentage)
+        from public.crm_order_payment_plan existing
+        where existing.order_id = p_order_id
+          and existing.currency = v_currency
+          and not exists (
+            select 1
+            from jsonb_array_elements(p_plan) incoming
+            where upper(coalesce(incoming->>'currency','')) = v_currency
+              and lower(coalesce(incoming->>'stage','')) = existing.stage
+          )
+      ),0)
+      +
+      coalesce((
+        select sum((incoming->>'percentage')::numeric)
+        from jsonb_array_elements(p_plan) incoming
+        where upper(coalesce(incoming->>'currency','')) = v_currency
+      ),0)
+    ) > 100 then
       raise exception 'Payment plan percentages cannot exceed 100%% across all stages for a currency';
     end if;
 
