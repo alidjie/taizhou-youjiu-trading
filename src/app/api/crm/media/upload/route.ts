@@ -226,6 +226,7 @@ export async function POST(request: NextRequest) {
       original_file_size: file.size,
       public_url: publicUrl,
       original_name: file.name.slice(0, 240),
+      alt_text: String(form.get("alt_text") || "").trim().slice(0, 300) || null,
       mime_type: "image/webp",
       file_size: input.length,
       collection: "content",
