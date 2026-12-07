@@ -52,13 +52,13 @@ function ProductImage({ product, className = "" }: { product: Product; className
 }
 
 function SelectFilter({ label, value, onChange, options, placeholder }: {
-  label: string; value: string; onChange: (value: string) => void; options: string[]; placeholder: string;
+  label: string; value: string; onChange: (value: string) => void; options: Array<string | { value: string; label: string }>; placeholder: string;
 }) {
   return <label className="block">
     <span className="mb-2 block text-[10px] font-extrabold uppercase tracking-[.14em] text-slate-400">{label}</span>
     <select value={value} onChange={event => onChange(event.target.value)} className="w-full rounded-md border border-white/10 bg-[#0d1a2a] px-3 py-3 text-sm text-slate-100 outline-none transition focus:border-[#a3e635] focus:ring-2 focus:ring-[#a3e635]/20">
       <option value="all">{placeholder}</option>
-      {options.map(option => <option key={option} value={option}>{option}</option>)}
+      {options.map(option => typeof option === "string" ? <option key={option} value={option}>{option}</option> : <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   </label>;
 }
@@ -148,7 +148,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
           <button type="button" onClick={clearFilters} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#a3e635]">Reset</button>
         </div>
         <div className="space-y-5">
-          <SelectFilter label="Product category" value={category} onChange={setCategory} options={categories.map(item => item.id)} placeholder="All categories" />
+          <SelectFilter label="Product category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder="All categories" />
           <SelectFilter label="Power" value={power} onChange={setPower} options={options.power} placeholder="Any power" />
           <SelectFilter label="Battery" value={battery} onChange={setBattery} options={options.battery} placeholder="Any battery" />
           <SelectFilter label="Tire size" value={tire} onChange={setTire} options={options.tire} placeholder="Any tire size" />
