@@ -124,19 +124,6 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
   };
 
   return <section className="container pb-20 pt-12">
-    {historyReady && history.length > 0 && <div className="mb-12">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div><div className="eyebrow mb-2">YOUR RECENT ACTIVITY</div><h2 className="text-2xl font-black text-white md:text-3xl">Recently viewed</h2></div>
-        <button type="button" onClick={clearHistory} className="text-xs font-semibold text-slate-400 underline underline-offset-4 hover:text-[#a3e635]">Clear history</button>
-      </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {history.map(item => <Link key={item.id} href={`/products/${item.category}/${item.slug}`} className="group overflow-hidden rounded-lg border border-white/10 bg-white/[.04] transition hover:border-[#a3e635]/60">
-          <ProductImage product={item} />
-          <div className="p-3"><div className="line-clamp-1 text-xs font-bold text-white">{item.name}</div><div className="mt-1 text-[9px] uppercase tracking-widest text-slate-500">{item.model_code || "VIEW MODEL"}</div></div>
-        </Link>)}
-      </div>
-    </div>}
-
     <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
       <div><div className="eyebrow mb-2">LIVE PRODUCT CATALOGUE</div><h2 className="text-3xl font-black text-white md:text-4xl">Explore our products</h2><p className="mt-2 text-sm text-slate-400">Filter published models by the specifications that matter to your market.</p></div>
       <div className="text-sm text-slate-400"><strong className="text-[#a3e635]">{filtered.length}</strong> models available</div>
@@ -157,6 +144,29 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
           <SelectFilter label="Range" value={range} onChange={setRange} options={options.range} placeholder="Any range" />
         </div>
         <div className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-500">Filter values are generated from the technical specifications of published CRM products.</div>
+
+        <div className="mt-6 border-t border-white/10 pt-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-black tracking-[.16em] text-[#a3e635]">YOUR RECENT ACTIVITY</div>
+              <h4 className="mt-1 text-sm font-black text-white">Recently viewed</h4>
+            </div>
+            {history.length > 0 && <button type="button" onClick={clearHistory} className="text-[10px] font-semibold text-slate-400 underline underline-offset-4 hover:text-[#a3e635]">Clear</button>}
+          </div>
+          {!historyReady ? <p className="text-xs text-slate-500">Loading browsing history…</p> : history.length > 0 ? (
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              {history.map(item => <Link key={item.id} href={`/products/${item.category}/${item.slug}`} className="group flex items-center gap-3 rounded-md border border-white/10 bg-white/[.03] p-2 transition hover:border-[#a3e635]/50">
+                <div className="h-12 w-14 shrink-0 overflow-hidden rounded bg-[#101c2b]">
+                  {(item.hero_image || item.image) ? <img src={item.hero_image || item.image || ""} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[8px] font-bold text-slate-600">YOUJIU</div>}
+                </div>
+                <div className="min-w-0">
+                  <div className="line-clamp-2 text-xs font-semibold text-slate-200 group-hover:text-[#a3e635]">{item.name}</div>
+                  <div className="mt-1 truncate text-[9px] uppercase tracking-wider text-slate-500">{item.model_code || item.category.replace(/-/g, " ")}</div>
+                </div>
+              </Link>)}
+            </div>
+          ) : <p className="rounded-md border border-dashed border-white/10 bg-white/[.02] px-3 py-3 text-xs leading-5 text-slate-500">No products viewed yet. Open any product details and it will appear here automatically.</p>}
+        </div>
       </aside>
 
       <div className="min-w-0">
