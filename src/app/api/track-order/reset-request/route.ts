@@ -17,6 +17,9 @@ export async function POST(request:NextRequest){
   const customers=await serviceFetch<Array<{email:string|null;contact_name:string|null;company_name:string}>>(`crm_customers?select=email,contact_name,company_name&id=eq.${encodeURIComponent(order.customer_id)}&limit=1`);
   const customer=customers[0];
   if(!customer?.email||customer.email.trim().toLowerCase()!==email)return NextResponse.json(generic);
+  const recent=await serviceFetch<Array<{id:string}>>(`crm_order_portal_reset_tokens?select=id&order_id=eq.${encodeURIComponent(order.id)}&requested_at=gte.${encodeURIComponent(new Date(Date.now()-2*60*1000).toISOString())}&limit=1`);
+  if(recent.length)return NextResponse.json(generic);
+  await serviceFetch(`crm_order_portal_reset_tokens?order_id=eq.${encodeURIComponent(order.id)}&used_at=is.null`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({used_at:new Date().toISOString()})});
   const token=createOpaqueToken(32);
   const tokenHash=hashOpaqueToken(token);
   const expiresAt=new Date(Date.now()+30*60*1000).toISOString();
