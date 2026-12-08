@@ -3,7 +3,7 @@ import {
   createInitialPassword,
   escapeHtml,
   hashPortalPassword,
-  requireTrackOrderConfig,
+  requireTrackOrderEmailConfig,
   sendTrackOrderEmail,
   serviceFetch,
   TrackOrderConfigError,
@@ -19,7 +19,7 @@ type CredentialRow = { order_id: string; password_changed_at: string | null };
 
 export async function POST(request: NextRequest) {
   try {
-    requireTrackOrderConfig();
+    requireTrackOrderEmailConfig();
     const actor = await verifyCrmActor(request);
     const body = await request.json() as { orderId?: string };
     if (!body.orderId || !/^[0-9a-f-]{36}$/i.test(body.orderId)) {
