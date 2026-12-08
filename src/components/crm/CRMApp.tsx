@@ -640,10 +640,31 @@ async function openQuote(quote:Quote){
   async function convertQuote(id:string){
   setBusy(true);setError("");setNotice("");
   try{
+    const quote=quotes.find(row=>row.id===id);
+    if(!quote)throw new Error("报价记录不存在，请刷新后重试。");
+    const customerRows=await req<Array<{id:string;email:string|null}>>("crm_customers?select=id,email&id=eq."+encodeURIComponent(quote.customer_id)+"&limit=1");
+    if(!customerRows[0]?.email?.trim())throw new Error("该客户尚未填写工作邮箱。请先在 CRM 客户资料中补充有效邮箱，再转为订单。");
     const orderId=await req<string>("rpc/crm_convert_quote_to_order",{method:"POST",body:JSON.stringify({p_quote_id:id})});
-    setNotice("报价已成功转为订单。订单 ID："+String(orderId));
     await Promise.all([loadQuotes(),loadOrders()]);
+    try{
+      const issued=await fetch("/api/track-order/provision",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({orderId})});
+      const payload=await issued.json() as {success?:boolean;message?:string;error?:string};
+      if(!issued.ok||!payload.success)throw new Error(payload.error||"邮件未能发送。");
+      setNotice("报价已转为订单，Track Order 登录信息已发送至客户工作邮箱。订单 ID："+String(orderId));
+    }catch(issueError){
+      setNotice("订单已创建，但客户 Track Order 登录邮件未发送。可在订单详情中点击“发送客户查询账号”重试。原因："+(issueError instanceof Error?issueError.message:"邮件服务暂不可用"));
+    }
   }catch(e){setError(e instanceof Error?e.message:"报价转订单失败。");}
+  finally{setBusy(false);}
+}
+async function issueTrackOrderAccess(orderId:string){
+  setBusy(true);setError("");setNotice("");
+  try{
+    const response=await fetch("/api/track-order/provision",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({orderId})});
+    const payload=await response.json() as {success?:boolean;message?:string;error?:string};
+    if(!response.ok||!payload.success)throw new Error(payload.error||"客户查询账号发送失败。");
+    setNotice(payload.message||"客户查询账号已发送。");
+  }catch(e){setError(e instanceof Error?e.message:"客户查询账号发送失败。");}
   finally{setBusy(false);}
 }
 function addQuoteLine(){
@@ -1011,7 +1032,7 @@ function addQuoteLine(){
       </table></div>
      </div>
      {selectedOrder&&<div className={panel}>
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">{selectedOrder.order_no}</h3><p className="mt-1 text-sm text-slate-500">Commercial Invoice No.: <span className="font-semibold text-slate-700">{selectedOrder.commercial_invoice_no||"Pending migration"}</span></p><p className="mt-1 text-sm text-slate-500">{selectedOrder.buyer_snapshot?.company_name||"客户信息"} · {labels[selectedOrder.status]||selectedOrder.status}</p></div><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void createTradeDocument("CI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 CI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PL",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PL</button><button type="button" onClick={()=>setSelectedOrder(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭详情</button></div></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">{selectedOrder.order_no}</h3><p className="mt-1 text-sm text-slate-500">Commercial Invoice No.: <span className="font-semibold text-slate-700">{selectedOrder.commercial_invoice_no||"Pending migration"}</span></p><p className="mt-1 text-sm text-slate-500">{selectedOrder.buyer_snapshot?.company_name||"客户信息"} · {labels[selectedOrder.status]||selectedOrder.status}</p></div><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void issueTrackOrderAccess(selectedOrder.id)} className="rounded-lg border border-lime-500 bg-lime-50 px-3 py-2 text-xs font-bold text-slate-900">发送客户查询账号</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("CI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 CI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PL",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PL</button><button type="button" onClick={()=>setSelectedOrder(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭详情</button></div></div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
        <div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">USD 金额</div><div className="mt-1 font-black">{cash(selectedOrder.total_usd,"USD")}</div></div>
        <div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">CNY 金额</div><div className="mt-1 font-black">{cash(selectedOrder.total_cny,"CNY")}</div></div>
