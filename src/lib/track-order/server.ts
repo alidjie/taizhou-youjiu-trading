@@ -125,7 +125,8 @@ export async function notifyOrderOwner(orderId: string, eventType: string) {
     };
     const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>YOUJIU Track Order Security Alert</h2><p>${escapeHtml(descriptions[eventType]||"A security event occurred in the customer Track Order portal.")}</p><p><strong>Internal Order No.:</strong> ${escapeHtml(order.order_no)}</p><p><strong>Commercial Invoice No.:</strong> ${escapeHtml(order.commercial_invoice_no)}</p><p>Please review this event in CRM. Do not share internal order notes or credentials with the customer.</p></div>`;
     await sendTrackOrderEmail(owner.email,"YOUJIU CRM – Track Order Security Alert",html);
-    await serviceFetch(`crm_order_security_events?order_id=eq.${encodeURIComponent(orderId)}&event_type=eq.${encodeURIComponent(eventType)}&notified_owner_at=is.null`,{
+    const eventRows=await serviceFetch<Array<{id:string}>>(`crm_order_security_events?select=id&order_id=eq.${encodeURIComponent(orderId)}&event_type=eq.${encodeURIComponent(eventType)}&notified_owner_at=is.null&order=created_at.desc&limit=1`);
+    if(eventRows[0])await serviceFetch(`crm_order_security_events?id=eq.${encodeURIComponent(eventRows[0].id)}`,{
       method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({notified_owner_at:new Date().toISOString()})
     });
     return true;
