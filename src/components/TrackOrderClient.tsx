@@ -15,7 +15,7 @@ type PortalData = {
 };
 
 const statusLabel:Record<string,string>={quoted:"Quoted",ordered:"Order confirmed",production:"In production",shipped:"Shipped",completed:"Completed",cancelled:"Cancelled",pending:"Pending",received:"Received",overdue:"Overdue",deposit:"Deposit",balance:"Balance",other:"Other payment"};
-const fmtDate=(value:string|null|undefined)=>value?new Date(value+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"—";
+const fmtDate=(value:string|null|undefined)=>value?new Date(value.includes("T")?value:value+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"—";
 const fmtMoney=(value:number,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:2}).format(Number(value||0));
 
 export default function TrackOrderClient({resetToken}:{resetToken:string}) {
@@ -164,7 +164,6 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-900">Order Progress</h2>
             <div className="mt-4 space-y-4">{data.updates.map((update,i)=><div key={update.id} className="relative flex gap-3"><div className="flex flex-col items-center"><span className="mt-1 h-3 w-3 rounded-full bg-lime-500"/>{i<data.updates.length-1&&<span className="mt-1 h-full w-px bg-slate-200"/>}</div><div className="pb-2"><div className="text-xs text-slate-400">{new Date(update.created_at).toLocaleString("en-GB")}</div><div className="mt-1 font-bold text-slate-900">{statusLabel[update.status||""]||update.status||"Progress update"}</div><p className="mt-1 whitespace-pre-line text-sm leading-6 text-slate-600">{update.progress_description}</p></div></div>)}{!data.updates.length&&<p className="text-sm text-slate-500">No progress updates have been published yet. Please check again later.</p>}</div>
-            {data.order.delivery_progress&&<p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{data.order.delivery_progress}</p>}
           </section>
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-900">Payment Status</h2>
