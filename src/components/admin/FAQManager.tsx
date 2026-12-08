@@ -285,6 +285,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
           </div>
         </div>
       </form>
+      {mediaPickerOpen&&<div className="border-t border-slate-200 p-5"><CRMMediaPicker accessToken={accessToken} onClose={()=>setMediaPickerOpen(false)} onSelect={asset=>{setDraft(d=>({...d,answer:d.answer+(d.answer.trim()?"\n\n":"")+"![图片说明]("+asset.public_url+")"}));setNotice("图片 Markdown 已插入 FAQ 答案末尾，请补充准确的 ALT 描述。");setMediaPickerOpen(false);}}/></div>}
     </section>
   </div>;
 }
