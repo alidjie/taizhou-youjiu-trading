@@ -64,19 +64,13 @@ html[dir="rtl"] .site-header-inner, html[dir="rtl"] .site-header-actions { direc
 html[dir="rtl"] .desktop-primary-nav { direction: rtl; }
 
 
-/* Homepage full-screen snapping applies to content panels; the footer keeps its natural content height. */
-html:has(.home-scroll-main) {
-  scroll-snap-type: y mandatory;
-  scroll-padding-top: 76px;
-  scroll-behavior: smooth;
-}
+/* Keep the approved full-screen section layout without forcing browser scroll snapping.
+   Native document scrolling avoids Lighthouse/Chromium viewport capture edge cases. */
 .home-scroll-main { overflow: visible; }
 .home-scroll-main > .home-snap-section {
   position: relative;
   min-height: calc(100vh - 76px);
   min-height: calc(100svh - 76px);
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
 }
 .home-intro-section {
   display: flex;
@@ -98,8 +92,6 @@ html:has(.home-scroll-main) {
 .home-scroll-main > .home-snap-section.home-footer-section {
   min-height: 0;
   height: auto;
-  scroll-snap-align: start;
-  scroll-snap-stop: normal;
   justify-content: flex-start;
   align-self: start;
   background: #101923;
@@ -110,14 +102,9 @@ html:has(.home-scroll-main) {
   display: block;
 }
 @media (max-width: 760px) {
-  html:has(.home-scroll-main) {
-    scroll-snap-type: y proximity;
-    scroll-padding-top: 76px;
-  }
   .home-scroll-main > .home-snap-section:not(.home-footer-section) {
     min-height: calc(100vh - 76px);
     min-height: calc(100svh - 76px);
-    scroll-snap-stop: normal;
   }
   .home-intro-section > .hero {
     min-height: max(540px, calc(100vh - 190px));
@@ -126,7 +113,4 @@ html:has(.home-scroll-main) {
   .home-scroll-main > .home-snap-section:not(.home-intro-section):not(.home-footer-section) {
     justify-content: flex-start;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  html:has(.home-scroll-main) { scroll-behavior: auto; }
 }
