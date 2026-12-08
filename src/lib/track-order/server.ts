@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
@@ -6,13 +6,7 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 export class TrackOrderConfigError extends Error {}
 
-export function requireTrackOrderConfig() {
-  if (!serviceRoleKey) throw new TrackOrderConfigError("Missing server-side SUPABASE_SERVICE_ROLE_KEY");
-  if (!publishableKey) throw new TrackOrderConfigError("Missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
-    throw new TrackOrderConfigError("Missing RESEND_API_KEY or RESEND_FROM_EMAIL");
-  }
-}
+export function requireTrackOrderConfig() {\n  if (!serviceRoleKey) throw new TrackOrderConfigError("Missing server-side SUPABASE_SERVICE_ROLE_KEY");\n  if (!publishableKey) throw new TrackOrderConfigError("Missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");\n}\n\nexport function requireTrackOrderEmailConfig() {\n  requireTrackOrderConfig();\n  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) throw new TrackOrderConfigError("Missing RESEND_API_KEY or RESEND_FROM_EMAIL");\n}
 
 export async function serviceFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!serviceRoleKey) throw new TrackOrderConfigError("Track Order server credentials are not configured");
@@ -61,7 +55,7 @@ export async function verifyCrmActor(request: Request): Promise<CrmActor> {
 }
 
 export function createInitialPassword() {
-  const digits = String(randomBytes(4).readUInt32BE(0) % 1_000_000).padStart(6, "0");
+  const digits = String(randomInt(0, 1_000_000)).padStart(6, "0");
   return `YJ${digits}`;
 }
 
@@ -83,9 +77,7 @@ export function createOpaqueToken(bytes = 32) {
   return randomBytes(bytes).toString("base64url");
 }
 
-export function hashOpaqueToken(token: string) {
-  return createHmac("sha256", process.env.TRACK_ORDER_TOKEN_SECRET || serviceRoleKey).update(token).digest("hex");
-}
+export function hashOpaqueToken(token: string) {\n  const secret = process.env.TRACK_ORDER_TOKEN_SECRET;\n  if (!secret) throw new TrackOrderConfigError("Missing TRACK_ORDER_TOKEN_SECRET");\n  return createHmac("sha256", secret).update(token).digest("hex");\n}
 
 export async function sendTrackOrderEmail(to: string, subject: string, html: string) {
   const apiKey = process.env.RESEND_API_KEY;
@@ -108,10 +100,7 @@ export function escapeHtml(value: unknown) {
   })[char] || char);
 }
 
-export function createPortalSession(orderId: string) {
-  const secret = process.env.TRACK_ORDER_SESSION_SECRET;
-  if (!secret) throw new TrackOrderConfigError("Missing TRACK_ORDER_SESSION_SECRET");
-  const payload = Buffer.from(JSON.stringify({ orderId, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString("base64url");
+export function createPortalSession(orderId: string, forcePasswordChange = false) {\n  const secret = process.env.TRACK_ORDER_SESSION_SECRET;\n  if (!secret) throw new TrackOrderConfigError("Missing TRACK_ORDER_SESSION_SECRET");\n  const payload = Buffer.from(JSON.stringify({ orderId, forcePasswordChange, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString("base64url");
   const signature = createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${signature}`;
 }
@@ -128,6 +117,6 @@ export function verifyPortalSession(value: string) {
   try {
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { orderId?: string; exp?: number };
     if (!decoded.orderId || !decoded.exp || decoded.exp < Date.now()) return null;
-    return decoded.orderId;
+    return { orderId: decoded.orderId, forcePasswordChange: Boolean((decoded as {forcePasswordChange?:boolean}).forcePasswordChange) };
   } catch { return null; }
 }
