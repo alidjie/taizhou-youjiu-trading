@@ -106,7 +106,7 @@ export async function sendTrackOrderEmail(to: string, subject: string, html: str
   return result.id;
 }
 
-export async function notifyOrderOwner(orderId: string, eventType: string, details: Record<string, unknown> = {}) {
+export async function notifyOrderOwner(orderId: string, eventType: string) {
   try {
     const orders = await serviceFetch<Array<{id:string;order_no:string;commercial_invoice_no:string;owner_id:string}>>(
       `crm_orders?select=id,order_no,commercial_invoice_no,owner_id&id=eq.${encodeURIComponent(orderId)}&limit=1`,
