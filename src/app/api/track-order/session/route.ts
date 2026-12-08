@@ -20,8 +20,14 @@ export async function GET(request:NextRequest) {
     const orders = await serviceFetch<OrderRow[]>(`crm_orders?select=id,customer_id,order_no,commercial_invoice_no,status,total_usd,total_cny,order_date,expected_delivery_date,actual_delivery_date,payment_terms,incoterm,loading_port,destination_port&id=eq.${encodeURIComponent(session.orderId)}&limit=1`);
     const order = orders[0];
     if (!order) return NextResponse.json({success:false,error:"Order record not found."},{status:404});
-    const credentials=await serviceFetch<Array<{updated_at:string}>>(`crm_order_portal_credentials?select=updated_at&order_id=eq.${encodeURIComponent(order.id)}&limit=1`);
-    if(!credentials[0]||Date.parse(credentials[0].updated_at)!==Date.parse(session.sessionVersion))return NextResponse.json({success:false,error:"Your session has expired. Please sign in again."},{status:401});
+    const credentials=await serviceFetch<Array<{updated_at:string;password_changed_at:string|null}>>(`crm_order_portal_credentials?select=updated_at,password_changed_at&order_id=eq.${encodeURIComponent(order.id)}&limit=1`);
+    const credential=credentials[0];
+    if(!credential||Date.parse(credential.updated_at)!==Date.parse(session.sessionVersion))return NextResponse.json({success:false,error:"Your session has expired. Please sign in again."},{status:401});
+    // Enforce first-login password change on the server. Never return order, payment,
+    // shipment, or product data while the credential still has its initial password.
+    if(session.forcePasswordChange||!credential.password_changed_at){
+      return NextResponse.json({success:true,forcePasswordChange:true});
+    }
     const [customers,updates,items,payments,products,docs] = await Promise.all([
       serviceFetch<Customer[]>(`crm_customers?select=company_name,contact_name&id=eq.${encodeURIComponent(order.customer_id)}&limit=1`),
       serviceFetch<Update[]>(`crm_order_updates?select=id,status,progress_description,expected_delivery_date,actual_delivery_date,customer_visible,created_at&customer_visible=eq.true&order_id=eq.${encodeURIComponent(order.id)}&order=created_at.desc&limit=100`),
