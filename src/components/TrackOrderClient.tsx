@@ -5,7 +5,7 @@ import Link from "next/link";
 
 type PortalData = {
   forcePasswordChange:boolean;
-  order:{id:string;order_no:string;commercial_invoice_no:string;status:string;total_usd:number;total_cny:number;order_date:string;expected_delivery_date:string|null;actual_delivery_date:string|null;delivery_progress:string|null;payment_terms:string|null;incoterm:string|null;loading_port:string|null;destination_port:string|null};
+  order:{id:string;order_no:string;commercial_invoice_no:string;status:string;total_usd:number;total_cny:number;order_date:string;expected_delivery_date:string|null;actual_delivery_date:string|null;payment_terms:string|null;incoterm:string|null;loading_port:string|null;destination_port:string|null};
   customer:{company_name:string;contact_name:string};
   updates:Array<{id:string;status:string|null;progress_description:string;expected_delivery_date:string|null;actual_delivery_date:string|null;created_at:string}>;
   items:Array<{id:string;model_code:string|null;product_name:string;description:string|null;quantity:number;price_basis:string;image_url:string|null}>;
