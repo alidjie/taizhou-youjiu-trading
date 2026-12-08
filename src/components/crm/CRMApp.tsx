@@ -166,7 +166,7 @@ export default function CRMApp(){
    const rows=await req<Doc[]>("crm_trade_documents?select=*&id=eq."+encodeURIComponent(result.id)+"&limit=1");
    if(rows[0])await openTradeDocument(rows[0]);
    await loadDocs();setModule("documents");
-   setNotice(result.existing?"该订单已有此类单据，已打开原单据。":"已从订单生成 "+type+" 单据："+result.document_no);
+   setNotice(result.existing?"该订单已有此类单据，已打开原单据。":"已从订单生成 "+type+" 单据："+(rows[0]?.document_no||result.document_no));
   }catch(e){setError(e instanceof Error?e.message:"生成外贸单据失败。");}
   finally{setBusy(false);}
  }
