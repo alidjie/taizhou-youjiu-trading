@@ -15,6 +15,7 @@ export async function POST(request:NextRequest){
   if(password.length<10||password.length>200)return NextResponse.json({success:false,error:"Password must contain at least 10 characters."},{status:400});
   const now=new Date().toISOString();
   await serviceFetch(`crm_order_portal_credentials?order_id=eq.${encodeURIComponent(session.orderId)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({password_hash:hashPortalPassword(password),password_changed_at:now,failed_attempts:0,locked_until:null,updated_at:now})});
+  try{await serviceFetch("crm_order_security_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({order_id:session.orderId,event_type:"password_changed",actor_type:"customer",details:{}})});}catch(eventError){console.error("Track Order password-change event logging failed:",eventError);}
   const response=NextResponse.json({success:true,message:"Your password has been updated."});
   const {createPortalSession}=await import("@/lib/track-order/server");
   response.cookies.set(COOKIE,createPortalSession(session.orderId,false,now),{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/track-order",maxAge:60*60*12});
