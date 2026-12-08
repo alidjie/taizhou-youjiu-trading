@@ -141,10 +141,10 @@ export function escapeHtml(value: unknown) {
   })[char] || char);
 }
 
-export function createPortalSession(orderId: string, forcePasswordChange = false) {
+export function createPortalSession(orderId: string, forcePasswordChange = false, sessionVersion = "") {
   const secret = process.env.TRACK_ORDER_SESSION_SECRET;
   if (!secret) throw new TrackOrderConfigError("Missing TRACK_ORDER_SESSION_SECRET");
-  const payload = Buffer.from(JSON.stringify({ orderId, forcePasswordChange, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ orderId, forcePasswordChange, sessionVersion, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString("base64url");
   const signature = createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${signature}`;
 }
@@ -161,6 +161,6 @@ export function verifyPortalSession(value: string) {
   try {
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { orderId?: string; exp?: number };
     if (!decoded.orderId || !decoded.exp || decoded.exp < Date.now()) return null;
-    return { orderId: decoded.orderId, forcePasswordChange: Boolean((decoded as {forcePasswordChange?:boolean}).forcePasswordChange) };
+    return { orderId: decoded.orderId, forcePasswordChange: Boolean((decoded as {forcePasswordChange?:boolean}).forcePasswordChange), sessionVersion: String((decoded as {sessionVersion?:string}).sessionVersion||"") };
   } catch { return null; }
 }
