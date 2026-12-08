@@ -1,6 +1,8 @@
 "use client";
 import { FormEvent,useCallback,useEffect,useState } from "react";
 type Payment={id:string;order_id:string;payment_type:"deposit"|"balance"|"other";amount:number;currency:"USD"|"CNY";status:"pending"|"received"|"overdue"|"cancelled";due_date:string|null;received_date:string|null;reference:string|null;customer_visible_note:string|null;created_at:string};
+const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
+const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const money=(n:number,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:2}).format(Number(n||0));
 export default function OrderPaymentManager({accessToken,orderId}:{accessToken:string;orderId:string}){
  const [rows,setRows]=useState<Payment[]>([]);
@@ -10,7 +12,7 @@ export default function OrderPaymentManager({accessToken,orderId}:{accessToken:s
  const [draft,setDraft]=useState({payment_type:"deposit" as Payment["payment_type"],amount:"",currency:"USD" as Payment["currency"],status:"pending" as Payment["status"],due_date:"",received_date:"",reference:"",customer_visible_note:""});
  const load=useCallback(async()=>{
   setBusy(true);setError("");
-  try{const response=await fetch("/api/crm/order-payments?orderId="+encodeURIComponent(orderId),{headers:{Authorization:"Bearer "+accessToken},cache:"no-store"});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.error||"付款记录加载失败");setRows(payload.payments||[]);}
+  try{const response=await fetch(API+"/rest/v1/crm_order_payments?select=*&order_id=eq."+encodeURIComponent(orderId)+"&order=due_date.asc,created_at.asc",{headers:{apikey:KEY,Authorization:"Bearer "+accessToken},cache:"no-store"});const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload)||"付款记录加载失败");setRows(payload||[]);}
   catch(e){setError(e instanceof Error?e.message:"付款记录加载失败");}
   finally{setBusy(false);}
  },[accessToken,orderId]);
@@ -18,8 +20,8 @@ export default function OrderPaymentManager({accessToken,orderId}:{accessToken:s
  async function save(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
-   const response=await fetch("/api/crm/order-payments",{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({...draft,order_id:orderId,amount:Number(draft.amount),due_date:draft.due_date||null,received_date:draft.received_date||null})});
-   const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.error||"付款记录保存失败");
+   const response=await fetch(API+"/rest/v1/crm_order_payments",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({...draft,order_id:orderId,amount:Number(draft.amount),due_date:draft.due_date||null,received_date:draft.status==="received"?(draft.received_date||new Date().toISOString().slice(0,10)):null,created_by:undefined})});
+   const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload)||"付款记录保存失败");
    setDraft({payment_type:"deposit",amount:"",currency:"USD",status:"pending",due_date:"",received_date:"",reference:"",customer_visible_note:""});
    setNotice("付款节点已保存。");await load();
   }catch(e){setError(e instanceof Error?e.message:"付款记录保存失败");}
@@ -28,8 +30,8 @@ export default function OrderPaymentManager({accessToken,orderId}:{accessToken:s
  async function updateStatus(row:Payment,status:Payment["status"]){
   setBusy(true);setError("");setNotice("");
   try{
-   const response=await fetch("/api/crm/order-payments",{method:"PATCH",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({id:row.id,order_id:orderId,status,due_date:row.due_date,received_date:status==="received"?(row.received_date||new Date().toISOString().slice(0,10)):null,reference:row.reference,customer_visible_note:row.customer_visible_note})});
-   const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.error||"付款状态更新失败");
+   const response=await fetch(API+"/rest/v1/crm_order_payments?id=eq."+encodeURIComponent(row.id)+"&order_id=eq."+encodeURIComponent(orderId),{method:"PATCH",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({status,due_date:row.due_date,received_date:status==="received"?(row.received_date||new Date().toISOString().slice(0,10)):null,reference:row.reference,customer_visible_note:row.customer_visible_note,updated_at:new Date().toISOString()})});
+   const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload)||"付款状态更新失败");
    setNotice("付款状态已更新。");await load();
   }catch(e){setError(e instanceof Error?e.message:"付款状态更新失败");}
   finally{setBusy(false);}
