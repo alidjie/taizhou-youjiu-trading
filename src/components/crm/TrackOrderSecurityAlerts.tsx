@@ -32,7 +32,7 @@ export default function TrackOrderSecurityAlerts({accessToken}:{accessToken:stri
  if(!alert)return null;
  const message=alert.event_type==="login_locked"?"Customer Track Order account locked after 3 failed login attempts.":alert.event_type==="password_reset_requested"?"Customer requested a Track Order password reset.":"Customer successfully reset the Track Order password.";
  return <>
-  <div className="fixed left-3 right-3 top-3 z-[120] rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 shadow-xl md:hidden" role="alert">
+  <div className="fixed left-3 right-3 top-3 z-[120] animate-pulse rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 shadow-xl md:hidden" role="alert">
    <div className="flex items-start justify-between gap-3"><div><strong>Track Order Security Alert</strong><p className="mt-1">{message}</p><p className="mt-1 text-xs">{alert.order_no} · {alert.commercial_invoice_no}</p></div><button type="button" onClick={()=>setAlert(null)} aria-label="Dismiss alert" className="font-bold">×</button></div>
   </div>
   <div className="fixed bottom-5 right-5 z-[120] hidden w-[360px] rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-2xl md:block" role="alert">
