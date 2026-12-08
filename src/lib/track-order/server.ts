@@ -106,6 +106,35 @@ export async function sendTrackOrderEmail(to: string, subject: string, html: str
   return result.id;
 }
 
+export async function notifyOrderOwner(orderId: string, eventType: string, details: Record<string, unknown> = {}) {
+  try {
+    const orders = await serviceFetch<Array<{id:string;order_no:string;commercial_invoice_no:string;owner_id:string}>>(
+      `crm_orders?select=id,order_no,commercial_invoice_no,owner_id&id=eq.${encodeURIComponent(orderId)}&limit=1`,
+    );
+    const order = orders[0];
+    if (!order) return false;
+    const profiles = await serviceFetch<Array<{email:string;full_name:string}>>(
+      `crm_user_profiles?select=email,full_name&user_id=eq.${encodeURIComponent(order.owner_id)}&is_active=eq.true&limit=1`,
+    );
+    const owner = profiles[0];
+    if (!owner?.email) return false;
+    const descriptions: Record<string,string> = {
+      login_locked: "The customer Track Order account has been locked after three unsuccessful login attempts.",
+      password_reset_requested: "The customer has requested a Track Order password reset.",
+      password_reset_completed: "The customer has successfully reset the Track Order password.",
+    };
+    const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>YOUJIU Track Order Security Alert</h2><p>${escapeHtml(descriptions[eventType]||"A security event occurred in the customer Track Order portal.")}</p><p><strong>Internal Order No.:</strong> ${escapeHtml(order.order_no)}</p><p><strong>Commercial Invoice No.:</strong> ${escapeHtml(order.commercial_invoice_no)}</p><p>Please review this event in CRM. Do not share internal order notes or credentials with the customer.</p></div>`;
+    await sendTrackOrderEmail(owner.email,"YOUJIU CRM – Track Order Security Alert",html);
+    await serviceFetch(`crm_order_security_events?order_id=eq.${encodeURIComponent(orderId)}&event_type=eq.${encodeURIComponent(eventType)}&notified_owner_at=is.null`,{
+      method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({notified_owner_at:new Date().toISOString()})
+    });
+    return true;
+  } catch (error) {
+    console.error("Track Order owner notification failed:",error);
+    return false;
+  }
+}
+
 export function escapeHtml(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
