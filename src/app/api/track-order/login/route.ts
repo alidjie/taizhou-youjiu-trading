@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const COOKIE = "youjiu_track_order";
 
 type OrderRow = { id:string; commercial_invoice_no:string };
-type Credential = { password_hash:string; failed_attempts:number; locked_until:string|null; password_changed_at:string|null };
+type Credential = { password_hash:string; failed_attempts:number; locked_until:string|null; password_changed_at:string|null; updated_at:string };
 
 export async function POST(request:NextRequest) {
   try {
@@ -40,7 +40,7 @@ export async function POST(request:NextRequest) {
     await serviceFetch(`crm_order_portal_credentials?order_id=eq.${encodeURIComponent(order.id)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({failed_attempts:0,locked_until:null,last_login_at:now,updated_at:now})});
     await serviceFetch("crm_order_security_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({order_id:order.id,event_type:"login_succeeded",actor_type:"customer",details:{}})});
     const response = NextResponse.json({success:true,forcePasswordChange:!credential.password_changed_at});
-    response.cookies.set(COOKIE,createPortalSession(order.id,!credential.password_changed_at),{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/track-order",maxAge:60*60*12});
+    response.cookies.set(COOKIE,createPortalSession(order.id,!credential.password_changed_at,now),{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/track-order",maxAge:60*60*12});
     return response;
   } catch(error) {
     const status = error instanceof TrackOrderConfigError ? 503 : 500;
