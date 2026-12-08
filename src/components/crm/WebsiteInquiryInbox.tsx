@@ -68,7 +68,21 @@ export default function WebsiteInquiryInbox({accessToken,userId}:{accessToken:st
     country:item.country||"Unknown",owner_id:userId,source:"website_inquiry",source_inquiry_id:item.id,
     status:"prospect",tags:["website-inquiry"],notes:noteParts.join("\n")
    })});
-   if(!response.ok)throw new Error(await response.text()||"创建 CRM 客户失败。");
+   if(!response.ok){
+    const detail=await response.text();
+    if(response.status===409||detail.includes("23505")||detail.toLowerCase().includes("duplicate key")){
+     const retry=await fetch(API+"/rest/v1/crm_customers?select=id,company_name,source_inquiry_id&source_inquiry_id=eq."+encodeURIComponent(item.id)+"&limit=1",{headers,cache:"no-store"});
+     if(retry.ok){
+      const existingRows=await retry.json() as Array<{id:string;company_name:string;source_inquiry_id:string}>;
+      if(existingRows[0]){
+       setLinks(current=>[...current.filter(row=>row.source_inquiry_id!==item.id),existingRows[0]]);
+       setNotice("该询盘已由另一操作请求创建关联客户："+existingRows[0].company_name+"。未重复创建。");
+       return;
+      }
+     }
+    }
+    throw new Error(detail||"创建 CRM 客户失败。");
+   }
    const rows=await response.json() as Array<{id:string;company_name:string;source_inquiry_id:string}>;
    const customer=rows[0];
    if(!customer)throw new Error("客户已提交，但未返回 CRM 客户记录。请刷新并检查是否已关联。");
