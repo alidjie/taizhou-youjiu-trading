@@ -51,11 +51,23 @@ function ProductImage({ product, className = "" }: { product: Product; className
   </div>;
 }
 
-function SelectFilter({ label, value, onChange, options, placeholder }: {
-  label: string; value: string; onChange: (value: string) => void; options: Array<string | { value: string; label: string }>; placeholder: string;
+function FilterIcon({ type }: { type: "category" | "power" | "battery" | "tire" | "speed" | "range" }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 shrink-0 text-[#a3e635]" {...common}>
+    {type === "category" && <><rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/></>}
+    {type === "power" && <path d="m13.2 2.8-8 10.1h6l-.4 8.3 8-10.1h-6z"/>}
+    {type === "battery" && <><rect x="4" y="7" width="15" height="10" rx="2"/><path d="M21 10v4M8 10v4m4-4v4"/></>}
+    {type === "tire" && <><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.3"/><path d="m12 3.5 0 2m8.5 6.5h-2M12 20.5v-2M3.5 12h2"/></>}
+    {type === "speed" && <><path d="M4 17a9 9 0 1 1 16 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1"/></>}
+    {type === "range" && <><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h3a3 3 0 0 0 3-3v-3a3 3 0 0 1 3-3h1"/></>}
+  </svg>;
+}
+
+function SelectFilter({ label, type, value, onChange, options, placeholder }: {
+  label: string; type: "category" | "power" | "battery" | "tire" | "speed" | "range"; value: string; onChange: (value: string) => void; options: Array<string | { value: string; label: string }>; placeholder: string;
 }) {
   return <label className="block">
-    <span className="mb-2 block text-[10px] font-extrabold uppercase tracking-[.14em] text-slate-400">{label}</span>
+    <span className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.14em] text-slate-400"><FilterIcon type={type}/>{label}</span>
     <select value={value} onChange={event => onChange(event.target.value)} className="w-full rounded-md border border-white/10 bg-[#0d1a2a] px-3 py-3 text-sm text-slate-100 outline-none transition focus:border-[#a3e635] focus:ring-2 focus:ring-[#a3e635]/20">
       <option value="all">{placeholder}</option>
       {options.map(option => typeof option === "string" ? <option key={option} value={option}>{option}</option> : <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -73,6 +85,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(0);
   const [historyReady, setHistoryReady] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -118,9 +131,14 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
     setSpeed("all"); setRange("all"); setSearch("");
   };
 
+  useEffect(() => {
+    setHistoryIndex(current => history.length ? Math.min(current, history.length - 1) : 0);
+  }, [history.length]);
+
   const clearHistory = () => {
     window.localStorage.removeItem(HISTORY_KEY);
     setHistory([]);
+    setHistoryIndex(0);
   };
 
   return <section className="container pb-20 pt-12">
@@ -136,12 +154,12 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
           <button type="button" onClick={clearFilters} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#a3e635]">Reset</button>
         </div>
         <div className="space-y-5">
-          <SelectFilter label="Product category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder="All categories" />
-          <SelectFilter label="Power" value={power} onChange={setPower} options={options.power} placeholder="Any power" />
-          <SelectFilter label="Battery" value={battery} onChange={setBattery} options={options.battery} placeholder="Any battery" />
-          <SelectFilter label="Tire size" value={tire} onChange={setTire} options={options.tire} placeholder="Any tire size" />
-          <SelectFilter label="Max speed" value={speed} onChange={setSpeed} options={options.speed} placeholder="Any max speed" />
-          <SelectFilter label="Range" value={range} onChange={setRange} options={options.range} placeholder="Any range" />
+          <SelectFilter label="Product category" type="category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder="All categories" />
+          <SelectFilter label="Power" type="power" value={power} onChange={setPower} options={options.power} placeholder="Any power" />
+          <SelectFilter label="Battery" type="battery" value={battery} onChange={setBattery} options={options.battery} placeholder="Any battery" />
+          <SelectFilter label="Tire size" type="tire" value={tire} onChange={setTire} options={options.tire} placeholder="Any tire size" />
+          <SelectFilter label="Max speed" type="speed" value={speed} onChange={setSpeed} options={options.speed} placeholder="Any max speed" />
+          <SelectFilter label="Range" type="range" value={range} onChange={setRange} options={options.range} placeholder="Any range" />
         </div>
         <div className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-500">Filter values are generated from the technical specifications of published CRM products.</div>
 
@@ -154,16 +172,27 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
             {history.length > 0 && <button type="button" onClick={clearHistory} className="text-[10px] font-semibold text-slate-400 underline underline-offset-4 hover:text-[#a3e635]">Clear</button>}
           </div>
           {!historyReady ? <p className="text-xs text-slate-500">Loading browsing history…</p> : history.length > 0 ? (
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-              {history.map(item => <Link key={item.id} href={`/products/${item.category}/${item.slug}`} className="group flex items-center gap-3 rounded-md border border-white/10 bg-white/[.03] p-2 transition hover:border-[#a3e635]/50">
-                <div className="h-12 w-14 shrink-0 overflow-hidden rounded bg-[#101c2b]">
-                  {(item.hero_image || item.image) ? <img src={item.hero_image || item.image || ""} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[8px] font-bold text-slate-600">YOUJIU</div>}
+            <div className="rounded-lg border border-white/10 bg-white/[.03] p-2.5">
+              {(() => {
+                const item = history[historyIndex];
+                return <Link href={`/products/${item.category}/${item.slug}`} className="group flex min-h-[68px] items-center gap-3">
+                  <div className="h-14 w-16 shrink-0 overflow-hidden rounded bg-[#101c2b]">
+                    {(item.hero_image || item.image) ? <img src={item.hero_image || item.image || ""} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-[8px] font-bold text-slate-600">YOUJIU</div>}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="line-clamp-2 text-xs font-semibold text-slate-200 group-hover:text-[#a3e635]">{item.name}</div>
+                    <div className="mt-1 truncate text-[9px] uppercase tracking-wider text-slate-500">{item.model_code || item.category.replace(/-/g, " ")}</div>
+                    <div className="mt-1 text-[9px] font-bold tracking-wider text-[#a3e635]">VIEW PRODUCT ↗</div>
+                  </div>
+                </Link>;
+              })()}
+              <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2">
+                <span className="text-[10px] tabular-nums text-slate-500">{historyIndex + 1} / {history.length}</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" aria-label="Previous recently viewed product" disabled={history.length < 2} onClick={() => setHistoryIndex(current => (current - 1 + history.length) % history.length)} className="flex h-7 w-7 items-center justify-center rounded border border-white/10 text-slate-300 transition hover:border-[#a3e635]/60 hover:text-[#a3e635] disabled:opacity-30">‹</button>
+                  <button type="button" aria-label="Next recently viewed product" disabled={history.length < 2} onClick={() => setHistoryIndex(current => (current + 1) % history.length)} className="flex h-7 w-7 items-center justify-center rounded border border-white/10 text-slate-300 transition hover:border-[#a3e635]/60 hover:text-[#a3e635] disabled:opacity-30">›</button>
                 </div>
-                <div className="min-w-0">
-                  <div className="line-clamp-2 text-xs font-semibold text-slate-200 group-hover:text-[#a3e635]">{item.name}</div>
-                  <div className="mt-1 truncate text-[9px] uppercase tracking-wider text-slate-500">{item.model_code || item.category.replace(/-/g, " ")}</div>
-                </div>
-              </Link>)}
+              </div>
             </div>
           ) : <p className="rounded-md border border-dashed border-white/10 bg-white/[.02] px-3 py-3 text-xs leading-5 text-slate-500">No products viewed yet. Open any product details and it will appear here automatically.</p>}
         </div>
