@@ -29,13 +29,12 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [forceChange,setForceChange]=useState(false);
 
   async function loadPortal(){
     const response=await fetch("/api/track-order/session",{cache:"no-store"});
     const payload=await response.json();
     if(!response.ok||!payload.success)throw new Error(payload.error||"Please sign in to continue.");
-    setData(payload as PortalData);setForceChange(Boolean(payload.forcePasswordChange));
+    setData(payload as PortalData);
     setMode(payload.forcePasswordChange?"change":"portal");
   }
   useEffect(()=>{
