@@ -43,6 +43,7 @@ create table if not exists public.crm_order_portal_credentials (
   failed_attempts smallint not null default 0 check (failed_attempts between 0 and 3),
   locked_until timestamptz,
   password_changed_at timestamptz,
+  initial_password_sent_at timestamptz,
   last_login_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -65,7 +66,7 @@ create table if not exists public.crm_order_security_events (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.crm_orders(id) on delete cascade,
   event_type text not null check (event_type in (
-    'login_locked','password_reset_requested','password_reset_completed','login_succeeded'
+    'login_locked','password_reset_requested','password_reset_completed','login_succeeded','initial_password_issued'
   )),
   actor_type text not null default 'customer' check (actor_type in ('customer','system','admin')),
   details jsonb not null default '{}'::jsonb,
