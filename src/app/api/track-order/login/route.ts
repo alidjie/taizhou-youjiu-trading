@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createPortalSession, requireTrackOrderConfig, serviceFetch, TrackOrderConfigError, verifyPortalPassword } from "@/lib/track-order/server";
+import { createPortalSession, requireTrackOrderConfig, serviceFetch, TrackOrderConfigError, verifyPortalPassword, notifyOrderOwner } from "@/lib/track-order/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
