@@ -13,14 +13,21 @@ export async function POST(request: NextRequest) {
     const token = match?.[1]?.trim() || body.accessToken?.trim();
     if (!token) return NextResponse.json({ error: "翻译请求未收到登录凭证。请退出 YOUJIU 后台重新登录，再重试。" }, { status: 401 });
 
-    const adminResponse = await fetch(`${SUPABASE_URL}/rest/v1/cms_admins?select=user_id&limit=1`, {
+    const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
       cache: "no-store"
     });
-    if (adminResponse.status === 401) return NextResponse.json({ error: "Supabase 登录凭证已失效。请在主后台退出后重新登录，再试一次。" }, { status: 401 });
-    if (!adminResponse.ok) return NextResponse.json({ error: `无法验证 CMS 管理员权限（Supabase HTTP ${adminResponse.status}）。` }, { status: 403 });
-    const admins = await adminResponse.json() as Array<{ user_id: string }>;
-    if (!admins.length) return NextResponse.json({ error: "当前登录账号没有 YOUJIU CMS 管理员权限。" }, { status: 403 });
+    if (userResponse.status === 401) return NextResponse.json({ error: "Supabase 登录凭证已失效。请重新登录 CRM 后再试一次。" }, { status: 401 });
+    if (!userResponse.ok) return NextResponse.json({ error: `无法验证 CRM 登录身份（Supabase HTTP ${userResponse.status}）。` }, { status: 401 });
+    const user = await userResponse.json() as { id?: string };
+    if (!user.id) return NextResponse.json({ error: "CRM 登录身份无效，请重新登录。" }, { status: 401 });
+    const profileResponse = await fetch(`${SUPABASE_URL}/rest/v1/crm_user_profiles?select=role,is_active&user_id=eq.${encodeURIComponent(user.id)}&limit=1`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+      cache: "no-store"
+    });
+    if (!profileResponse.ok) return NextResponse.json({ error: "无法验证 CRM 管理员权限。" }, { status: 403 });
+    const profiles = await profileResponse.json() as Array<{ role: string; is_active: boolean }>;
+    if (!profiles[0] || profiles[0].role !== "admin" || !profiles[0].is_active) return NextResponse.json({ error: "当前账号没有有效的 CRM 管理员权限。" }, { status: 403 });
 
     const locale = body.locale || "";
     if (!localeNames[locale]) return NextResponse.json({ error: "Unsupported target language." }, { status: 400 });
