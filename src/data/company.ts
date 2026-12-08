@@ -26,8 +26,7 @@ export const navigationMenu = [
   { name: "Products", href: "/products" },
   { name: "Blog", href: "/blog" },
   { name: "FAQ", href: "/faq" },
-  { name: "Manufacturing", href: "/about" },
-  { name: "About", href: "/about" },
+  { name: "Track Order", href: "/about" },
   { name: "Contact", href: "/contact" },
   { name: "Get a Quote", href: "/inquiry" }
 ];
