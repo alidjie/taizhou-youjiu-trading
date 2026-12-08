@@ -6,11 +6,12 @@ import FAQManager from "../admin/FAQManager";
 import ImageMigrationManager from "../admin/ImageMigrationManager";
 import VisitorMonitor from "../admin/VisitorMonitor";
 import TranslationManager from "./TranslationManager";
+import WebsiteInquiryInbox from "./WebsiteInquiryInbox";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 
-type Tab = "content" | "blog" | "faqs" | "translations" | "images" | "visitors";
+type Tab = "content" | "blog" | "faqs" | "translations" | "inquiries" | "images" | "visitors";
 type ContentBlock = { key:string; page:string; label:string; content:Record<string,unknown>; published:boolean; sort_order:number; updated_at?:string };
 
 const contentLabels:Record<string,string> = {
@@ -20,7 +21,7 @@ const contentLabels:Record<string,string> = {
   secondary_label:"次按钮文字", secondary_href:"次按钮链接", image_url:"图片 URL"
 };
 
-export default function WebsiteContentHub({accessToken,onOpenProducts}:{accessToken:string;onOpenProducts:()=>void}) {
+export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{accessToken:string;userId:string;onOpenProducts:()=>void}) {
   const [tab,setTab]=useState<Tab>("content");
   const [blocks,setBlocks]=useState<ContentBlock[]>([]);
   const [selectedKey,setSelectedKey]=useState("");
@@ -73,6 +74,7 @@ export default function WebsiteContentHub({accessToken,onOpenProducts}:{accessTo
     {id:"blog",label:"Blog",desc:"文章编辑、图片、SEO 与发布"},
     {id:"faqs",label:"FAQ",desc:"常见问题、来源核实与审核发布"},
     {id:"translations",label:"多语言",desc:"AI 翻译、人工校对与多语言发布"},
+    {id:"inquiries",label:"网站询盘",desc:"询盘处理、状态跟进与转入 CRM 客户"},
     {id:"images",label:"图片迁移",desc:"旧图片迁移与整理工具"},
     {id:"visitors",label:"网站访客",desc:"访问行为与实时访客监控"}
   ];
@@ -83,7 +85,7 @@ export default function WebsiteContentHub({accessToken,onOpenProducts}:{accessTo
         <div><div className="text-[10px] font-black tracking-[.22em] text-[#A3E635]">WEBSITE ADMINISTRATION</div><h2 className="mt-2 text-2xl font-black">网站内容与发布中心</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">网站内容统一由 CRM 管理。产品继续使用产品库维护，页面文案、Blog、FAQ、图片迁移和访客数据在此集中处理。</p></div>
         <button type="button" onClick={onOpenProducts} className="rounded-lg bg-[#A3E635] px-4 py-2.5 text-sm font-black text-[#07111F]">打开产品管理</button>
       </div>
-      <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">{tabs.map(item=><button key={item.id} type="button" onClick={()=>setTab(item.id)} className={"rounded-lg border p-3 text-left transition "+(tab===item.id?"border-[#A3E635] bg-[#A3E635]/10":"border-white/10 bg-white/5 hover:bg-white/10")}><div className={"text-sm font-bold "+(tab===item.id?"text-[#A3E635]":"text-white")}>{item.label}</div><div className="mt-1 text-[11px] leading-4 text-slate-400">{item.desc}</div></button>)}</div>
+      <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{tabs.map(item=><button key={item.id} type="button" onClick={()=>setTab(item.id)} className={"rounded-lg border p-3 text-left transition "+(tab===item.id?"border-[#A3E635] bg-[#A3E635]/10":"border-white/10 bg-white/5 hover:bg-white/10")}><div className={"text-sm font-bold "+(tab===item.id?"text-[#A3E635]":"text-white")}>{item.label}</div><div className="mt-1 text-[11px] leading-4 text-slate-400">{item.desc}</div></button>)}</div>
     </div>
     {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice&&<div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
@@ -97,6 +99,7 @@ export default function WebsiteContentHub({accessToken,onOpenProducts}:{accessTo
     {tab==="blog"&&<BlogManager accessToken={accessToken}/>}
     {tab==="faqs"&&<FAQManager accessToken={accessToken}/>}
     {tab==="translations"&&<TranslationManager accessToken={accessToken}/> }
+    {tab==="inquiries"&&<WebsiteInquiryInbox accessToken={accessToken} userId={userId}/> }
     {tab==="images"&&<ImageMigrationManager accessToken={accessToken}/>}
     {tab==="visitors"&&<VisitorMonitor accessToken={accessToken}/>}
   </section>;
