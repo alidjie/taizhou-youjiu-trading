@@ -2,6 +2,10 @@
 -- Each row is a payment milestone; customer-facing API exposes only safe fields.
 begin;
 
+-- Separate customer-visible delivery updates from internal CRM notes.
+alter table public.crm_order_updates
+  add column if not exists customer_visible boolean not null default false;
+
 create table if not exists public.crm_order_payments (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.crm_orders(id) on delete cascade,
