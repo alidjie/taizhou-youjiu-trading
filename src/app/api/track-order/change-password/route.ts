@@ -15,7 +15,7 @@ export async function POST(request:NextRequest){
   await serviceFetch(`crm_order_portal_credentials?order_id=eq.${encodeURIComponent(session.orderId)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({password_hash:hashPortalPassword(password),password_changed_at:now,failed_attempts:0,locked_until:null,updated_at:now})});
   const response=NextResponse.json({success:true,message:"Your password has been updated."});
   const {createPortalSession}=await import("@/lib/track-order/server");
-  response.cookies.set(COOKIE,createPortalSession(session.orderId,false),{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/track-order",maxAge:60*60*12});
+  response.cookies.set(COOKIE,createPortalSession(session.orderId,false,now),{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/track-order",maxAge:60*60*12});
   return response;
  }catch(error){
   const status=error instanceof TrackOrderConfigError?503:500;
