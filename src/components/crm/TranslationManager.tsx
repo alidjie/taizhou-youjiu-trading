@@ -64,7 +64,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       } else if (entityType === "blog") {
         const sourceRecord = blogOptions.find(post => post.id === entityId);
         if (!sourceRecord) throw new Error("请选择一个有效的 Blog 文章。");
-        const response = await fetch(`${API}/rest/v1/blog_posts?select=content&id=eq.${encodeURIComponent(entityId)}&limit=1`, { headers: { apikey: KEY, Authorization: `Bearer ${token}` } });
+        const response = await fetch(`${API}/rest/v1/blog_posts?select=content&id=eq.${encodeURIComponent(entityId)}&limit=1`, { headers: { apikey: KEY, Authorization: `Bearer ${accessToken}` } });
         if (!response.ok) throw new Error(await response.text());
         const articleRows = await response.json();
         if (!articleRows.length) throw new Error("没有找到该 Blog 正文。");
@@ -77,7 +77,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         const table = entityType === "site_content" ? "site_content" : "products";
         const select = entityType === "site_content" ? "content" : "name,model_code,short_description,description,specifications,features,certifications,seo_title,seo_description";
         const filter = entityType === "site_content" ? `key=eq.${encodeURIComponent(entityId)}` : `id=eq.${encodeURIComponent(entityId)}`;
-        const response = await fetch(`${API}/rest/v1/${table}?select=${select}&${filter}&limit=1`, { headers: { apikey: KEY, Authorization: `Bearer ${token}` } });
+        const response = await fetch(`${API}/rest/v1/${table}?select=${select}&${filter}&limit=1`, { headers: { apikey: KEY, Authorization: `Bearer ${accessToken}` } });
         if (!response.ok) throw new Error(await response.text());
         const records = await response.json();
         if (!records.length) throw new Error("没有找到该内容。请核对内容 ID，或直接在左侧粘贴英文 JSON。");
@@ -149,9 +149,9 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
           <label className="text-xs font-bold">AI 翻译结果（可直接人工修改）<textarea rows={20} dir={locale==="ar"?"rtl":"auto"} value={translated} onChange={e=>setTranslated(e.target.value)} placeholder="点击“AI 自动翻译”后显示结果" className="block w-full mt-2 border p-3 font-mono text-xs leading-5"/></label>
         </div>
         <div className="flex flex-wrap gap-3 mt-5">
-          <button disabled={busy||!token} onClick={translate} className="bg-[#101923] text-white px-5 py-3 text-xs font-bold disabled:opacity-40">{busy?"处理中...":"AI 自动翻译"}</button>
-          <button disabled={busy||!translated||!token} onClick={()=>save(false)} className="border border-slate-300 px-5 py-3 text-xs font-bold disabled:opacity-40">保存为草稿</button>
-          <button disabled={busy||!translated||!token} onClick={()=>save(true)} className="bg-[#b8ed36] text-[#101923] px-5 py-3 text-xs font-black disabled:opacity-40">人工校对完成，发布</button>
+          <button disabled={busy||!accessToken} onClick={translate} className="bg-[#101923] text-white px-5 py-3 text-xs font-bold disabled:opacity-40">{busy?"处理中...":"AI 自动翻译"}</button>
+          <button disabled={busy||!translated||!accessToken} onClick={()=>save(false)} className="border border-slate-300 px-5 py-3 text-xs font-bold disabled:opacity-40">保存为草稿</button>
+          <button disabled={busy||!translated||!accessToken} onClick={()=>save(true)} className="bg-[#b8ed36] text-[#101923] px-5 py-3 text-xs font-black disabled:opacity-40">人工校对完成，发布</button>
           <span className="self-center text-xs text-slate-500">当前状态：{status==="published"?"已发布":"草稿"}</span>
         </div>
         {message&&<p role="status" className="text-sm text-emerald-700 mt-4">{message}</p>}
