@@ -31,10 +31,7 @@ export async function POST(request:NextRequest) {
         method:"POST",body:JSON.stringify({p_order_id:order.id})
       });
       if (result.locked) {
-        try {
-          const origin = new URL(request.url).origin;
-          await fetch(origin+"/api/track-order/notify-owner",{method:"POST",headers:{"Content-Type":"application/json","x-track-order-internal":process.env.TRACK_ORDER_SESSION_SECRET||""},body:JSON.stringify({orderId:order.id,eventType:"login_locked"})});
-        } catch {}
+        await notifyOrderOwner(order.id,"login_locked");
         return NextResponse.json({success:false,error:"Your access is locked for 30 minutes after three unsuccessful attempts. You can restore access earlier using the password reset email.",lockedUntil:result.locked_until},{status:423});
       }
       return NextResponse.json({success:false,error:`The login details are incorrect. ${Math.max(0,3-result.attempts)} attempt(s) remaining.`},{status:401});
