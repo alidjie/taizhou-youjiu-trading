@@ -86,3 +86,105 @@ revoke all on public.crm_order_portal_reset_tokens from anon, authenticated;
 revoke all on public.crm_order_security_events from anon, authenticated;
 
 commit;
+
+
+-- Keep a single canonical invoice number on the order. Existing values remain
+-- editable by authorized CRM users; uniqueness is enforced case-insensitively.
+create or replace function public.crm_set_order_commercial_invoice_no()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if new.commercial_invoice_no is null or btrim(new.commercial_invoice_no) = '' then
+    new.commercial_invoice_no := 'INV-' || new.order_no;
+  end if;
+  new.commercial_invoice_no := upper(btrim(new.commercial_invoice_no));
+  return new;
+end;
+$function$;
+
+drop trigger if exists trg_crm_orders_commercial_invoice_no on public.crm_orders;
+create trigger trg_crm_orders_commercial_invoice_no
+before insert or update of order_no, commercial_invoice_no
+on public.crm_orders
+for each row execute function public.crm_set_order_commercial_invoice_no();
+
+-- CI, PI and PL must all carry the exact same customer-facing invoice number.
+create or replace function public.crm_sync_trade_document_invoice_no()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+declare v_invoice_no text;
+begin
+  if upper(new.document_type) in ('CI','PI','PL') then
+    select o.commercial_invoice_no
+      into v_invoice_no
+      from public.crm_orders o
+     where o.id = new.order_id;
+    if v_invoice_no is null then
+      raise exception 'Order Commercial Invoice No. is required before creating trade documents';
+    end if;
+    new.document_no := v_invoice_no;
+    new.document_type := upper(new.document_type);
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists trg_crm_trade_documents_invoice_no on public.crm_trade_documents;
+create trigger trg_crm_trade_documents_invoice_no
+before insert or update of order_id, document_type, document_no
+on public.crm_trade_documents
+for each row execute function public.crm_sync_trade_document_invoice_no();
+
+-- Atomic failed-login counter. Only trusted server-side code may invoke it.
+create or replace function public.crm_track_order_failed_login(p_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare v_row public.crm_order_portal_credentials%rowtype;
+begin
+  select * into v_row
+    from public.crm_order_portal_credentials
+   where order_id = p_order_id
+   for update;
+
+  if not found then
+    return jsonb_build_object('attempts', 0, 'locked', false, 'locked_until', null);
+  end if;
+
+  if v_row.locked_until is not null and v_row.locked_until > now() then
+    return jsonb_build_object('attempts', 3, 'locked', true, 'locked_until', v_row.locked_until);
+  end if;
+
+  update public.crm_order_portal_credentials
+     set failed_attempts = case when locked_until is not null and locked_until <= now() then 1 else least(failed_attempts + 1, 3) end,
+         locked_until = case
+           when (case when locked_until is not null and locked_until <= now() then 1 else least(failed_attempts + 1, 3) end) >= 3
+             then now() + interval '30 minutes'
+           else null
+         end,
+         updated_at = now()
+   where order_id = p_order_id
+   returning * into v_row;
+
+  if v_row.failed_attempts = 3 and (v_row.locked_until is not null) then
+    insert into public.crm_order_security_events(order_id, event_type, actor_type, details)
+    values (p_order_id, 'login_locked', 'system',
+      jsonb_build_object('lockout_minutes', 30, 'failed_attempts', 3));
+  end if;
+
+  return jsonb_build_object(
+    'attempts', v_row.failed_attempts,
+    'locked', v_row.locked_until is not null and v_row.locked_until > now(),
+    'locked_until', v_row.locked_until
+  );
+end;
+$function$;
+
+revoke all on function public.crm_track_order_failed_login(uuid) from public, anon, authenticated;
+grant execute on function public.crm_track_order_failed_login(uuid) to service_role;
