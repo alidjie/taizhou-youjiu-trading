@@ -48,7 +48,7 @@ export async function GET(request:NextRequest) {
   }
 }
 
-export async function DELETE(request:NextRequest) {
+export async function DELETE() {
   const response=NextResponse.json({success:true});
   response.cookies.set(COOKIE,"",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/track-order",maxAge:0});
   return response;
