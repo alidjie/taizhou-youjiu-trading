@@ -85,7 +85,9 @@ Product authoring remains in the CRM Products module; Website Administration pro
 - Three failed logins trigger a 30-minute lockout. A single-use reset link expires after 30 minutes; reset requests are rate-limited and previous unused links are invalidated.
 - Sessions use HttpOnly/Secure/SameSite cookies, HMAC signatures, and credential-version checks so password changes revoke previous sessions.
 - CRM order details show the canonical Commercial Invoice No., allow credential issuance, manage payment milestones, and poll security events for desktop/mobile alerts. Sales-owner email alerts use the owner email stored in CRM.
-- New migrations: `202612080004_track_order_payment_ledger.sql` (payment ledger and customer-visible progress flag) and `202612080005_track_order_atomic_password_reset.sql` (single-use reset transaction). These migrations are drafted only and must be applied in order after review.
+- First-login password change is enforced by the session API itself; order, payment, shipping, and recommendation data are not returned until the customer changes the initial password.
+- Only CRM administrators can change order status or delete orders. Sales users can update delivery progress and customer-visible updates on their own orders; the database trigger enforces the status restriction.
+- New migrations: `202612080004_track_order_payment_ledger.sql` (payment ledger and customer-visible progress flag), `202612080005_track_order_atomic_password_reset.sql` (single-use reset transaction), and `202612080006_crm_order_status_admin_only.sql` (database-enforced admin-only order status changes and delete permissions). These migrations are drafted only and must be applied in order after review.
 - Required Vercel server environment variables: `SUPABASE_SERVICE_ROLE_KEY`, `TRACK_ORDER_SESSION_SECRET`, `TRACK_ORDER_TOKEN_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; existing `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` must remain configured. Verify the Resend sender domain before enabling customer emails.
 
 ### Phase 4 — Retirement and verification
@@ -103,6 +105,7 @@ Product authoring remains in the CRM Products module; Website Administration pro
 3. `202612080003_crm_admin_role_content_policies.sql` — CRM admin role replaces legacy CMS membership checks while retaining `cms_admins`.
 4. `202612080004_track_order_payment_ledger.sql` — payment milestones and customer-visible progress control.
 5. `202612080005_track_order_atomic_password_reset.sql` — atomic one-time password reset.
+6. `202612080006_crm_order_status_admin_only.sql` — administrator-only order status changes and order deletion.
 
 Apply only after reviewing current live schema and confirming migration 0001 is already applied or safely idempotent. Back up database first. Do not run duplicate data backfills blindly.
 
@@ -125,7 +128,8 @@ Apply only after reviewing current live schema and confirming migration 0001 is 
 - [ ] Website inquiry inbox loads, updates status, and converts an inquiry to a CRM customer without duplicate conversion.
 - [ ] Image migration and visitor monitoring load with the CRM access token.
 - [ ] Existing CRM Products remains unchanged and reachable.
-- [ ] Track Order login, first-login password change, lockout, reset request, single-use reset confirmation, session revocation, order progress, payments, shipping fields, and recommended product links pass end-to-end tests.
+- [ ] Track Order login, first-login password change (including API-level data withholding), lockout, reset request, single-use reset confirmation, session revocation, order progress, payments, shipping fields, and recommended product links pass end-to-end tests.
+- [ ] Sales users cannot change order status or delete orders through either CRM UI or direct API; administrators retain those permissions.
 - [ ] CRM payment milestones appear correctly in the customer portal; internal payment references and internal progress updates are never exposed.
 - [ ] CRM security alerts appear for the assigned sales owner/admin and email notifications are delivered to the CRM owner email.
 - [ ] No public page, SEO URL, or published content is changed by the integration.
