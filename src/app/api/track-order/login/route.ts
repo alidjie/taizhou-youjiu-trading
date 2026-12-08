@@ -34,7 +34,7 @@ export async function POST(request:NextRequest) {
         await notifyOrderOwner(order.id,"login_locked");
         return NextResponse.json({success:false,error:"Your access is locked for 30 minutes after three unsuccessful attempts. You can restore access earlier using the password reset email.",lockedUntil:result.locked_until},{status:423});
       }
-      return NextResponse.json({success:false,error:`The login details are incorrect. ${Math.max(0,3-result.attempts)} attempt(s) remaining.`},{status:401});
+      return NextResponse.json({success:false,error:"The login details are incorrect. Check your Commercial Invoice No. and password."},{status:401});
     }
     const now = new Date().toISOString();
     await serviceFetch(`crm_order_portal_credentials?order_id=eq.${encodeURIComponent(order.id)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({failed_attempts:0,locked_until:null,last_login_at:now,updated_at:now})});
