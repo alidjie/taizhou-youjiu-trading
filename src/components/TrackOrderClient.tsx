@@ -75,7 +75,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
       setNotice(payload.message||"Password updated.");
       setNewPassword("");setConfirmPassword("");
       if(resetToken){setMode("login");setInvoiceNo("");setPassword("");}
-      else{setForceChange(false);await loadPortal();}
+      else{await loadPortal();}
     }catch(e){setError(e instanceof Error?e.message:"Unable to update password.");}
     finally{setBusy(false);}
   }
