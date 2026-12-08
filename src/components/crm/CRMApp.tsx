@@ -5,6 +5,7 @@ import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
 import WebsiteContentHub from "./WebsiteContentHub";
+import TrackOrderSecurityAlerts from "./TrackOrderSecurityAlerts";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
 import { loadProductWorkspace, persistProductDraft } from "./products/productService";
@@ -731,6 +732,7 @@ function addQuoteLine(){
  const input="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600";
  const panel="rounded-xl border border-slate-200 bg-white p-4 sm:p-5";
  return <div className="min-h-screen bg-[#f3f6f8] text-slate-900">
+   <TrackOrderSecurityAlerts accessToken={token}/>
   {drawer&&<button aria-label="关闭菜单遮罩" onClick={()=>setDrawer(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden"/>}
   <aside className={"fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#101923] text-white transition-transform lg:translate-x-0 "+(drawer?"translate-x-0":"-translate-x-full")}>
    <div className="flex h-16 items-center justify-between border-b border-white/10 px-5"><div><div className="font-black tracking-widest">YOUJIU</div><div className="text-[10px] tracking-[.2em] text-slate-400">TRADE CRM</div></div><button onClick={()=>setDrawer(false)} className="text-slate-400 lg:hidden">✕</button></div>
