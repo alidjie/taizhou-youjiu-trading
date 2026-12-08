@@ -58,13 +58,14 @@ Product authoring remains in the CRM Products module; Website Administration pro
 - Add an admin-only Website Administration module to CRM.
 - Embed the existing Blog, FAQ, image migration, and visitor components under the CRM session.
 - Add a CRM-native page-copy editor backed by the existing `site_content` table.
+- Move multilingual translation management into the CRM session and navigation.
+- Add a website inquiry inbox with status updates and idempotence checks before conversion into CRM customer records.
 - Keep the legacy CMS routes available as a rollback path while parity is verified.
 
 ### Phase 2 — Complete CMS parity
 
-- Move translation management into the CRM session and navigation.
-- Integrate the website inquiry inbox with CRM customer creation, owner assignment, and follow-up history. Preserve the original inquiry record and source relationship.
-- Unify media selection and uploads around the existing Cloudflare R2 / `crm_media_assets` library; do not create another image store.
+- Complete the shared R2 media picker and library workflows across Blog body content, FAQ, and page-copy editing; do not create another image store.
+- Integrate inquiry conversion with owner assignment, customer follow-up history, and duplicate-proof database constraints. Preserve the original inquiry record and source relationship.
 - Add website settings, navigation/footer content, SEO metadata, sitemap controls, publication scheduling, preview, and publication history where supported by existing data.
 - Reuse the existing product workflow; do not duplicate product records or overwrite product content.
 
@@ -97,6 +98,8 @@ Product authoring remains in the CRM Products module; Website Administration pro
 - [ ] CRM admin session loads Blog records and can create/edit/save/publish safely.
 - [ ] CRM admin session loads FAQ records and can review/publish safely.
 - [ ] Page copy can be edited, saved, published, and unpublished.
+- [ ] Translation management loads, translates, saves drafts, and publishes using the CRM access token.
+- [ ] Website inquiry inbox loads, updates status, and converts an inquiry to a CRM customer without duplicate conversion.
 - [ ] Image migration and visitor monitoring load with the CRM access token.
 - [ ] Existing CRM Products remains unchanged and reachable.
 - [ ] No public page, SEO URL, or published content is changed by the integration.
