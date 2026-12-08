@@ -5,25 +5,19 @@ begin;
 alter table public.crm_orders
   add column if not exists commercial_invoice_no text;
 
--- Preserve existing CI numbers where available; otherwise derive the established INV-<order_no> format.
+-- Preserve an existing CI number; otherwise derive the established INV-<order_no> format.
 update public.crm_orders o
 set commercial_invoice_no = coalesce(
-  nullif(ci.document_no, ''),
+  nullif((
+    select d.document_no
+    from public.crm_trade_documents d
+    where d.order_id = o.id and upper(d.document_type) = 'CI'
+    order by d.created_at desc
+    limit 1
+  ), ''),
   'INV-' || o.order_no
 )
-from lateral (
-  select d.document_no
-  from public.crm_trade_documents d
-  where d.order_id = o.id
-    and upper(d.document_type) = 'CI'
-  order by d.created_at desc
-  limit 1
-) ci
-where o.commercial_invoice_no is null;
-
-update public.crm_orders
-set commercial_invoice_no = 'INV-' || order_no
-where commercial_invoice_no is null or btrim(commercial_invoice_no) = '';
+where o.commercial_invoice_no is null or btrim(o.commercial_invoice_no) = '';
 
 create unique index if not exists crm_orders_commercial_invoice_no_key
   on public.crm_orders (upper(commercial_invoice_no));
