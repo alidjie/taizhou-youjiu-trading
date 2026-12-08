@@ -8,6 +8,8 @@ export async function POST(request:NextRequest){
   requireTrackOrderConfig();
   const session=verifyPortalSession(request.cookies.get(COOKIE)?.value||"");
   if(!session)return NextResponse.json({success:false,error:"Your session has expired. Please sign in again."},{status:401});
+  const credentials=await serviceFetch<Array<{updated_at:string}>>(`crm_order_portal_credentials?select=updated_at&order_id=eq.${encodeURIComponent(session.orderId)}&limit=1`);
+  if(!credentials[0]||Date.parse(credentials[0].updated_at)!==Date.parse(session.sessionVersion))return NextResponse.json({success:false,error:"Your session has expired. Please sign in again."},{status:401});
   const body=await request.json() as {password?:string};
   const password=String(body.password||"");
   if(password.length<10||password.length>200)return NextResponse.json({success:false,error:"Password must contain at least 10 characters."},{status:400});
