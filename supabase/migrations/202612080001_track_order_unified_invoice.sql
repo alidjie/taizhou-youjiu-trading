@@ -86,8 +86,6 @@ revoke all on public.crm_order_portal_credentials from anon, authenticated;
 revoke all on public.crm_order_portal_reset_tokens from anon, authenticated;
 revoke all on public.crm_order_security_events from anon, authenticated;
 
-commit;
-
 
 -- Keep a single canonical invoice number on the order. Existing values remain
 -- editable by authorized CRM users; uniqueness is enforced case-insensitively.
@@ -189,3 +187,5 @@ $function$;
 
 revoke all on function public.crm_track_order_failed_login(uuid) from public, anon, authenticated;
 grant execute on function public.crm_track_order_failed_login(uuid) to service_role;
+
+commit;
