@@ -1,0 +1,117 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
+const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
+
+type Inquiry={id:string;name:string;email:string;company:string|null;country:string;phone:string|null;product_category:string|null;product_name:string|null;quantity:string|null;message:string;status:"new"|"contacted"|"qualified"|"closed";created_at:string};
+type CustomerLink={id:string;source_inquiry_id:string|null;company_name:string};
+
+export default function WebsiteInquiryInbox({accessToken,userId}:{accessToken:string;userId:string}){
+ const [items,setItems]=useState<Inquiry[]>([]);
+ const [links,setLinks]=useState<CustomerLink[]>([]);
+ const [filter,setFilter]=useState("all");
+ const [search,setSearch]=useState("");
+ const [loading,setLoading]=useState(false);
+ const [busyId,setBusyId]=useState("");
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const headers=useMemo(()=>({apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"}),[accessToken]);
+
+ const load=useCallback(async()=>{
+  if(!accessToken)return;
+  setLoading(true);setError("");
+  try{
+   const [inquiryResponse,customerResponse]=await Promise.all([
+    fetch(API+"/rest/v1/inquiries?select=id,name,email,company,country,phone,product_category,product_name,quantity,message,status,created_at&order=created_at.desc&limit=500",{headers,cache:"no-store"}),
+    fetch(API+"/rest/v1/crm_customers?select=id,source_inquiry_id,company_name&source_inquiry_id=not.is.null&limit=1000",{headers,cache:"no-store"})
+   ]);
+   if(!inquiryResponse.ok)throw new Error(await inquiryResponse.text()||"读取网站询盘失败。");
+   if(!customerResponse.ok)throw new Error(await customerResponse.text()||"读取 CRM 关联客户失败。");
+   setItems(await inquiryResponse.json() as Inquiry[]);
+   setLinks(await customerResponse.json() as CustomerLink[]);
+  }catch(e){setError(e instanceof Error?e.message:"读取网站询盘失败。");}
+  finally{setLoading(false);}
+ },[accessToken,headers]);
+
+ useEffect(()=>{void load();},[load]);
+
+ const linkedIds=new Set(links.map(x=>x.source_inquiry_id).filter((x):x is string=>Boolean(x)));
+ const filtered=items.filter(item=>(filter==="all"||item.status===filter)&&(!search||[item.name,item.email,item.company||"",item.country,item.product_name||"",item.message].join(" ").toLowerCase().includes(search.toLowerCase())));
+
+ async function updateStatus(item:Inquiry,status:Inquiry["status"]){
+  setBusyId(item.id);setError("");setNotice("");
+  try{
+   const response=await fetch(API+"/rest/v1/inquiries?id=eq."+encodeURIComponent(item.id),{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({status})});
+   if(!response.ok)throw new Error(await response.text()||"更新询盘状态失败。");
+   setItems(rows=>rows.map(row=>row.id===item.id?{...row,status}:row));
+   setNotice("询盘状态已更新。");
+  }catch(e){setError(e instanceof Error?e.message:"更新询盘状态失败。");}
+  finally{setBusyId("");}
+ }
+
+ async function convertToCustomer(item:Inquiry){
+  if(!userId){setError("无法识别当前 CRM 用户，不能分配客户负责人。");return;}
+  setBusyId(item.id);setError("");setNotice("");
+  try{
+   const existing=links.find(row=>row.source_inquiry_id===item.id);
+   if(existing){setNotice("该询盘已经关联 CRM 客户："+existing.company_name+"（"+existing.id+"）。");return;}
+   const check=await fetch(API+"/rest/v1/crm_customers?select=id,company_name&source_inquiry_id=eq."+encodeURIComponent(item.id)+"&limit=1",{headers,cache:"no-store"});
+   if(!check.ok)throw new Error(await check.text()||"检查客户关联状态失败。");
+   const duplicates=await check.json() as Array<{id:string;company_name:string}>;
+   if(duplicates[0]){setLinks(rows=>[...rows,{...duplicates[0],source_inquiry_id:item.id}]);setNotice("该询盘已存在关联客户："+duplicates[0].company_name+"。");return;}
+   const companyName=(item.company||item.name||"Website inquiry").trim();
+   const noteParts=["Website inquiry",item.message,item.product_name?"Product: "+item.product_name:"",item.product_category?"Category: "+item.product_category:"",item.quantity?"Quantity: "+item.quantity:""].filter(Boolean);
+   const response=await fetch(API+"/rest/v1/crm_customers",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({
+    company_name:companyName,contact_name:item.name,email:item.email||null,phone:item.phone||null,
+    country:item.country||"Unknown",owner_id:userId,source:"website_inquiry",source_inquiry_id:item.id,
+    status:"prospect",tags:["website-inquiry"],notes:noteParts.join("\n")
+   })});
+   if(!response.ok){
+    const detail=await response.text();
+    if(response.status===409||detail.includes("23505")||detail.toLowerCase().includes("duplicate key")){
+     const retry=await fetch(API+"/rest/v1/crm_customers?select=id,company_name,source_inquiry_id&source_inquiry_id=eq."+encodeURIComponent(item.id)+"&limit=1",{headers,cache:"no-store"});
+     if(retry.ok){
+      const existingRows=await retry.json() as Array<{id:string;company_name:string;source_inquiry_id:string}>;
+      if(existingRows[0]){
+       setLinks(current=>[...current.filter(row=>row.source_inquiry_id!==item.id),existingRows[0]]);
+       setNotice("该询盘已由另一操作请求创建关联客户："+existingRows[0].company_name+"。未重复创建。");
+       return;
+      }
+     }
+    }
+    throw new Error(detail||"创建 CRM 客户失败。");
+   }
+   const rows=await response.json() as Array<{id:string;company_name:string;source_inquiry_id:string}>;
+   const customer=rows[0];
+   if(!customer)throw new Error("客户已提交，但未返回 CRM 客户记录。请刷新并检查是否已关联。");
+   setLinks(current=>[...current,customer]);
+   await updateStatus({...item},"contacted");
+   setNotice("询盘已转换为 CRM 客户："+customer.company_name+"。客户负责人为当前登录账号。");
+  }catch(e){setError(e instanceof Error?e.message:"转换 CRM 客户失败。");}
+  finally{setBusyId("");}
+ }
+
+ return <section className="space-y-4">
+  <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+   <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-black">网站询盘收件箱</h2><p className="mt-1 text-xs text-slate-500">网站表单提交的询盘集中进入这里，可直接转换为 CRM 客户档案。</p></div><button type="button" onClick={()=>void load()} disabled={loading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">{loading?"刷新中…":"刷新询盘"}</button></div>
+   <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">全部询盘</div><div className="mt-1 text-2xl font-black">{items.length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">待处理</div><div className="mt-1 text-2xl font-black">{items.filter(x=>x.status==="new").length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">已关联 CRM</div><div className="mt-1 text-2xl font-black">{linkedIds.size}</div></div></div>
+   <div className="mt-4 flex flex-wrap gap-3"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索客户、邮箱、国家或产品" className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm"/><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">全部状态</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="closed">Closed</option></select></div>
+  </div>
+  {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+  {notice&&<div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+   {filtered.map(item=>{
+    const linked=linkedIds.has(item.id);
+    return <article key={item.id} className="border-b border-slate-100 p-4 last:border-b-0 sm:p-5">
+     <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-bold">{item.name} <span className="ml-2 text-xs font-normal text-slate-500">{item.company||"Individual buyer"}</span></div><div className="mt-1 text-xs text-slate-500">{item.email} · {item.country||"Country not supplied"} {item.phone?"· "+item.phone:""}</div></div><div className="flex flex-wrap items-center gap-2"><span className={"rounded-full px-2.5 py-1 text-[10px] font-bold "+(linked?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{linked?"已关联 CRM":"未转换"}</span><select aria-label="Inquiry status" value={item.status} disabled={busyId===item.id} onChange={e=>void updateStatus(item,e.target.value as Inquiry["status"])} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="closed">Closed</option></select></div></div>
+     <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3"><div><span className="text-slate-400">Product: </span>{item.product_name||item.product_category||"General inquiry"}</div><div><span className="text-slate-400">Quantity: </span>{item.quantity||"—"}</div><div><span className="text-slate-400">Received: </span>{new Date(item.created_at).toLocaleString()}</div></div>
+     <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-700">{item.message}</p>
+     <div className="mt-3 flex flex-wrap items-center gap-2"><a href={"mailto:"+item.email} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">回复邮件</a>{!linked&&<button type="button" disabled={busyId===item.id} onClick={()=>void convertToCustomer(item)} className="rounded-lg bg-[#07111F] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId===item.id?"处理中…":"转换为 CRM 客户"}</button>}</div>
+    </article>;
+   })}
+   {!filtered.length&&!loading&&<div className="p-10 text-center text-sm text-slate-500">没有符合条件的询盘记录。</div>}
+  </div>
+ </section>;
+}
