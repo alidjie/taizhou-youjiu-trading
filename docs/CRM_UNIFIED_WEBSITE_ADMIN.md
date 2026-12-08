@@ -64,14 +64,14 @@ Product authoring remains in the CRM Products module; Website Administration pro
 
 ### Phase 2 — Complete CMS parity
 
-- Complete the shared R2 media picker and library workflows across Blog body content, FAQ, and page-copy editing; do not create another image store.
-- Integrate inquiry conversion with owner assignment, customer follow-up history, and duplicate-proof database constraints. Preserve the original inquiry record and source relationship.
+- Shared R2 media picker is now implemented for Blog cover/body content, FAQ answers, and page-copy JSON; authenticated browser acceptance remains pending. Do not create another image store.
+- A partial unique-index migration now enforces one CRM customer per non-null `source_inquiry_id`; the conversion UI handles concurrent duplicate-key responses. The migration is drafted only and has not been applied. Preserve the original inquiry record and source relationship.
 - Add website settings, navigation/footer content, SEO metadata, sitemap controls, publication scheduling, preview, and publication history where supported by existing data.
 - Reuse the existing product workflow; do not duplicate product records or overwrite product content.
 
 ### Phase 3 — Authentication and authorization consolidation
 
-- Reconcile `cms_admins` with CRM role records using a reviewed database migration and explicit authorization rules.
+- A draft RLS migration moves CMS content authorization to the active CRM `admin` role, updates translation/media/workflow policies, and retains `cms_admins` for rollback. It has not been applied; verify all policy dependencies and run role-based acceptance before production.
 - Ensure all website write actions are performed by active authorized CRM users.
 - Retire the CMS-specific session mechanism only after every function has a CRM equivalent.
 - Keep backward-compatible routes during a controlled transition.
@@ -95,6 +95,7 @@ Product authoring remains in the CRM Products module; Website Administration pro
 ## Phase 1 acceptance checklist
 
 - [ ] CRM admin sees Website Administration; sales and factory do not.
+- [ ] CRM admin can select existing R2 assets in Blog cover/body, FAQ answer, and page-copy editors without uploading duplicate files.
 - [ ] CRM admin session loads Blog records and can create/edit/save/publish safely.
 - [ ] CRM admin session loads FAQ records and can review/publish safely.
 - [ ] Page copy can be edited, saved, published, and unpublished.
