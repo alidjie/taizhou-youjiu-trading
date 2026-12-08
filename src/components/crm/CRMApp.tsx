@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
-import ProspectPool from "./ProspectPool";
+import OrderPaymentManager from "./OrderPaymentManager";
 import WebsiteContentHub from "./WebsiteContentHub";
 import TrackOrderSecurityAlerts from "./TrackOrderSecurityAlerts";
 import type { CmsMarketingBlock } from "../../lib/cms";
@@ -1052,6 +1052,7 @@ function addQuoteLine(){
         <button disabled={busy} className={btn+" mt-4"}>{busy?"正在保存…":"保存订单进度"}</button>
        </form>
        <div><h4 className="font-bold">交付进度时间线</h4><div className="mt-3 space-y-3">{orderUpdates.map(u=><div key={u.id} className="border-l-2 border-emerald-500 pl-3"><div className="flex flex-wrap justify-between gap-2 text-xs text-slate-400"><span>{u.status?labels[u.status]||u.status:"进度更新"}</span><span>{new Date(u.created_at).toLocaleString("zh-CN")}</span></div><p className="mt-1 whitespace-pre-wrap text-sm">{u.progress_description}</p>{u.expected_delivery_date&&<p className="mt-1 text-xs text-slate-500">预计交付：{d(u.expected_delivery_date)}</p>}{u.actual_delivery_date&&<p className="mt-1 text-xs text-emerald-700">实际交付：{d(u.actual_delivery_date)}</p>}</div>)}{!orderUpdates.length&&<p className="text-sm text-slate-400">暂无进度记录。</p>}</div></div>
+       <div className="mt-5"><OrderPaymentManager accessToken={token} orderId={selectedOrder.id}/></div>
       </div>
      </div>}
     </div>}
