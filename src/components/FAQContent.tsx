@@ -8,9 +8,9 @@ export type FAQItem = {
   product_categories: string[]; keywords: string[]; sources: FAQSource[]; featured: boolean;
 };
 function answerContent(answer:string) {
-  const imagePattern=/(!\\[[^\\]]*\\]\\(https?:\\/\\/[^\\s)]+\\))/g;
+  const imagePattern=/(!\[[^\]]*\]\(https?:\/\/[^\s)]+\))/g;
   return answer.split(imagePattern).filter(Boolean).map((part,index)=>{
-    const match=part.match(/^!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)$/);
+    const match=part.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/);
     if(!match)return <span key={index} className="whitespace-pre-line">{part}</span>;
     return <figure key={index} className="my-5">
       <img src={match[2]} alt={match[1]||"YOUJIU FAQ illustration"} loading="lazy" className="max-h-[420px] w-auto max-w-full rounded-lg object-contain"/>
