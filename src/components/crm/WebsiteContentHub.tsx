@@ -104,5 +104,6 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
     {tab==="inquiries"&&<WebsiteInquiryInbox accessToken={accessToken} userId={userId}/> }
     {tab==="images"&&<ImageMigrationManager accessToken={accessToken}/>}
     {tab==="visitors"&&<VisitorMonitor accessToken={accessToken}/>}
+    {mediaPickerOpen&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><CRMMediaPicker accessToken={accessToken} onClose={()=>setMediaPickerOpen(false)} onSelect={asset=>{try{const parsed=JSON.parse(draft) as Record<string,unknown>;parsed.image_url=asset.public_url;setDraft(JSON.stringify(parsed,null,2));setNotice("已将 R2 图片 URL 写入当前页面文案的 image_url 字段。请确认该模块使用此字段后再保存。");}catch{setError("当前文案 JSON 格式无效，请先修复 JSON 后再选择图片。");}setMediaPickerOpen(false);}}/></div>}
   </section>;
 }
