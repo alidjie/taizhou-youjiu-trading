@@ -27,7 +27,8 @@ export async function POST(request:NextRequest){
   const html=`<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Reset your YOUJIU Track Order password</h2><p>We received a request to restore access to the order tracking portal for Commercial Invoice No. <strong>${escapeHtml(order.commercial_invoice_no)}</strong>.</p><p><a href="${resetUrl.toString()}" style="display:inline-block;background:#A3E635;color:#07111F;padding:12px 20px;text-decoration:none;font-weight:bold;border-radius:6px">Reset Password</a></p><p>This single-use link expires in 30 minutes. If you did not request it, you can ignore this email.</p><p>YOUJIU Team</p></div>`;
   const messageId=await sendTrackOrderEmail(customer.email,"YOUJIU Track Order – Password Reset",html);
   await serviceFetch("crm_order_security_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({order_id:order.id,event_type:"password_reset_requested",actor_type:"customer",details:{email_message_id:messageId,recipient_masked:email.replace(/^(.).+(@.*)$/,"$1***$2")}})});
-  await notifyOrderOwner(order.id,"password_reset_requested");\n  return NextResponse.json(generic);
+  await notifyOrderOwner(order.id,"password_reset_requested");
+  return NextResponse.json(generic);
  }catch(error){
   const status=error instanceof TrackOrderConfigError?503:500;
   console.error("Track Order reset request failed:",error);
