@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import CRMMediaPicker from "../crm/CRMMediaPicker";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -60,6 +61,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [mediaPickerOpen,setMediaPickerOpen]=useState(false);
 
   async function load() {
     const response = await fetch(`${API}/rest/v1/faqs?select=*&order=updated_at.desc&limit=1000`, {
