@@ -4,7 +4,7 @@ type Payment={id:string;order_id:string;payment_type:"deposit"|"balance"|"other"
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const money=(n:number,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:2}).format(Number(n||0));
-export default function OrderPaymentManager({accessToken,orderId}:{accessToken:string;orderId:string}){
+export default function OrderPaymentManager({accessToken,orderId,userId}:{accessToken:string;orderId:string;userId:string}){
  const [rows,setRows]=useState<Payment[]>([]);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
@@ -20,7 +20,7 @@ export default function OrderPaymentManager({accessToken,orderId}:{accessToken:s
  async function save(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
-   const response=await fetch(API+"/rest/v1/crm_order_payments",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({...draft,order_id:orderId,amount:Number(draft.amount),due_date:draft.due_date||null,received_date:draft.status==="received"?(draft.received_date||new Date().toISOString().slice(0,10)):null,created_by:undefined})});
+   const response=await fetch(API+"/rest/v1/crm_order_payments",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({...draft,order_id:orderId,amount:Number(draft.amount),due_date:draft.due_date||null,received_date:draft.status==="received"?(draft.received_date||new Date().toISOString().slice(0,10)):null,created_by:userId})});
    const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload)||"付款记录保存失败");
    setDraft({payment_type:"deposit",amount:"",currency:"USD",status:"pending",due_date:"",received_date:"",reference:"",customer_visible_note:""});
    setNotice("付款节点已保存。");await load();
