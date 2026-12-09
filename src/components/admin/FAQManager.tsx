@@ -13,22 +13,31 @@ type FAQ = {
   status: "suggested" | "draft" | "published" | "archived";
   sources: Source[]; research_summary: string | null; research_date: string | null;
   ai_generated: boolean; revision_of: string | null; featured: boolean;
-  published_at: string | null; reviewed_at: string | null; created_at: string; updated_at: string;
+  published_at: string | null; reviewed_at: string | null; scheduled_publish_at: string | null; publish_attempts: number; publish_last_error: string | null; created_at: string; updated_at: string;
 };
 type Draft = {
   id: string; revision_of: string; slug: string; question: string; answer: string;
   category: string; product_categories: string; keywords: string; locale: string;
   sources_text: string; research_summary: string; research_date: string;
-  status: "suggested" | "draft"; ai_generated: boolean; featured: boolean;
+  status: "suggested" | "draft"; ai_generated: boolean; featured: boolean; scheduled_publish_at: string;
 };
 const emptyDraft = (): Draft => ({
   id: "", revision_of: "", slug: "", question: "", answer: "", category: "Purchasing & Quotation",
   product_categories: "electric-motorcycles", keywords: "", locale: "en",
   sources_text: "", research_summary: "", research_date: new Date().toISOString().slice(0, 10),
-  status: "draft", ai_generated: false, featured: false
+  status: "draft", ai_generated: false, featured: false, scheduled_publish_at: ""
 });
 function slugify(value: string) {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function beijingDateTime(value: string | null | undefined) {
+  if (!value) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));
+  const part = (type: string) => parts.find(x => x.type === type)?.value || "";
+  return part("year") + "-" + part("month") + "-" + part("day") + "T" + part("hour") + ":" + part("minute");
+}
+function fromBeijingDateTime(value: string) {
+  return value ? new Date(value + ":00+08:00").toISOString() : null;
 }
 function apiHeaders(token: string) {
   return { apikey: KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -40,7 +49,7 @@ function toDraft(item: FAQ): Draft {
     keywords: (item.keywords || []).join(", "), locale: item.locale || "en",
     sources_text: (item.sources || []).map(s => [s.title, s.url, s.publisher || "", s.verified_on || ""].join(" | ")).join("\n"),
     research_summary: item.research_summary || "", research_date: item.research_date || "",
-    status: item.status === "draft" ? "draft" : "suggested", ai_generated: Boolean(item.ai_generated), featured: Boolean(item.featured)
+    status: item.status === "draft" ? "draft" : "suggested", ai_generated: Boolean(item.ai_generated), featured: Boolean(item.featured), scheduled_publish_at: beijingDateTime(item.scheduled_publish_at)
   };
 }
 function parseSources(value: string): Source[] {
@@ -93,10 +102,12 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       const slug = slugify(draft.slug || question);
       if (!question || !slug) throw new Error("请填写问题，并确保 URL Slug 有效。");
       if (!draft.answer.trim()) throw new Error("请填写 AI 参考答案或编辑后的答案。");
+      if (draft.scheduled_publish_at && (fromBeijingDateTime(draft.scheduled_publish_at) || "") <= new Date().toISOString()) throw new Error("预约发布时间必须晚于当前北京时间。");
       const sources = parseSources(draft.sources_text);
       const now = new Date().toISOString();
       const existing = items.find(item => item.id === draft.id);
       const isRevision = Boolean(existing && existing.status === "published");
+      if (draft.scheduled_publish_at && isRevision) throw new Error("已发布 FAQ 的修订需要先保存为待审核版本，再重新打开该修订设置预约发布时间。");
       const payload = {
         slug: isRevision ? `${slug}-review-${Date.now()}` : slug,
         question, answer: draft.answer.trim(), category: draft.category.trim() || "General",
@@ -105,7 +116,9 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
         locale: draft.locale || "en", sources, research_summary: draft.research_summary.trim() || null,
         research_date: draft.research_date || null, ai_generated: draft.ai_generated,
         revision_of: isRevision ? existing?.id : (draft.revision_of || null),
-        status: isRevision ? "suggested" : draft.status, featured: draft.featured,
+        status: isRevision ? "suggested" : draft.scheduled_publish_at ? "draft" : draft.status, featured: draft.featured,
+        scheduled_publish_at: isRevision ? null : fromBeijingDateTime(draft.scheduled_publish_at),
+        publish_attempts: 0, publish_last_error: null,
         updated_at: now
       };
       let response: Response;
@@ -141,8 +154,8 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       const response = await fetch(`${API}/rest/v1/faqs?id=eq.${encodeURIComponent(item.id)}`, {
         method: "PATCH", headers: { ...apiHeaders(accessToken), Prefer: "return=minimal" },
         body: JSON.stringify({
-          status: "published", published_at: new Date().toISOString(),
-          reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
+          status: "published", published_at: new Date().toISOString(), scheduled_publish_at: null,
+          publish_attempts: 0, publish_last_error: null, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
         })
       });
       if (!response.ok) throw new Error(await response.text() || "发布 FAQ 失败。");
@@ -170,7 +183,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
     try {
       const response = await fetch(`${API}/rest/v1/faqs?id=eq.${encodeURIComponent(item.id)}`, {
         method: "PATCH", headers: { ...apiHeaders(accessToken), Prefer: "return=minimal" },
-        body: JSON.stringify({ status, updated_at: new Date().toISOString() })
+        body: JSON.stringify({ status, scheduled_publish_at: null, publish_attempts: 0, publish_last_error: null, updated_at: new Date().toISOString() })
       });
       if (!response.ok) throw new Error(await response.text() || "更新状态失败。");
       await load(); setNotice(status === "archived" ? "FAQ 已归档。" : "FAQ 已撤回为草稿。");
@@ -218,7 +231,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
               <div className="text-[10px] text-slate-500 mt-1">{item.category} · {item.locale.toUpperCase()} · {item.research_date || "未标注研究日期"}</div>
             </div>
             <span className={`shrink-0 px-2 py-1 text-[9px] font-bold ${item.status === "published" ? "bg-emerald-50 text-emerald-700" : item.status === "suggested" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
-              {item.status === "published" ? "已发布" : item.status === "suggested" ? "AI 待审核" : item.status === "draft" ? "草稿" : "已归档"}
+              {item.status === "published" ? "已发布" : item.scheduled_publish_at ? "预约发布" : item.status === "suggested" ? "AI 待审核" : item.status === "draft" ? "草稿" : "已归档"}
             </span>
           </div>
           <div className="text-xs text-slate-600 mt-2 line-clamp-3 whitespace-pre-line">{item.answer}</div>
@@ -273,7 +286,9 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
           <label className="block text-xs font-bold">来源链接<textarea rows={5} value={draft.sources_text} onChange={e => setDraft(d => ({...d, sources_text: e.target.value}))} placeholder={"EU Regulation 168/2013 | https://eur-lex.europa.eu/..."} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal font-mono"/></label>
           <label className="block text-xs font-bold">研究日期<input type="date" value={draft.research_date} onChange={e => setDraft(d => ({...d, research_date: e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label>
         </div>
-        <div className="border-t border-slate-200 pt-5 flex flex-wrap items-center gap-4">
+        <div className="border-t border-slate-200 pt-5 space-y-4">
+          <label className="block text-xs font-bold">预约发布时间（北京时间）<input type="datetime-local" value={draft.scheduled_publish_at} min={beijingDateTime(new Date().toISOString())} onChange={e => setDraft(d => ({...d, scheduled_publish_at: e.target.value, status: "draft"}))} className="mt-2 block border border-slate-300 px-3 py-3 text-sm font-normal"/><span className="mt-1 block text-[11px] font-normal text-slate-500">设置预约时间并保存，表示管理员审核通过并授权自动发布；留空则只保存草稿 / 待审核。时间按北京时间解释。</span></label>
+          <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.ai_generated} onChange={e => setDraft(d => ({...d, ai_generated: e.target.checked}))}/>AI 研究建议</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={e => setDraft(d => ({...d, featured: e.target.checked}))}/>精选问题</label>
           <label className="flex items-center gap-2 text-xs">保存状态
@@ -281,7 +296,8 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
           </label>
           <div className="ml-auto flex gap-2">
             <button type="button" onClick={() => {setDraft(emptyDraft());setError("");setNotice("");}} className="border border-slate-300 px-4 py-3 text-xs font-bold">清空</button>
-            <button disabled={busy} className="btn-primary disabled:opacity-50">{busy ? "保存中…" : "保存为待审核 / 草稿"}</button>
+            <button disabled={busy} className="btn-primary disabled:opacity-50">{busy ? "保存中…" : draft.scheduled_publish_at ? "审核并预约发布" : "保存为待审核 / 草稿"}</button>
+          </div>
           </div>
         </div>
       </form>

@@ -5,6 +5,7 @@ import BlogManager from "../admin/BlogManager";
 import FAQManager from "../admin/FAQManager";
 import ImageMigrationManager from "../admin/ImageMigrationManager";
 import VisitorMonitor from "../admin/VisitorMonitor";
+import PublicationHistory from "../admin/PublicationHistory";
 import TranslationManager from "./TranslationManager";
 import WebsiteInquiryInbox from "./WebsiteInquiryInbox";
 import CRMMediaPicker from "./CRMMediaPicker";
@@ -12,7 +13,7 @@ import CRMMediaPicker from "./CRMMediaPicker";
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 
-type Tab = "content" | "blog" | "faqs" | "translations" | "inquiries" | "images" | "visitors";
+type Tab = "content" | "blog" | "faqs" | "translations" | "inquiries" | "images" | "visitors" | "publication";
 type ContentBlock = { key:string; page:string; label:string; content:Record<string,unknown>; published:boolean; sort_order:number; updated_at?:string };
 
 const contentLabels:Record<string,string> = {
@@ -83,7 +84,8 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
     {id:"translations",label:"多语言",desc:"AI 翻译、人工校对与多语言发布"},
     {id:"inquiries",label:"网站询盘",desc:"询盘处理、状态跟进与转入 CRM 客户"},
     {id:"images",label:"图片迁移",desc:"旧图片迁移与整理工具"},
-    {id:"visitors",label:"网站访客",desc:"访问行为与实时访客监控"}
+    {id:"visitors",label:"网站访客",desc:"访问行为与实时访客监控"},
+    {id:"publication",label:"发布记录",desc:"Blog / FAQ 自动发布执行记录"}
   ];
 
   return <section className="space-y-5">
@@ -110,6 +112,7 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
     {tab==="inquiries"&&<WebsiteInquiryInbox accessToken={accessToken} userId={userId}/> }
     {tab==="images"&&<ImageMigrationManager accessToken={accessToken}/>}
     {tab==="visitors"&&<VisitorMonitor accessToken={accessToken}/>}
+    {tab==="publication"&&<PublicationHistory accessToken={accessToken}/>}
     {mediaPickerOpen&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><CRMMediaPicker accessToken={accessToken} onClose={()=>setMediaPickerOpen(false)} onSelect={asset=>{try{const parsed=JSON.parse(draft) as Record<string,unknown>;parsed.image_url=asset.public_url;setDraft(JSON.stringify(parsed,null,2));setNotice("已将 R2 图片 URL 写入当前页面文案的 image_url 字段。请确认该模块使用此字段后再保存。");}catch{setError("当前文案 JSON 格式无效，请先修复 JSON 后再选择图片。");}setMediaPickerOpen(false);}}/></div>}
   </section>;
 }
