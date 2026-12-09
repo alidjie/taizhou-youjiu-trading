@@ -87,7 +87,7 @@ Product authoring remains in the CRM Products module; Website Administration pro
 - CRM order details show the canonical Commercial Invoice No., allow credential issuance, manage payment milestones, and poll security events for desktop/mobile alerts. Sales-owner email alerts use the owner email stored in CRM.
 - First-login password change is enforced by the session API itself; order, payment, shipping, and recommendation data are not returned until the customer changes the initial password.
 - Only CRM administrators can change order status or delete orders. Sales users can update delivery progress and customer-visible updates on their own orders; the database trigger enforces the status restriction.
-- New migrations: `202612080004_track_order_payment_ledger.sql` (payment ledger and customer-visible progress flag), `202612080005_track_order_atomic_password_reset.sql` (single-use reset transaction), and `202612080006_crm_order_status_admin_only.sql` (database-enforced admin-only order status changes and delete permissions). These migrations are drafted only and must be applied in order after review.
+- New migrations: `202612080004_track_order_payment_ledger.sql` (payment ledger and customer-visible progress flag), `202612080005_track_order_atomic_password_reset.sql` (single-use reset transaction), `202612080006_crm_order_status_admin_only.sql` (database-enforced admin-only order status changes and delete permissions), and `202612090001_track_order_password_changed_event.sql` (allows the `password_changed` audit event emitted by the password-change API). These migrations are drafted only and must be applied in order after review.
 - Required Vercel server environment variables: `SUPABASE_SERVICE_ROLE_KEY`, `TRACK_ORDER_SESSION_SECRET`, `TRACK_ORDER_TOKEN_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; existing `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` must remain configured. Verify the Resend sender domain before enabling customer emails.
 
 ### Phase 4 — Retirement and verification
@@ -106,8 +106,9 @@ Product authoring remains in the CRM Products module; Website Administration pro
 4. `202612080004_track_order_payment_ledger.sql` — payment milestones and customer-visible progress control.
 5. `202612080005_track_order_atomic_password_reset.sql` — atomic one-time password reset.
 6. `202612080006_crm_order_status_admin_only.sql` — administrator-only order status changes and order deletion.
+7. `202612090001_track_order_password_changed_event.sql` — allowlist the `password_changed` security audit event.
 
-Apply only after reviewing current live schema and confirming migration 0001 is already applied or safely idempotent. Back up database first. Do not run duplicate data backfills blindly.
+Migration 0001 is already reflected in the live schema; do not rerun it. Apply pending migrations 0002–0007 only after reviewing current live schema and confirming migration 0001 is already applied or safely idempotent. Back up database first. Do not run duplicate data backfills blindly.
 
 ## Non-negotiable safeguards
 
