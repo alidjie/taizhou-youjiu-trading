@@ -87,7 +87,7 @@ Product authoring remains in the CRM Products module; Website Administration pro
 - CRM order details show the canonical Commercial Invoice No., allow credential issuance, manage payment milestones, and poll security events for desktop/mobile alerts. Sales-owner email alerts use the owner email stored in CRM.
 - First-login password change is enforced by the session API itself; order, payment, shipping, and recommendation data are not returned until the customer changes the initial password.
 - Only CRM administrators can change order status or delete orders. Sales users can update delivery progress and customer-visible updates on their own orders; the database trigger enforces the status restriction.
-- New migrations: `202612080004_track_order_payment_ledger.sql` (payment ledger and customer-visible progress flag), `202612080005_track_order_atomic_password_reset.sql` (single-use reset transaction), `202612080006_crm_order_status_admin_only.sql` (database-enforced admin-only order status changes and delete permissions), and `202612090001_track_order_password_changed_event.sql` (allows the `password_changed` audit event emitted by the password-change API). These migrations are drafted only and must be applied in order after review.
+- New migrations: `20261209150648_track_order_payment_ledger.sql` (payment ledger and customer-visible progress flag), `20261209150652_track_order_atomic_password_reset.sql` (single-use reset transaction), `20261209150656_crm_order_status_admin_only.sql` (database-enforced admin-only order status changes and delete permissions), and `20261209150659_track_order_password_changed_event.sql` (allows the `password_changed` audit event emitted by the password-change API). These migrations are drafted only and must be applied in order after review.
 - Required Vercel server environment variables: `SUPABASE_SERVICE_ROLE_KEY`, `TRACK_ORDER_SESSION_SECRET`, `TRACK_ORDER_TOKEN_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; existing `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` must remain configured. Verify the Resend sender domain before enabling customer emails.
 
 ### Phase 4 — Retirement and verification
@@ -101,12 +101,12 @@ Product authoring remains in the CRM Products module; Website Administration pro
 ## Release migration order
 
 1. `202612080001_track_order_unified_invoice.sql` — canonical Commercial Invoice No., portal credential/reset/security tables, lockout RPC.
-2. `202612080002_unique_inquiry_customer_link.sql` — one CRM customer per website inquiry.
-3. `202612080003_crm_admin_role_content_policies.sql` — CRM admin role replaces legacy CMS membership checks while retaining `cms_admins`.
-4. `202612080004_track_order_payment_ledger.sql` — payment milestones and customer-visible progress control.
-5. `202612080005_track_order_atomic_password_reset.sql` — atomic one-time password reset.
-6. `202612080006_crm_order_status_admin_only.sql` — administrator-only order status changes and order deletion.
-7. `202612090001_track_order_password_changed_event.sql` — allowlist the `password_changed` security audit event.
+2. `20261209150638_unique_inquiry_customer_link.sql` — one CRM customer per website inquiry.
+3. `20261209150643_crm_admin_role_content_policies.sql` — CRM admin role replaces legacy CMS membership checks while retaining `cms_admins`.
+4. `20261209150648_track_order_payment_ledger.sql` — payment milestones and customer-visible progress control.
+5. `20261209150652_track_order_atomic_password_reset.sql` — atomic one-time password reset.
+6. `20261209150656_crm_order_status_admin_only.sql` — administrator-only order status changes and order deletion.
+7. `20261209150659_track_order_password_changed_event.sql` — allowlist the `password_changed` security audit event.
 
 Migration 0001 is already reflected in the live schema; do not rerun it. Apply pending migrations 0002–0007 only after reviewing current live schema and confirming migration 0001 is already applied or safely idempotent. Back up database first. Do not run duplicate data backfills blindly.
 
@@ -145,3 +145,12 @@ Migration 0001 is already reflected in the live schema; do not rerun it. Apply p
 - The CTA opens `https://www.almcp.com/about` only. It is explicitly not a password-reset URL; no order, credential, or reset token is created.
 - Acceptance result: the user confirmed the administrator-only test email was sent successfully to `alidjie@gmail.com` using the verified `inquiry@almcp.com` sender.
 - The temporary diagnostic endpoint and CRM button were removed after the successful test to avoid retaining an unnecessary mail-sending surface. Future email tests should use a controlled operational test workflow, not a permanent diagnostic button.
+
+
+### Production Supabase migration execution — 2026-12-09
+
+- The user explicitly authorized execution of the six pending migrations. All six were applied successfully in order through the Supabase migration interface.
+- Supabase recorded applied versions: `20261209150638`, `20261209150643`, `20261209150648`, `20261209150652`, `20261209150656`, and `20261209150659`.
+- Repository migration filenames were aligned to those exact recorded versions to prevent a later CLI push from attempting to replay the same schema changes.
+- Read-only verification confirmed the unique inquiry index, payment ledger table, customer-visible order update field, atomic password-reset RPC, admin-only order-status trigger, and the `password_changed` event constraint.
+- Existing records were not deleted or rewritten by these migrations. The database currently contains no Track Order orders/credentials, so customer portal end-to-end behavior still requires a controlled test order.
