@@ -16,6 +16,9 @@ drop policy if exists "cms admins media asset access" on public.crm_media_assets
 
 -- Media folders are managed by CRM administrators.
 drop policy if exists "cms admins media folder access" on public.crm_media_folders;
+-- Remove the older permissive admin/sales policy as well; PostgreSQL combines
+-- permissive policies with OR, which would otherwise leave sales with folder writes.
+drop policy if exists "media folders admin sales access" on public.crm_media_folders;
 create policy "CRM admins manage media folders"
   on public.crm_media_folders
   for all
