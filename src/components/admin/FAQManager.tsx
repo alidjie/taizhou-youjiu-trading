@@ -103,11 +103,11 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       if (!question || !slug) throw new Error("请填写问题，并确保 URL Slug 有效。");
       if (!draft.answer.trim()) throw new Error("请填写 AI 参考答案或编辑后的答案。");
       if (draft.scheduled_publish_at && (fromBeijingDateTime(draft.scheduled_publish_at) || "") <= new Date().toISOString()) throw new Error("预约发布时间必须晚于当前北京时间。");
-      if (draft.scheduled_publish_at && existing && existing.status === "published") throw new Error("已发布 FAQ 的修订需要先保存为待审核版本，再重新打开该修订设置预约发布时间。");
       const sources = parseSources(draft.sources_text);
       const now = new Date().toISOString();
       const existing = items.find(item => item.id === draft.id);
       const isRevision = Boolean(existing && existing.status === "published");
+      if (draft.scheduled_publish_at && isRevision) throw new Error("已发布 FAQ 的修订需要先保存为待审核版本，再重新打开该修订设置预约发布时间。");
       const payload = {
         slug: isRevision ? `${slug}-review-${Date.now()}` : slug,
         question, answer: draft.answer.trim(), category: draft.category.trim() || "General",
