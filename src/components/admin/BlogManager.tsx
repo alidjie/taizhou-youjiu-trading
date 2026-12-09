@@ -58,7 +58,7 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
   const [mediaPickerTarget,setMediaPickerTarget]=useState<"cover"|"body"|null>(null);
 
   async function load() {
-    const response=await fetch(`${API}/rest/v1/blog_posts?select=id,slug,title,excerpt,image,cover_image,author,date,category,tags,status,featured,published_at,seo_title,seo_description,created_at,updated_at&order=updated_at.desc&limit=1000`,{headers:headers(accessToken),cache:"no-store"});
+    const response=await fetch(`${API}/rest/v1/blog_posts?select=id,slug,title,excerpt,image,cover_image,author,date,category,tags,status,featured,published_at,seo_title,seo_description,scheduled_publish_at,publish_attempts,publish_last_error,created_at,updated_at&order=updated_at.desc&limit=1000`,{headers:headers(accessToken),cache:"no-store"});
     if(!response.ok) throw new Error(await response.text() || "读取 Blog 文章失败。");
     setPosts(await response.json());
   }
