@@ -135,3 +135,12 @@ Migration 0001 is already reflected in the live schema; do not rerun it. Apply p
 - [ ] CRM security alerts appear for the assigned sales owner/admin and email notifications are delivered to the CRM owner email.
 - [ ] No public page, SEO URL, or published content is changed by the integration.
 - [ ] Legacy CMS remains available until later phases are accepted.
+
+
+### Admin-only Resend diagnostic endpoint
+
+- `POST /api/crm/admin/test-email` requires a valid CRM Bearer access token and an active `admin` role. Sales and factory roles are rejected.
+- Request body must be `{"confirm":"SEND_TEST_EMAIL"}`; recipient is hard-coded to `alidjie@gmail.com` and cannot be overridden by the request.
+- Sends one diagnostic email using the configured `RESEND_API_KEY` and `RESEND_FROM_EMAIL`. Response includes the Resend message ID and configured From value when accepted.
+- The CTA opens `https://www.almcp.com/about` only. It is explicitly not a password-reset URL; no order, credential, or reset token is created.
+- This endpoint verifies application-to-Resend submission only. Verify inbox delivery, spam placement, and the displayed From header manually. Remove or disable the diagnostic endpoint after acceptance.
