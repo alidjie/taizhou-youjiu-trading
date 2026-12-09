@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
+import OrderPaymentManager from "./OrderPaymentManager";
+import WebsiteContentHub from "./WebsiteContentHub";
+import TrackOrderSecurityAlerts from "./TrackOrderSecurityAlerts";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
 import { loadProductWorkspace, persistProductDraft } from "./products/productService";
@@ -23,13 +26,13 @@ type Quote = { id:string; quote_no:string; customer_id:string; owner_id:string; 
 type QuoteItem = { id:string; quote_id:string; product_id:string|null; factory_id:string|null; line_no:number; model_code:string|null; product_name:string; description:string|null; price_basis:string; quantity:number; packing_quantity:number|null; unit_price:number; line_total:number; product_snapshot:Record<string,unknown>; image_url:string|null };
 type QuoteEmailLog = { id:string; recipient:string; subject:string; method:string; sent_at:string; body:string|null; metadata:Record<string,unknown> };
 type QuoteLineDraft = { id:string; product_id:string; price_basis:string; quantity:string };
-type Order = { id:string; order_no:string; customer_id:string; status:string; total_usd:number; total_cny:number; order_date:string; expected_delivery_date:string|null; actual_delivery_date:string|null; delivery_progress:string|null; buyer_snapshot:{company_name?:string;contact_name?:string;country?:string} };
-type OrderUpdate = { id:string; order_id:string; status:string|null; progress_description:string; expected_delivery_date:string|null; actual_delivery_date:string|null; created_at:string };
+type Order = { id:string; order_no:string; commercial_invoice_no:string; customer_id:string; status:string; total_usd:number; total_cny:number; order_date:string; expected_delivery_date:string|null; actual_delivery_date:string|null; delivery_progress:string|null; buyer_snapshot:{company_name?:string;contact_name?:string;country?:string} };
+type OrderUpdate = { id:string; order_id:string; status:string|null; progress_description:string; expected_delivery_date:string|null; actual_delivery_date:string|null; customer_visible:boolean; created_at:string };
 type Branding = { id:string; scope:"company"|"factory"; factory_id:string|null; logo_url:string|null; stamp_url:string|null; legal_name:string|null; address:string|null; telephone:string|null; email:string|null; website:string|null; bank_name:string|null; bank_address:string|null; beneficiary:string|null; account_number:string|null; swift_code:string|null; additional_bank_details:Record<string,unknown>; updated_at?:string };
 type Doc = { id:string; document_type:string; document_no:string; status:string; document_date:string; order_id:string; header_fields:Record<string,unknown>; terms_fields:Record<string,unknown>; shipping_fields:Record<string,unknown>; declaration_fields:Record<string,unknown>; buyer_snapshot:Record<string,unknown>; seller_snapshot:Record<string,unknown>; order_snapshot:Record<string,unknown>; branding_snapshot:Record<string,unknown> };
 type DocItem = { id:string; document_id:string; line_no:number; item_fields:Record<string,unknown> };
 type Perf = { sales_user_id:string; username:string; full_name:string; order_total_usd:number; order_total_cny:number; order_count:number; customer_count:number; won_customer_count:number; conversion_rate:number };
-type Module = "dashboard"|"customers"|"prospects"|"products"|"quotes"|"orders"|"documents"|"accounts"|"branding"|"password";
+type Module = "dashboard"|"customers"|"prospects"|"products"|"website"|"quotes"|"orders"|"documents"|"accounts"|"branding"|"password";
 const labels:Record<string,string> = { prospect:"潜在客户",following:"跟进中",won:"已成交",lost:"已流失",draft:"草稿",sent:"已发送",accepted:"已接受",rejected:"已拒绝",expired:"已过期",converted:"已转订单",quoted:"已报价",ordered:"已下单",production:"生产中",shipped:"已发货",completed:"已完成",cancelled:"已取消",final:"已确认" };
 const roleLabels:Record<Role,string> = {admin:"管理员",sales:"销售员",factory:"工厂用户"};
 const cats = [{value:"electric-motorcycles",label:"Electric Motorcycles"},{value:"electric-bicycles",label:"Electric Bicycles"},{value:"electric-motors",label:"Electric Motors"},{value:"suspension-systems",label:"Suspension Systems"}];
@@ -75,7 +78,7 @@ export default function CRMApp(){
  const [factoryOpen,setFactoryOpen]=useState(false),[factoryDraft,setFactoryDraft]=useState({factory_code:"",name:"",contact_name:"",email:"",phone:"",address:""});
  const [accountOpen,setAccountOpen]=useState(false),[accountDraft,setAccountDraft]=useState({username:"",email:"",full_name:"",password:"",role:"sales",factory_id:""});
  const [accountSearch,setAccountSearch]=useState(""),[accountRoleFilter,setAccountRoleFilter]=useState("all"),[editingAccount,setEditingAccount]=useState<Profile|null>(null),[editAccountDraft,setEditAccountDraft]=useState({username:"",email:"",full_name:"",role:"sales",factory_id:""});
- const [quotes,setQuotes]=useState<Quote[]>([]),[selectedQuote,setSelectedQuote]=useState<Quote|null>(null),[quoteDetailItems,setQuoteDetailItems]=useState<QuoteItem[]>([]),[quoteEmailLogs,setQuoteEmailLogs]=useState<QuoteEmailLog[]>([]),[quoteEditDraft,setQuoteEditDraft]=useState({valid_until:"",incoterm:"FOB",loading_port:"",destination_port:"",payment_terms:"",delivery_terms:"",packaging_terms:"",warranty_terms:"",remarks:""}),[quoteOpen,setQuoteOpen]=useState(false),[quoteCustomerId,setQuoteCustomerId]=useState(""),[quoteValidUntil,setQuoteValidUntil]=useState(""),[quoteIncoterm,setQuoteIncoterm]=useState("FOB"),[quoteLoadingPort,setQuoteLoadingPort]=useState(""),[quoteDestinationPort,setQuoteDestinationPort]=useState(""),[quotePaymentTerms,setQuotePaymentTerms]=useState(""),[quoteDeliveryTerms,setQuoteDeliveryTerms]=useState(""),[quotePackagingTerms,setQuotePackagingTerms]=useState(""),[quoteWarrantyTerms,setQuoteWarrantyTerms]=useState(""),[quoteRemarks,setQuoteRemarks]=useState(""),[quoteItems,setQuoteItems]=useState<QuoteLineDraft[]>([]),[quoteLineDraft,setQuoteLineDraft]=useState({product_id:"",price_basis:"SKD_USD",quantity:"1"}),[orders,setOrders]=useState<Order[]>([]),[selectedOrder,setSelectedOrder]=useState<Order|null>(null),[orderUpdates,setOrderUpdates]=useState<OrderUpdate[]>([]),[orderDraft,setOrderDraft]=useState({status:"ordered",progress_description:"",expected_delivery_date:"",actual_delivery_date:""}),[docs,setDocs]=useState<Doc[]>([]),[selectedDoc,setSelectedDoc]=useState<Doc|null>(null),[docItems,setDocItems]=useState<DocItem[]>([]),[docOrderId,setDocOrderId]=useState(""),[docDraft,setDocDraft]=useState({document_no:"",document_date:"",contract_no:"",shipping_marks:"",incoterm:"",payment_terms:"",delivery_terms:"",packaging_terms:"",warranty_terms:"",quote_valid_until:"",expected_delivery_date:"",origin:"China",remarks:"",loading_port:"",destination_port:"",container_no:"",seal_no:"",shipping_date:"",gross_weight:"",net_weight:"",volume:"",package_count:"",declaration:""}),[accounts,setAccounts]=useState<Profile[]>([]);
+ const [quotes,setQuotes]=useState<Quote[]>([]),[selectedQuote,setSelectedQuote]=useState<Quote|null>(null),[quoteDetailItems,setQuoteDetailItems]=useState<QuoteItem[]>([]),[quoteEmailLogs,setQuoteEmailLogs]=useState<QuoteEmailLog[]>([]),[quoteEditDraft,setQuoteEditDraft]=useState({valid_until:"",incoterm:"FOB",loading_port:"",destination_port:"",payment_terms:"",delivery_terms:"",packaging_terms:"",warranty_terms:"",remarks:""}),[quoteOpen,setQuoteOpen]=useState(false),[quoteCustomerId,setQuoteCustomerId]=useState(""),[quoteValidUntil,setQuoteValidUntil]=useState(""),[quoteIncoterm,setQuoteIncoterm]=useState("FOB"),[quoteLoadingPort,setQuoteLoadingPort]=useState(""),[quoteDestinationPort,setQuoteDestinationPort]=useState(""),[quotePaymentTerms,setQuotePaymentTerms]=useState(""),[quoteDeliveryTerms,setQuoteDeliveryTerms]=useState(""),[quotePackagingTerms,setQuotePackagingTerms]=useState(""),[quoteWarrantyTerms,setQuoteWarrantyTerms]=useState(""),[quoteRemarks,setQuoteRemarks]=useState(""),[quoteItems,setQuoteItems]=useState<QuoteLineDraft[]>([]),[quoteLineDraft,setQuoteLineDraft]=useState({product_id:"",price_basis:"SKD_USD",quantity:"1"}),[orders,setOrders]=useState<Order[]>([]),[selectedOrder,setSelectedOrder]=useState<Order|null>(null),[orderUpdates,setOrderUpdates]=useState<OrderUpdate[]>([]),[orderDraft,setOrderDraft]=useState({status:"ordered",progress_description:"",expected_delivery_date:"",actual_delivery_date:"",customer_visible:true}),[docs,setDocs]=useState<Doc[]>([]),[selectedDoc,setSelectedDoc]=useState<Doc|null>(null),[docItems,setDocItems]=useState<DocItem[]>([]),[docOrderId,setDocOrderId]=useState(""),[docDraft,setDocDraft]=useState({document_no:"",document_date:"",contract_no:"",shipping_marks:"",incoterm:"",payment_terms:"",delivery_terms:"",packaging_terms:"",warranty_terms:"",quote_valid_until:"",expected_delivery_date:"",origin:"China",remarks:"",loading_port:"",destination_port:"",container_no:"",seal_no:"",shipping_date:"",gross_weight:"",net_weight:"",volume:"",package_count:"",declaration:""}),[accounts,setAccounts]=useState<Profile[]>([]);
  const [perf,setPerf]=useState<Perf[]>([]),[kpis,setKpis]=useState({customers:0,won:0,conversion:0,usd:0,cny:0,orders:0});
   const [branding,setBranding]=useState<Branding|null>(null),[brandingDraft,setBrandingDraft]=useState({legal_name:"",address:"",telephone:"",email:"",website:"",bank_name:"",bank_address:"",beneficiary:"",account_number:"",swift_code:"",logo_url:"",stamp_url:""}),[brandingLogo,setBrandingLogo]=useState<File|null>(null),[brandingStamp,setBrandingStamp]=useState<File|null>(null);
  const [newPassword,setNewPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState("");
@@ -118,11 +121,11 @@ export default function CRMApp(){
  const loadCustomers=useCallback(async()=>{setBusy(true);try{setCustomers(await req<Customer[]>("crm_customers?select=*&order=updated_at.desc&limit=1000"));}catch(e){setError(e instanceof Error?e.message:"客户加载失败。");}finally{setBusy(false);}},[req]);
  const loadProducts=useCallback(async()=>{setBusy(true);try{const data=await loadProductWorkspace<Product,ProductPrice,Factory,AttributeDefinition,ProductWebsiteRecord,{id:string;product_id:string;action:string;status:string;created_at:string;details?:Record<string,unknown>}>(req,profile?.role||"");setProducts(data.products);setProductPrices(data.prices);setFactories(data.factories);setAttributeDefinitions(data.attributeDefinitions);setProductWebsiteRecords(data.websiteRecords);setPublicationHistory(data.publicationHistory);}catch(e){setError(e instanceof Error?e.message:"产品加载失败。");}finally{setBusy(false);}},[req,profile?.role]);
  const loadQuotes=useCallback(async()=>{try{setQuotes(await req<Quote[]>("crm_quotes?select=*&order=created_at.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"报价加载失败。");}},[req]);
- const loadOrders=useCallback(async()=>{try{setOrders(await req<Order[]>("crm_orders?select=id,order_no,customer_id,status,total_usd,total_cny,order_date,expected_delivery_date,actual_delivery_date,delivery_progress,buyer_snapshot&order=order_date.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"订单加载失败。");}},[req]);
+ const loadOrders=useCallback(async()=>{try{setOrders(await req<Order[]>("crm_orders?select=id,order_no,commercial_invoice_no,customer_id,status,total_usd,total_cny,order_date,expected_delivery_date,actual_delivery_date,delivery_progress,buyer_snapshot&order=order_date.desc&limit=500"));}catch(e){setError(e instanceof Error?e.message:"订单加载失败。");}},[req]);
  async function openOrder(order:Order){
    setSelectedOrder(order);
-   setOrderDraft({status:order.status,progress_description:order.delivery_progress||"",expected_delivery_date:order.expected_delivery_date||"",actual_delivery_date:order.actual_delivery_date||""});
-   try{setOrderUpdates(await req<OrderUpdate[]>("crm_order_updates?select=id,order_id,status,progress_description,expected_delivery_date,actual_delivery_date,created_at&order_id=eq."+encodeURIComponent(order.id)+"&order=created_at.desc&limit=200"));}
+   setOrderDraft({status:order.status,progress_description:order.delivery_progress||"",expected_delivery_date:order.expected_delivery_date||"",actual_delivery_date:order.actual_delivery_date||"",customer_visible:true});
+   try{setOrderUpdates(await req<OrderUpdate[]>("crm_order_updates?select=id,order_id,status,progress_description,expected_delivery_date,actual_delivery_date,customer_visible,created_at&order_id=eq."+encodeURIComponent(order.id)+"&order=created_at.desc&limit=200"));}
    catch(e){setError(e instanceof Error?e.message:"订单进度记录加载失败。");}
   }
   async function saveOrderProgress(e:React.FormEvent){
@@ -133,7 +136,7 @@ export default function CRMApp(){
    const actual=orderDraft.actual_delivery_date||null;
    try{
     await req("crm_orders?id=eq."+encodeURIComponent(selectedOrder.id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:orderDraft.status,delivery_progress:orderDraft.progress_description.trim(),expected_delivery_date:expected,actual_delivery_date:actual})});
-    await req("crm_order_updates",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({order_id:selectedOrder.id,updated_by:userId,status:orderDraft.status,progress_description:orderDraft.progress_description.trim(),expected_delivery_date:expected,actual_delivery_date:actual})});
+    await req("crm_order_updates",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({order_id:selectedOrder.id,updated_by:userId,status:orderDraft.status,progress_description:orderDraft.progress_description.trim(),expected_delivery_date:expected,actual_delivery_date:actual,customer_visible:orderDraft.customer_visible})});
     setNotice("订单状态与交付进度已更新。");
     await loadOrders();
     const updated={...selectedOrder,status:orderDraft.status,delivery_progress:orderDraft.progress_description.trim(),expected_delivery_date:expected,actual_delivery_date:actual};
@@ -640,10 +643,31 @@ async function openQuote(quote:Quote){
   async function convertQuote(id:string){
   setBusy(true);setError("");setNotice("");
   try{
+    const quote=quotes.find(row=>row.id===id);
+    if(!quote)throw new Error("报价记录不存在，请刷新后重试。");
+    const customerRows=await req<Array<{id:string;email:string|null}>>("crm_customers?select=id,email&id=eq."+encodeURIComponent(quote.customer_id)+"&limit=1");
+    if(!customerRows[0]?.email?.trim())throw new Error("该客户尚未填写工作邮箱。请先在 CRM 客户资料中补充有效邮箱，再转为订单。");
     const orderId=await req<string>("rpc/crm_convert_quote_to_order",{method:"POST",body:JSON.stringify({p_quote_id:id})});
-    setNotice("报价已成功转为订单。订单 ID："+String(orderId));
     await Promise.all([loadQuotes(),loadOrders()]);
+    try{
+      const issued=await fetch("/api/track-order/provision",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({orderId})});
+      const payload=await issued.json() as {success?:boolean;message?:string;error?:string};
+      if(!issued.ok||!payload.success)throw new Error(payload.error||"邮件未能发送。");
+      setNotice("报价已转为订单，Track Order 登录信息已发送至客户工作邮箱。订单 ID："+String(orderId));
+    }catch(issueError){
+      setNotice("订单已创建，但客户 Track Order 登录邮件未发送。可在订单详情中点击“发送客户查询账号”重试。原因："+(issueError instanceof Error?issueError.message:"邮件服务暂不可用"));
+    }
   }catch(e){setError(e instanceof Error?e.message:"报价转订单失败。");}
+  finally{setBusy(false);}
+}
+async function issueTrackOrderAccess(orderId:string){
+  setBusy(true);setError("");setNotice("");
+  try{
+    const response=await fetch("/api/track-order/provision",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({orderId})});
+    const payload=await response.json() as {success?:boolean;message?:string;error?:string};
+    if(!response.ok||!payload.success)throw new Error(payload.error||"客户查询账号发送失败。");
+    setNotice(payload.message||"客户查询账号已发送。");
+  }catch(e){setError(e instanceof Error?e.message:"客户查询账号发送失败。");}
   finally{setBusy(false);}
 }
 function addQuoteLine(){
@@ -678,6 +702,7 @@ function addQuoteLine(){
   {id:"customers",label:"客户与跟进",icon:"◎",roles:["admin","sales"]},
   {id:"prospects",label:"AI 海外客户公海",icon:"⌕",roles:["admin","sales"]},
   {id:"products",label:"产品库",icon:"▣",roles:["admin","sales","factory"]},
+  {id:"website",label:"网站内容管理",icon:"⌘",roles:["admin"]},
   {id:"quotes",label:"报价单",icon:"▤",roles:["admin","sales"]},
   {id:"orders",label:"订单管理",icon:"▧",roles:["admin","sales"]},
   {id:"documents",label:"外贸单据 CI / PI / PL",icon:"▤",roles:["admin","sales"]},
@@ -708,6 +733,7 @@ function addQuoteLine(){
  const input="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600";
  const panel="rounded-xl border border-slate-200 bg-white p-4 sm:p-5";
  return <div className="min-h-screen bg-[#f3f6f8] text-slate-900">
+   <TrackOrderSecurityAlerts accessToken={token}/>
   {drawer&&<button aria-label="关闭菜单遮罩" onClick={()=>setDrawer(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden"/>}
   <aside className={"fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#101923] text-white transition-transform lg:translate-x-0 "+(drawer?"translate-x-0":"-translate-x-full")}>
    <div className="flex h-16 items-center justify-between border-b border-white/10 px-5"><div><div className="font-black tracking-widest">YOUJIU</div><div className="text-[10px] tracking-[.2em] text-slate-400">TRADE CRM</div></div><button onClick={()=>setDrawer(false)} className="text-slate-400 lg:hidden">✕</button></div>
@@ -1011,7 +1037,7 @@ function addQuoteLine(){
       </table></div>
      </div>
      {selectedOrder&&<div className={panel}>
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">{selectedOrder.order_no}</h3><p className="mt-1 text-sm text-slate-500">{selectedOrder.buyer_snapshot?.company_name||"客户信息"} · {labels[selectedOrder.status]||selectedOrder.status}</p></div><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void createTradeDocument("CI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 CI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PL",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PL</button><button type="button" onClick={()=>setSelectedOrder(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭详情</button></div></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">{selectedOrder.order_no}</h3><p className="mt-1 text-sm text-slate-500">Commercial Invoice No.: <span className="font-semibold text-slate-700">{selectedOrder.commercial_invoice_no||"Pending migration"}</span></p><p className="mt-1 text-sm text-slate-500">{selectedOrder.buyer_snapshot?.company_name||"客户信息"} · {labels[selectedOrder.status]||selectedOrder.status}</p></div><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void issueTrackOrderAccess(selectedOrder.id)} className="rounded-lg border border-lime-500 bg-lime-50 px-3 py-2 text-xs font-bold text-slate-900">发送客户查询账号</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("CI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 CI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PI",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PI</button><button type="button" disabled={busy} onClick={()=>void createTradeDocument("PL",selectedOrder.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">生成 PL</button><button type="button" onClick={()=>setSelectedOrder(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">关闭详情</button></div></div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
        <div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">USD 金额</div><div className="mt-1 font-black">{cash(selectedOrder.total_usd,"USD")}</div></div>
        <div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">CNY 金额</div><div className="mt-1 font-black">{cash(selectedOrder.total_cny,"CNY")}</div></div>
@@ -1021,12 +1047,14 @@ function addQuoteLine(){
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
        <form onSubmit={saveOrderProgress} className="rounded-lg bg-slate-50 p-4">
         <h4 className="font-bold">更新订单状态与交付进度</h4>
-        <label className="mt-3 block text-sm">订单状态<select value={orderDraft.status} onChange={e=>setOrderDraft(v=>({...v,status:e.target.value}))} className={input+" mt-1"}>{["quoted","ordered","production","shipped","completed","cancelled"].map(x=><option key={x} value={x}>{labels[x]||x}</option>)}</select></label>
+        <label className="mt-3 block text-sm">订单状态<select value={orderDraft.status} disabled={profile.role!=="admin"} onChange={e=>setOrderDraft(v=>({...v,status:e.target.value}))} className={input+" mt-1 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"}>{["quoted","ordered","production","shipped","completed","cancelled"].map(x=><option key={x} value={x}>{labels[x]||x}</option>)}</select>{profile.role!=="admin"&&<span className="mt-1 block text-xs text-amber-700">订单状态仅管理员可以修改；销售可更新自己负责订单的交付进度和客户可见信息。</span>}</label>
         <label className="mt-3 block text-sm">本次进度说明<textarea required value={orderDraft.progress_description} onChange={e=>setOrderDraft(v=>({...v,progress_description:e.target.value}))} placeholder="例如：Production started; 30% completed." className={input+" mt-1 min-h-24"}/></label>
+         <label className="mt-3 flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={orderDraft.customer_visible} onChange={e=>setOrderDraft(v=>({...v,customer_visible:e.target.checked}))}/>同步显示给客户（取消勾选则仅 CRM 内部可见）</label>
         <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-sm">预计交付日期<input type="date" value={orderDraft.expected_delivery_date} onChange={e=>setOrderDraft(v=>({...v,expected_delivery_date:e.target.value}))} className={input+" mt-1"}/></label><label className="text-sm">实际交付日期<input type="date" value={orderDraft.actual_delivery_date} onChange={e=>setOrderDraft(v=>({...v,actual_delivery_date:e.target.value}))} className={input+" mt-1"}/></label></div>
         <button disabled={busy} className={btn+" mt-4"}>{busy?"正在保存…":"保存订单进度"}</button>
        </form>
        <div><h4 className="font-bold">交付进度时间线</h4><div className="mt-3 space-y-3">{orderUpdates.map(u=><div key={u.id} className="border-l-2 border-emerald-500 pl-3"><div className="flex flex-wrap justify-between gap-2 text-xs text-slate-400"><span>{u.status?labels[u.status]||u.status:"进度更新"}</span><span>{new Date(u.created_at).toLocaleString("zh-CN")}</span></div><p className="mt-1 whitespace-pre-wrap text-sm">{u.progress_description}</p>{u.expected_delivery_date&&<p className="mt-1 text-xs text-slate-500">预计交付：{d(u.expected_delivery_date)}</p>}{u.actual_delivery_date&&<p className="mt-1 text-xs text-emerald-700">实际交付：{d(u.actual_delivery_date)}</p>}</div>)}{!orderUpdates.length&&<p className="text-sm text-slate-400">暂无进度记录。</p>}</div></div>
+       <div className="mt-5"><OrderPaymentManager accessToken={token} orderId={selectedOrder.id} userId={userId}/></div>
       </div>
      </div>}
     </div>}
@@ -1194,6 +1222,7 @@ function addQuoteLine(){
       </form>
      </div>}
 
+    {module==="website"&&profile.role==="admin"&&<WebsiteContentHub accessToken={token} userId={userId} onOpenProducts={()=>go("products")}/>}
     {module==="password"&&<form onSubmit={changePassword} className={panel+" max-w-xl"}><h2 className="text-xl font-black">修改登录密码</h2><label className="mt-5 block text-sm font-semibold">新密码<input required minLength={8} type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} className={input+" mt-1.5"}/></label><label className="mt-4 block text-sm font-semibold">确认新密码<input required minLength={8} type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={input+" mt-1.5"}/></label><button disabled={busy} className={btn+" mt-5"}>更新密码</button></form>}
     <div className="text-center text-xs text-slate-400">YOUJIU Trade CRM · Supabase authenticated · Role-based access control</div>
    </main>

@@ -7,6 +7,18 @@ export type FAQItem = {
   id: string; slug: string; question: string; answer: string; category: string;
   product_categories: string[]; keywords: string[]; sources: FAQSource[]; featured: boolean;
 };
+function answerContent(answer:string) {
+  const imagePattern=/(!\[[^\]]*\]\(https?:\/\/[^\s)]+\))/g;
+  return answer.split(imagePattern).filter(Boolean).map((part,index)=>{
+    const match=part.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/);
+    if(!match)return <span key={index} className="whitespace-pre-line">{part}</span>;
+    return <figure key={index} className="my-5">
+      <img src={match[2]} alt={match[1]||"YOUJIU FAQ illustration"} loading="lazy" className="max-h-[420px] w-auto max-w-full rounded-lg object-contain"/>
+      {match[1]&&<figcaption className="mt-2 text-xs text-slate-500">{match[1]}</figcaption>}
+    </figure>;
+  });
+}
+
 const categoryLabels: Record<string,string> = {
   "Purchasing & Quotation": "Purchasing & Quotation",
   "Product Selection": "Product Selection",
@@ -53,7 +65,7 @@ export default function FAQContent({ items }: { items: FAQItem[] }) {
           <span className="shrink-0 w-8 h-8 border border-slate-300 flex items-center justify-center text-lg group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
         </summary>
         <div className="pl-9 md:pl-10 pr-2 pt-5">
-          <div className="text-sm md:text-base text-slate-600 leading-8 whitespace-pre-line">{item.answer}</div>
+          <div className="text-sm md:text-base text-slate-600 leading-8">{answerContent(item.answer)}</div>
           {item.sources?.length>0&&<div className="mt-5 pt-4 border-t border-slate-100">
             <div className="text-[10px] font-black tracking-widest text-slate-400 uppercase mb-2">References</div>
             <ul className="space-y-1">{item.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#557b10] underline underline-offset-2">{source.title}{source.publisher? ` — ${source.publisher}`:""}</a></li>)}</ul>
