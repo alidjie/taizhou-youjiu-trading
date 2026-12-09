@@ -115,6 +115,7 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
       const slug=slugify(draft.slug||title);
       if(!title||!slug) throw new Error("请填写文章标题，并确保 URL Slug 有效。");
       if(!draft.content.trim()) throw new Error("请填写文章正文。");
+      if(draft.scheduled_publish_at && (fromBeijingDateTime(draft.scheduled_publish_at)||"")<=new Date().toISOString()) throw new Error("预约发布时间必须晚于当前北京时间。");
       const now=new Date().toISOString();
       const payload={
         id:draft.id||crypto.randomUUID(), slug, title, excerpt:draft.excerpt.trim(), content:draft.content,
