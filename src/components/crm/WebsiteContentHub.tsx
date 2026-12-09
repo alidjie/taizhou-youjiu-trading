@@ -34,26 +34,6 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
   const [notice,setNotice]=useState("");
   const [mediaPickerOpen,setMediaPickerOpen]=useState(false);
   const [rawMode,setRawMode]=useState(false);
-  const [emailTestBusy,setEmailTestBusy]=useState(false);
-  const [emailTestMessage,setEmailTestMessage]=useState("");
-  const [emailTestError,setEmailTestError]=useState("");
-
-  async function sendEmailTest(){
-    setEmailTestBusy(true);setEmailTestMessage("");setEmailTestError("");
-    try{
-      const response=await fetch("/api/crm/admin/test-email",{
-        method:"POST",
-        headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
-        body:JSON.stringify({confirm:"SEND_TEST_EMAIL"}),
-        cache:"no-store"
-      });
-      const result=await response.json() as {success?:boolean;messageId?:string;recipient?:string;from?:string;error?:string;note?:string};
-      if(!response.ok||!result.success)throw new Error(result.error||"测试邮件提交失败。");
-      setEmailTestMessage("Resend 已接受邮件。收件人："+(result.recipient||"alidjie@gmail.com")+"；发件人："+(result.from||"配置值未返回")+"；Message ID："+(result.messageId||"未返回")+"。请检查收件箱和垃圾邮件。");
-    }catch(error){setEmailTestError(error instanceof Error?error.message:"测试邮件提交失败。");}
-    finally{setEmailTestBusy(false);}
-  }
-
   const headers=useMemo(()=>({apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"}),[accessToken]);
   const load=useCallback(async()=>{
     if(!accessToken)return;
@@ -110,12 +90,10 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
     <div className="rounded-xl border border-slate-700 bg-[#07111F] p-5 text-white sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><div className="text-[10px] font-black tracking-[.22em] text-[#A3E635]">WEBSITE ADMINISTRATION</div><h2 className="mt-2 text-2xl font-black">网站内容与发布中心</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">网站内容统一由 CRM 管理。产品继续使用产品库维护，页面文案、Blog、FAQ、图片迁移和访客数据在此集中处理。</p></div>
-        <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>void sendEmailTest()} disabled={emailTestBusy} className="rounded-lg border border-[#A3E635] px-4 py-2.5 text-sm font-bold text-[#A3E635] disabled:opacity-50">{emailTestBusy?"正在发送测试邮件…":"发送测试邮件至 alidjie@gmail.com"}</button><button type="button" onClick={onOpenProducts} className="rounded-lg bg-[#A3E635] px-4 py-2.5 text-sm font-black text-[#07111F]">打开产品管理</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" onClick={onOpenProducts} className="rounded-lg bg-[#A3E635] px-4 py-2.5 text-sm font-black text-[#07111F]">打开产品管理</button></div>
       </div>
       <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-7">{tabs.map(item=><button key={item.id} type="button" onClick={()=>setTab(item.id)} className={"rounded-lg border p-3 text-left transition "+(tab===item.id?"border-[#A3E635] bg-[#A3E635]/10":"border-white/10 bg-white/5 hover:bg-white/10")}><div className={"text-sm font-bold "+(tab===item.id?"text-[#A3E635]":"text-white")}>{item.label}</div><div className="mt-1 text-[11px] leading-4 text-slate-400">{item.desc}</div></button>)}</div>
     </div>
-    {emailTestError&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">邮件测试失败：{emailTestError}</div>}
-    {emailTestMessage&&<div role="status" className="whitespace-pre-wrap rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{emailTestMessage}</div>}
     {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice&&<div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
     {tab==="content"&&<div className="grid gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
