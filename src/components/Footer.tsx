@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { companyInfo, productCategories } from "../data/company";
 
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
+
 const copy: Record<string,{description:string;products:string;contact:string;sales:string;inquiry:string;tagline:string;rights:string;categories:Record<string,string>}> = {
   en:{description:"We connect global buyers with dependable electric mobility and industrial component manufacturing resources.",products:"PRODUCTS",contact:"GET IN TOUCH",sales:"International Sales",inquiry:"For OEM, wholesale and distribution enquiries.",tagline:"ENGINEERED FOR GLOBAL MOBILITY.",rights:"All rights reserved.",categories:{"electric-motorcycles":"Electric Motorcycles","electric-bicycles":"Electric Bicycles","electric-motors":"Electric Motors","suspension-systems":"Suspension Systems"}},
   zh:{description:"我们连接全球采购商与可靠的电动出行产品及工业零部件制造资源。",products:"产品",contact:"联系我们",sales:"国际销售",inquiry:"欢迎咨询OEM、批发及区域经销合作。",tagline:"服务全球电动出行。",rights:"版权所有。",categories:{"electric-motorcycles":"电动摩托车","electric-bicycles":"电动自行车","electric-motors":"电机","suspension-systems":"悬挂系统"}},
@@ -17,11 +20,14 @@ const copy: Record<string,{description:string;products:string;contact:string;sal
 
 export default function Footer() {
   const [locale,setLocale] = useState("en");
+  const [aiCopy,setAiCopy] = useState<Partial<{description:string;products:string;contact:string;sales:string;inquiry:string;tagline:string;rights:string;categories:Record<string,string>}>|null>(null);
   useEffect(() => {
     const saved = document.cookie.match(/(?:^|; )youjiu-locale=([^;]+)/)?.[1];
     if (saved && copy[saved]) setLocale(saved);
   }, []);
-  const text = copy[locale] || copy.en;
+  useEffect(() => { let active=true; setAiCopy(null); if(locale!=="en") { const query=new URLSearchParams({select:"translated_content",entity_type:"eq.site_content",entity_id:"eq.global.footer",locale:`eq.${locale}`,status:"eq.published",limit:"1"}); void fetch(`${SUPABASE_URL}/rest/v1/site_translations?${query}`,{headers:{apikey:SUPABASE_KEY},cache:"no-store"}).then(r=>r.ok?r.json():[]).then(rows=>{if(active&&rows?.[0]?.translated_content)setAiCopy(rows[0].translated_content);}).catch(()=>{}); } return()=>{active=false;}; },[locale]);
+  const baseText = copy[locale] || copy.en;
+  const text = {...baseText,...aiCopy,categories:{...baseText.categories,...(aiCopy?.categories||{})}};
   return <footer className="bg-[#101923] text-white pt-16 pb-8" dir={locale==="ar"?"rtl":"ltr"}>
     <div className="container grid md:grid-cols-4 gap-10 pb-14">
       <div className="md:col-span-2"><div className="text-2xl font-black tracking-[.16em]">YOUJIU</div><p className="text-slate-400 text-sm leading-7 max-w-md mt-5">{text.description}</p><p className="text-slate-500 text-xs mt-6">{companyInfo.address}</p></div>
