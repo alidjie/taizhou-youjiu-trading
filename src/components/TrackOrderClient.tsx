@@ -79,7 +79,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
       const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const payload=await response.json();
       if(!response.ok||!payload.success)throw new Error(payload.error||"Unable to update password.");
-      setNotice(payload.message||"{t.password} updated.");
+      setNotice(payload.message||t.updatePassword);
       setNew{t.password}("");setConfirm{t.password}("");
       if(resetToken){setMode("login");setInvoiceNo("");set{t.password}("");}
       else{await loadPortal();}
@@ -117,7 +117,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
         <form onSubmit={submitLogin} className="mt-5 space-y-4">
           <label className="block text-sm font-semibold text-slate-700">{t.invoice}<input required autoComplete="username" value={invoiceNo} onChange={e=>setInvoiceNo(e.target.value.toUpperCase())} placeholder="e.g. INV-YJ202612-001" className={input}/></label>
           <label className="block text-sm font-semibold text-slate-700">{t.password}<input required type="password" autoComplete="current-password" value={password} onChange={e=>set{t.password}(e.target.value)} className={input}/></label>
-          <button disabled={busy} className={button+" w-full"}>{busy?"{t.signingIn}":"{t.signIn}"}</button>
+          <button disabled={busy} className={button+" w-full"}>{busy?t.signingIn:t.signIn}</button>
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm"><button type="button" onClick={()=>{setMode("request");setError("");setNotice("");}} className="font-semibold text-slate-600 underline">{t.forgot}</button><Link href="/inquiry" className="font-semibold text-slate-600 underline">{t.contact}</Link></div>
         <p className="mt-6 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">{t.lock}</p>
@@ -129,7 +129,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
         <form onSubmit={submitResetRequest} className="mt-5 space-y-4">
           <label className="block text-sm font-semibold text-slate-700">{t.invoice}<input required value={invoiceNo} onChange={e=>setInvoiceNo(e.target.value.toUpperCase())} className={input}/></label>
           <label className="block text-sm font-semibold text-slate-700">{t.registeredEmail}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className={input}/></label>
-          <button disabled={busy} className={button+" w-full"}>{busy?"{t.sending}":"{t.sendReset}"}</button>
+          <button disabled={busy} className={button+" w-full"}>{busy?t.sending:t.sendReset}</button>
         </form>
         <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}} className="mt-5 text-sm font-semibold text-slate-600 underline">{t.backLogin}</button>
       </div>}
@@ -140,7 +140,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
         <form onSubmit={submitNew{t.password}} className="mt-5 space-y-4">
           <label className="block text-sm font-semibold text-slate-700">New {t.password}<input required minLength={10} type="password" autoComplete="new-password" value={new{t.password}} onChange={e=>setNew{t.password}(e.target.value)} className={input}/></label>
           <label className="block text-sm font-semibold text-slate-700">Confirm New {t.password}<input required minLength={10} type="password" autoComplete="new-password" value={confirm{t.password}} onChange={e=>setConfirm{t.password}(e.target.value)} className={input}/></label>
-          <button disabled={busy} className={button+" w-full"}>{busy?"{t.sending}":"Update {t.password}"}</button>
+          <button disabled={busy} className={button+" w-full"}>{busy?t.sending:t.updatePassword}</button>
         </form>
       </div>}
 
@@ -151,7 +151,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
         <form onSubmit={submitNew{t.password}} className="mt-5 space-y-4">
           <label className="block text-sm font-semibold text-slate-700">New {t.password}<input required minLength={10} type="password" autoComplete="new-password" value={new{t.password}} onChange={e=>setNew{t.password}(e.target.value)} className={input}/></label>
           <label className="block text-sm font-semibold text-slate-700">Confirm New {t.password}<input required minLength={10} type="password" autoComplete="new-password" value={confirm{t.password}} onChange={e=>setConfirm{t.password}(e.target.value)} className={input}/></label>
-          <button disabled={busy} className={button+" w-full"}>{busy?"{t.sending}":"Save New {t.password}"}</button>
+          <button disabled={busy} className={button+" w-full"}>{busy?t.sending:t.savePassword}</button>
         </form>
       </div>}
 
@@ -174,7 +174,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-900">{t.payments}</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">{paymentSummary.map(row=><div key={row.currency} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{row.currency} {t.received}</div><div className="mt-1 font-black text-slate-900">{fmtMoney(row.received,row.currency,localeTag)}</div><div className="mt-2 text-xs text-slate-500">{t.pending}: {fmtMoney(row.pending,row.currency,localeTag)}</div></div>)}</div>
-            <div className="mt-4 divide-y divide-slate-100">{data.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="font-semibold text-slate-800">{statusLabel[payment.payment_type]||payment.payment_type}</div><div className="mt-1 text-xs text-slate-500">{t.due}: {fmtDate(payment.due_date,localeTag)} · {t.receivedDate}: {fmtDate(payment.received_date)}</div>{payment.customer_visible_note&&<p className="mt-1 text-xs text-slate-500">{payment.customer_visible_note}</p>}</div><div className="text-right"><div className="font-bold text-slate-900">{fmtMoney(payment.amount,payment.currency,localeTag)}</div><span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${payment.status==="received"?"bg-lime-100 text-lime-800":"bg-amber-50 text-amber-800"}`}>{statusLabel[payment.status]||payment.status}</span></div></div>)}</div>
+            <div className="mt-4 divide-y divide-slate-100">{data.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="font-semibold text-slate-800">{localizedStatus[payment.payment_type]||payment.payment_type}</div><div className="mt-1 text-xs text-slate-500">{t.due}: {fmtDate(payment.due_date,localeTag)} · {t.receivedDate}: {fmtDate(payment.received_date,localeTag)}</div>{payment.customer_visible_note&&<p className="mt-1 text-xs text-slate-500">{payment.customer_visible_note}</p>}</div><div className="text-right"><div className="font-bold text-slate-900">{fmtMoney(payment.amount,payment.currency,localeTag)}</div><span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${payment.status==="received"?"bg-lime-100 text-lime-800":"bg-amber-50 text-amber-800"}`}>{localizedStatus[payment.status]||payment.status}</span></div></div>)}</div>
             {!data.payments.length&&<p className="mt-4 text-sm text-slate-500">{t.noPayments}</p>}
             {data.order.payment_terms&&<p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">{t.agreedTerms}: {data.order.payment_terms}</p>}
           </section>
@@ -183,7 +183,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-black text-slate-900">{t.shipping}</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[[ "{t.loadingPort}",data.order.loading_port ],["{t.destinationPort}",data.order.destination_port],["{t.carrier}",data.shipping[0]?.carrier],["{t.vesselVoyage}",[data.shipping[0]?.vessel,data.shipping[0]?.voyage].filter(Boolean).join(" / ")],["{t.container}",data.shipping[0]?.container_no],["{t.bl}",data.shipping[0]?.bill_of_lading_no],["{t.tracking}",data.shipping[0]?.tracking_no],["{t.etdEta}",[fmtDate(data.shipping[0]?.etd,localeTag),fmtDate(data.shipping[0]?.eta,localeTag)].filter(x=>x!=="—").join(" / ") ]].map(([label,value])=><div key={String(label)} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 break-words text-sm font-semibold text-slate-800">{value||"{t.pendingUpdate}"}</div></div>)}
+            {[[ "{t.loadingPort}",data.order.loading_port ],[t.destinationPort,data.order.destination_port],[t.carrier,data.shipping[0]?.carrier],[t.vesselVoyage,[data.shipping[0]?.vessel,data.shipping[0]?.voyage].filter(Boolean).join(" / ")],[t.container,data.shipping[0]?.container_no],[t.bl,data.shipping[0]?.bill_of_lading_no],[t.tracking,data.shipping[0]?.tracking_no],[t.etdEta,[fmtDate(data.shipping[0]?.etd,localeTag),fmtDate(data.shipping[0]?.eta,localeTag)].filter(x=>x!=="—").join(" / ") ]].map(([label,value])=><div key={String(label)} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 break-words text-sm font-semibold text-slate-800">{value||t.pendingUpdate}</div></div>)}
           </div>
         </section>
 
