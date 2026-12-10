@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getTranslationGlossary } from "../../../../lib/translation-glossary";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -84,6 +85,7 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "GEMINI_API_KEY is not configured." }, { status: 503 });
 
+    const glossary = getTranslationGlossary(locale);
     const instruction = [
       "You are the senior localization editor for YOUJIU, a B2B electric mobility vehicle and industrial components exporter.",
       `Translate all reader-facing text into ${localeNames[locale]} for professional importers, distributors, assemblers and OEM buyers.`,
@@ -94,6 +96,7 @@ export async function POST(request: NextRequest) {
       "Keep these industry abbreviations and trade terms unchanged: CKD, SKD, OEM, ODM, BLDC, BMS, VIN, HS Code, FOB, CIF, EXW, FCA, CFR, CPT, CIP, DAP, DPU, DDP, MOQ, TT, L/C, UN38.3, MSDS, IEC and ISO.",
       "Use consistent terminology throughout the supplied content. Avoid unsupported superlatives, marketing claims, legal conclusions and fabricated facts.",
       "For Arabic, use clear Modern Standard Arabic and right-to-left natural phrasing. For Chinese, use Simplified Chinese.",
+      glossary ? "Apply this preferred YOUJIU industry glossary consistently:\\n" + glossary : "",
       "Return only a valid JSON object. Do not include Markdown fences, explanations or additional keys."
     ].join("\n");
 
