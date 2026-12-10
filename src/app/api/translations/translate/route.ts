@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       "Keep these industry abbreviations and trade terms unchanged: CKD, SKD, OEM, ODM, BLDC, BMS, VIN, HS Code, FOB, CIF, EXW, FCA, CFR, CPT, CIP, DAP, DPU, DDP, MOQ, TT, L/C, UN38.3, MSDS, IEC and ISO.",
       "Use consistent terminology throughout the supplied content. Avoid unsupported superlatives, marketing claims, legal conclusions and fabricated facts.",
       "For Arabic, use clear Modern Standard Arabic and right-to-left natural phrasing. For Chinese, use Simplified Chinese.",
-      glossary ? "Apply this preferred YOUJIU industry glossary consistently:\\n" + glossary : "",
+      glossary ? "Apply this preferred YOUJIU industry glossary consistently:\n" + glossary : "",
       "Return only a valid JSON object. Do not include Markdown fences, explanations or additional keys."
     ].join("\n");
 
