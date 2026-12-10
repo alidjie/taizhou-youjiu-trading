@@ -1,0 +1,85 @@
+# YOUJIU Full-Site Multilingual Audit
+
+Audit date: 2026-12-10
+Scope: public website routing, translation storage, AI translation, CRM translation workflows, page rendering, SEO/GEO signals, and language fallback behavior.
+
+## Current language set
+
+- English (en) is the source language.
+- French (fr), German (de), Spanish (es), Arabic (ar), Russian (ru), Portuguese (pt).
+- Simplified Chinese (zh) is being added consistently in this change set.
+
+English remains the unprefixed canonical route. Other supported locales use short URL prefixes. This is not yet a complete locale-aware application router.
+
+## Existing architecture
+
+- middleware.ts detects explicit locale prefixes, saved locale preference, and browser Accept-Language.
+- src/lib/i18n.ts provides getLocale() and applyTranslation().
+- site_translations stores translated JSON payloads for products, categories, Blog posts and site content.
+- FAQ records are stored in faqs with their own locale field.
+- CRM translation management stores translations as drafts or published records.
+- AI translation uses the server-side Gemini API route and the existing GEMINI_API_KEY.
+
+## Findings
+
+### Routing and language preference
+- Public locale routing was missing Simplified Chinese even though FAQ authoring already exposed zh.
+- The language switcher previously discarded query strings and URL fragments.
+- FAQ translations may use locale-specific slugs; path-only language switching cannot reliably map between those slugs.
+
+### Public page coverage
+- Homepage, product listing/category/detail and Blog pages already apply stored translations to some dynamic content.
+- Header and footer had hard-coded English navigation and labels.
+- FAQ list and detail pages previously read English-only content.
+- Contact page can read translated CMS blocks, but fixed labels and supporting text remain English.
+- Inquiry form, Track Order portal, portions of the product catalogue/filter UI, Blog index UI, and many static page sections remain English-only.
+- CRM management UI remains primarily Chinese; this is separate from public customer-facing localization.
+
+### AI translation quality
+- The prior translation prompt was generic and did not include YOUJIU terminology preferences.
+- The prior route did not verify returned JSON keys, array structure, numeric values, or key technical/commercial tokens.
+- AI output must remain a draft and require human review before publication. Machine translation alone is not legal, certification, customs or technical validation.
+
+### Search indexing
+- Blog/product pages needed explicit language alternate links based on published translation records.
+- FAQ translations needed a stable translation-group relationship to build correct alternate URLs when translated slugs differ.
+- Untranslated English fallback pages under a non-English URL must not be indexed as if they were translated pages.
+- Sitemap output previously omitted localized FAQ, Blog and product URLs.
+
+## Implemented in this change set
+
+- Register zh consistently in middleware, locale configuration, language selector, translation targets and Gemini translation endpoint.
+- Preserve query strings and fragments when switching languages; use hreflang alternates when available.
+- Localize shared Header and Footer copy for the eight current locales.
+- Add preferred YOUJIU glossary terms for product and export terminology in all current target languages.
+- Strengthen Gemini prompts and validate JSON structure, array shape/order, primitive types, numeric values and protected technical/commercial tokens.
+- Add localized FAQ rendering and AI FAQ translation drafts. Translation records retain original source references and product category codes.
+- Add FAQ translation-group schema and multilingual sitemap support.
+- Add hreflang metadata for published Blog/product translations and avoid indexing untranslated fallback versions.
+
+## Database migrations in this PR
+
+1. 202612100001_add_chinese_site_translation_locale.sql adds zh to the locale constraint for site_translations.
+2. 202612100002_faq_translation_groups.sql adds faqs.translation_of and a non-unique lookup index.
+
+These migrations are intentionally not applied to the production Supabase project in this development task. The FAQ AI translation workflow must not be used until the FAQ migration is applied.
+
+## Remaining work before claiming full multilingual coverage
+
+1. Add language dictionaries/translation records for all static UI strings in Inquiry, Track Order, Contact, Blog index, product catalogue filters and other public pages.
+2. Add locale-aware metadata and indexing policy to every localized listing/static route.
+3. Extend html lang and dir handling to every supported locale and verify Arabic RTL layout at desktop/mobile breakpoints.
+4. Add a managed glossary editor, versioned terminology, translation memory and reviewer approval history in CRM.
+5. Add translation quality scoring for fluency, completeness, source coverage, SEO title/description length, keyword localization and protected-token integrity.
+6. Add a market-aware workflow for country-specific terminology, currencies, units, certification wording and legal disclaimers. Country-specific claims must require authoritative sources and human approval.
+7. Test every language across home, category, product, Blog, FAQ, inquiry and Track Order, including switching between localized slugs and preserving query parameters.
+8. Verify published language alternates, canonical URLs, sitemap entries, structured-data inLanguage, and search-console indexing after production rollout.
+
+## Release gates
+
+- Build and type-check pass.
+- Preview routes return HTTP 200 for translated and fallback cases.
+- AI translation tested with admin credentials and at least one representative product, Blog post and FAQ in each release language.
+- Technical values, model codes, battery specifications, URLs and commercial terms survive translation validation.
+- FAQ migration and Chinese locale migration reviewed and applied in a separately approved production migration step.
+- Human review and public-page verification complete before production merge.
