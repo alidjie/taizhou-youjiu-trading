@@ -5,6 +5,3 @@ alter table public.faqs
 create index if not exists faqs_translation_of_locale_idx
   on public.faqs (translation_of, locale, status);
 
-create unique index if not exists faqs_translation_group_locale_unique
-  on public.faqs (translation_of, locale)
-  where translation_of is not null;
