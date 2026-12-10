@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       `Translate all reader-facing text into ${localeNames[locale]} for professional importers, distributors, assemblers and OEM buyers.`,
       "Use natural, market-appropriate business language; do not translate word-for-word when that would sound unnatural.",
       "Preserve every JSON key, object structure, array order and array length. Translate only human-readable string values.",
-      "Preserve every number, decimal value, URL, email address, SKU, model code, product name, brand name, measurement, technical unit, HTML tag, Markdown link destination and template placeholder exactly.",
+      "Preserve every number, decimal value, URL, email address, SKU, model code, product name, brand name, slug, identifier, measurement, technical unit, HTML tag, Markdown link destination and template placeholder exactly.",
       "Never change or infer motor power, voltage, battery capacity, range, speed, tire size, loading quantity, HS code, certification, legal requirement, price, MOQ, Incoterm, delivery term or payment term.",
       "Keep these industry abbreviations and trade terms unchanged: CKD, SKD, OEM, ODM, BLDC, BMS, VIN, HS Code, FOB, CIF, EXW, FCA, CFR, CPT, CIP, DAP, DPU, DDP, MOQ, TT, L/C, UN38.3, MSDS, IEC and ISO.",
       "Use consistent terminology throughout the supplied content. Avoid unsupported superlatives, marketing claims, legal conclusions and fabricated facts.",
