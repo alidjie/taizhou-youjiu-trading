@@ -13,6 +13,14 @@ export default function LanguageSwitcher() {
   }, [pathname]);
   function changeLanguage(nextLocale: string) {
     document.cookie = `youjiu-locale=${nextLocale}; path=/; max-age=31536000; samesite=lax`;
+    const alternate = document.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${nextLocale}"]`);
+    if (alternate?.href) {
+      const target = new URL(alternate.href);
+      target.search = window.location.search;
+      target.hash = window.location.hash;
+      window.location.assign(target.toString());
+      return;
+    }
     const clean = pathname.replace(localeRegex, "") || "/";
     const destination = nextLocale === "en" ? clean : `/${nextLocale}${clean === "/" ? "" : clean}`;
     window.location.assign(destination + window.location.search + window.location.hash);
