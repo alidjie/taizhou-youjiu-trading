@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import CRMMediaPicker from "../crm/CRMMediaPicker";
+import SeoGeoOptimizer from "./SeoGeoOptimizer";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -280,6 +281,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
           </label>
         </div>
         <label className="block text-xs font-bold">参考答案 / Answer<textarea required rows={10} value={draft.answer} onChange={e => setDraft(d => ({...d, answer: e.target.value}))} className="w-full border border-slate-300 px-4 py-4 mt-2 text-sm leading-7 font-normal"/></label>
+        <SeoGeoOptimizer accessToken={accessToken} contentType="faq" source={{question:draft.question,answer:draft.answer,category:draft.category,keywords:draft.keywords.split(",").map(x=>x.trim()).filter(Boolean)}} onApply={result=>{setDraft(d=>({...d,answer:result.answer_summary+(d.answer.trim()?"\n\n"+d.answer.trim():""),keywords:Array.from(new Set([...d.keywords.split(",").map(x=>x.trim()).filter(Boolean),result.primary_keyword,...result.secondary_keywords])).join(", ")}));setNotice("AI 直接答案已添加到答案开头，关键词已更新；请核对事实与来源后手动保存。");}} />
         <div className="border-t border-slate-200 pt-5 space-y-4">
           <div><h3 className="font-black">AI 研究摘要与来源</h3><p className="text-xs text-slate-500 mt-1">每条来源一行，格式：来源名称 | https://网址 | 发布机构 | 核实日期。法规和认证类问题至少核对官方来源。</p></div>
           <label className="block text-xs font-bold">研究摘要 / 事实边界<textarea rows={4} value={draft.research_summary} onChange={e => setDraft(d => ({...d, research_summary: e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label>
