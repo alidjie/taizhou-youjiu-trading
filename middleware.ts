@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const locales = ["en", "fr", "de", "es", "ar", "ru", "pt"] as const;
+const locales = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
 type Locale = typeof locales[number];
-const localePattern = /^\/(en|fr|de|es|ar|ru|pt)(?=\/|$)/i;
+const localePattern = /^\/(en|zh|fr|de|es|ar|ru|pt)(?=\/|$)/i;
 
 function detectLocale(request: NextRequest): Locale {
   const accepted = request.headers.get("accept-language") || "";
@@ -13,32 +13,27 @@ function detectLocale(request: NextRequest): Locale {
   return "en";
 }
 
+function isInfrastructurePath(pathname: string) {
+  return pathname.startsWith("/admin") || pathname.startsWith("/api") ||
+    pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname);
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  // Resolve the public hostname reliably behind Vercel/proxy layers.
   const hostCandidates = [request.headers.get("host"), request.headers.get("x-forwarded-host"), request.nextUrl.hostname]
     .filter((value): value is string => Boolean(value))
     .flatMap(value => value.split(","))
     .map(value => value.trim().split(":")[0].toLowerCase());
 
-  // The CRM runs on its own subdomain. Internally map its root to /crm
-  // without exposing /crm in the browser URL or applying the public-site locale redirect.
   if (hostCandidates.includes("crm.almcp.com")) {
-    if (pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) {
-      return NextResponse.next();
-    }
-
+    if (isInfrastructurePath(pathname)) return NextResponse.next();
     const destination = request.nextUrl.clone();
-    if (pathname === "/") {
-      destination.pathname = "/crm";
-    } else if (!pathname.startsWith("/crm")) {
-      destination.pathname = `/crm${pathname}`;
-    }
+    if (pathname === "/") destination.pathname = "/crm";
+    else if (!pathname.startsWith("/crm")) destination.pathname = `/crm${pathname}`;
     return NextResponse.rewrite(destination);
   }
-  if (pathname.startsWith("/admin") || pathname.startsWith("/api") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname)) {
-    return NextResponse.next();
-  }
+
+  if (isInfrastructurePath(pathname)) return NextResponse.next();
 
   const match = pathname.match(localePattern);
   if (match) {
@@ -46,24 +41,44 @@ export function middleware(request: NextRequest) {
     const rewrittenPath = pathname.replace(localePattern, "") || "/";
     const destination = request.nextUrl.clone();
     destination.pathname = rewrittenPath;
-    const headers = new Headers(request.headers);
-    headers.set("x-youjiu-locale", locale);
-    const response = NextResponse.rewrite(destination, { request: { headers } });
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-youjiu-locale", locale);
+    const response = NextResponse.rewrite(destination, { request: { headers: requestHeaders } });
     response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
+    response.headers.set("Content-Language", locale);
     return response;
   }
 
   const saved = request.cookies.get("youjiu-locale")?.value;
   const locale = saved && locales.includes(saved as Locale) ? saved as Locale : detectLocale(request);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-youjiu-locale", locale);
+
   if (locale !== "en") {
+    // Next.js App Router sends RSC requests for client-side <Link> navigation.
+    // Redirecting those internal data requests can desynchronize the router and
+    // produce a 404 even though browser back restores the rendered page.
+    // Rewrite RSC requests in place; use a canonical locale URL for document requests.
+    const isRscRequest = request.headers.get("RSC") === "1" ||
+      request.headers.has("Next-Router-Prefetch") ||
+      request.headers.has("Next-Router-State-Tree");
+    if (isRscRequest) {
+      // Keep the URL and App Router's Flight request on the same route.
+      // The locale is passed only through request headers; rewriting an RSC
+      // request to the same pathname can make the client router reconcile a
+      // different middleware route state and surface a transient 404.
+      const response = NextResponse.next({ request: { headers: requestHeaders } });
+      response.headers.set("Content-Language", locale);
+      return response;
+    }
     const destination = request.nextUrl.clone();
     destination.pathname = "/" + locale + (pathname === "/" ? "" : pathname);
     return NextResponse.redirect(destination);
   }
 
-  const headers = new Headers(request.headers);
-  headers.set("x-youjiu-locale", "en");
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Language", "en");
+  return response;
 }
 
 export const config = { matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"] };

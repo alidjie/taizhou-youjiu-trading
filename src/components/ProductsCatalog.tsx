@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { publicCopy, readPublicLocale } from "../lib/public-copy";
 
 type Product = {
   id: string;
@@ -76,6 +77,9 @@ function SelectFilter({ label, type, value, onChange, options, placeholder }: {
 }
 
 export default function ProductsCatalog({ products, categories }: { products: Product[]; categories: Category[] }) {
+  const [locale, setLocale] = useState("en");
+  const t = publicCopy(locale);
+  useEffect(() => setLocale(readPublicLocale()), []);
   const [category, setCategory] = useState("all");
   const [power, setPower] = useState("all");
   const [battery, setBattery] = useState("all");
@@ -143,35 +147,35 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
 
   return <section className="container pb-20 pt-12">
     <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div><div className="eyebrow mb-2">LIVE PRODUCT CATALOGUE</div><h2 className="text-3xl font-black text-white md:text-4xl">Explore our products</h2><p className="mt-2 text-sm text-slate-400">Filter published models by the specifications that matter to your market.</p></div>
-      <div className="text-sm text-slate-400"><strong className="text-[#a3e635]">{filtered.length}</strong> models available</div>
+      <div><div className="eyebrow mb-2">{t.catalogue}</div><h2 className="text-3xl font-black text-white md:text-4xl">{t.exploreProducts}</h2><p className="mt-2 text-sm text-slate-400">{t.filterIntro}</p></div>
+      <div className="text-sm text-slate-400"><strong className="text-[#a3e635]">{filtered.length}</strong> {t.modelsAvailable}</div>
     </div>
 
     <div className="grid items-start gap-7 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside className="rounded-xl border border-white/10 bg-[#0b1726] p-5 lg:sticky lg:top-24">
         <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-4">
-          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">REFINE RESULTS</div><h3 className="mt-1 text-lg font-black text-white">Product filters</h3></div>
-          <button type="button" onClick={clearFilters} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#a3e635]">Reset</button>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">{t.filters}</div><h3 className="mt-1 text-lg font-black text-white">{t.filters}</h3></div>
+          <button type="button" onClick={clearFilters} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#a3e635]">{t.reset}</button>
         </div>
         <div className="space-y-5">
-          <SelectFilter label="Product category" type="category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder="All categories" />
-          <SelectFilter label="Power" type="power" value={power} onChange={setPower} options={options.power} placeholder="Any power" />
-          <SelectFilter label="Battery" type="battery" value={battery} onChange={setBattery} options={options.battery} placeholder="Any battery" />
-          <SelectFilter label="Tire size" type="tire" value={tire} onChange={setTire} options={options.tire} placeholder="Any tire size" />
-          <SelectFilter label="Max speed" type="speed" value={speed} onChange={setSpeed} options={options.speed} placeholder="Any max speed" />
-          <SelectFilter label="Range" type="range" value={range} onChange={setRange} options={options.range} placeholder="Any range" />
+          <SelectFilter label="Product category" type="category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder={t.allCategories} />
+          <SelectFilter label="Power" type="power" value={power} onChange={setPower} options={options.power} placeholder={t.anyPower} />
+          <SelectFilter label="Battery" type="battery" value={battery} onChange={setBattery} options={options.battery} placeholder={t.anyBattery} />
+          <SelectFilter label="Tire size" type="tire" value={tire} onChange={setTire} options={options.tire} placeholder={t.anyTire} />
+          <SelectFilter label="Max speed" type="speed" value={speed} onChange={setSpeed} options={options.speed} placeholder={t.anySpeed} />
+          <SelectFilter label="Range" type="range" value={range} onChange={setRange} options={options.range} placeholder={t.anyRange} />
         </div>
         <div className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-500">Filter values are generated from the technical specifications of published CRM products.</div>
 
         <div className="mt-6 border-t border-white/10 pt-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-black tracking-[.16em] text-[#a3e635]">YOUR RECENT ACTIVITY</div>
-              <h4 className="mt-1 text-sm font-black text-white">Recently viewed</h4>
+              <div className="text-[10px] font-black tracking-[.16em] text-[#a3e635]">{t.recentlyViewed}</div>
+              <h4 className="mt-1 text-sm font-black text-white">{t.recentlyViewed}</h4>
             </div>
-            {history.length > 0 && <button type="button" onClick={clearHistory} className="text-[10px] font-semibold text-slate-400 underline underline-offset-4 hover:text-[#a3e635]">Clear</button>}
+            {history.length > 0 && <button type="button" onClick={clearHistory} className="text-[10px] font-semibold text-slate-400 underline underline-offset-4 hover:text-[#a3e635]">{t.clear}</button>}
           </div>
-          {!historyReady ? <p className="text-xs text-slate-500">Loading browsing history…</p> : history.length > 0 ? (
+          {!historyReady ? <p className="text-xs text-slate-500">{t.loadingHistory}</p> : history.length > 0 ? (
             <div className="rounded-lg border border-white/10 bg-white/[.03] p-2.5">
               {(() => {
                 const item = history[historyIndex];
@@ -182,7 +186,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
                   <div className="min-w-0">
                     <div className="line-clamp-2 text-xs font-semibold text-slate-200 group-hover:text-[#a3e635]">{item.name}</div>
                     <div className="mt-1 truncate text-[9px] uppercase tracking-wider text-slate-500">{item.model_code || item.category.replace(/-/g, " ")}</div>
-                    <div className="mt-1 text-[9px] font-bold tracking-wider text-[#a3e635]">VIEW PRODUCT ↗</div>
+                    <div className="mt-1 text-[9px] font-bold tracking-wider text-[#a3e635]">{t.viewProduct}</div>
                   </div>
                 </Link>;
               })()}
@@ -194,42 +198,42 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
                 </div>
               </div>
             </div>
-          ) : <p className="rounded-md border border-dashed border-white/10 bg-white/[.02] px-3 py-3 text-xs leading-5 text-slate-500">No products viewed yet. Open any product details and it will appear here automatically.</p>}
+          ) : <p className="rounded-md border border-dashed border-white/10 bg-white/[.02] px-3 py-3 text-xs leading-5 text-slate-500">{t.noHistory}</p>}
         </div>
       </aside>
 
       <div className="min-w-0">
         <div className="mb-5 flex flex-col gap-3 sm:flex-row">
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search product name or model..." aria-label="Search products" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0d1a2a] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-[#a3e635]" />
-          <div className="flex items-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 rounded-full bg-[#a3e635]"/>{hasFilters ? "Filters applied" : "All published products"}</div>
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t.searchProducts} aria-label={t.searchProducts} className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0d1a2a] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-[#a3e635]" />
+          <div className="flex items-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 rounded-full bg-[#a3e635]"/>{hasFilters ? t.filtersApplied : t.allProducts}</div>
         </div>
 
         {visibleProducts.length > 0 ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleProducts.map(product => {
             const specs = [
-              ["POWER", specValue(product, "power")],
-              ["BATTERY", specValue(product, "battery")],
-              ["MAX SPEED", specValue(product, "speed")],
+              [t.power, specValue(product, "power")],
+              [t.battery, specValue(product, "battery")],
+              [t.maxSpeed, specValue(product, "speed")],
             ].filter(([, value]) => value);
             return <Link key={product.id} href={`/products/${product.category}/${product.slug}`} className="group overflow-hidden rounded-xl border border-white/10 bg-[#0b1726] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/60 hover:shadow-[0_18px_50px_rgba(0,0,0,.24)]">
               <ProductImage product={product} />
               <div className="p-5">
                 <div className="mb-2 text-[9px] font-black uppercase tracking-[.17em] text-[#a3e635]">{product.model_code || product.category.replace(/-/g, " ")}</div>
                 <h3 className="line-clamp-2 min-h-[48px] text-lg font-black text-white">{product.name}</h3>
-                <p className="mt-2 line-clamp-2 min-h-[40px] text-xs leading-5 text-slate-400">{product.short_description || product.description || "Product specifications available on request."}</p>
+                <p className="mt-2 line-clamp-2 min-h-[40px] text-xs leading-5 text-slate-400">{product.short_description || product.description || t.productFallback}</p>
                 {specs.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{specs.map(([label, value]) => <span key={label} className="rounded border border-white/10 bg-white/[.04] px-2 py-1 text-[9px] text-slate-300"><b className="mr-1 text-slate-500">{label}</b>{value}</span>)}</div>}
-                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4"><span className="text-[10px] font-extrabold tracking-widest text-slate-300">VIEW DETAILS</span><span className="text-lg text-[#a3e635] transition-transform group-hover:translate-x-1">↗</span></div>
+                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4"><span className="text-[10px] font-extrabold tracking-widest text-slate-300">{t.viewDetails}</span><span className="text-lg text-[#a3e635] transition-transform group-hover:translate-x-1">↗</span></div>
               </div>
             </Link>;
           })}
-        </div> : <div className="rounded-xl border border-dashed border-white/15 bg-white/[.03] px-6 py-16 text-center"><h3 className="text-xl font-black text-white">No matching products</h3><p className="mt-2 text-sm text-slate-400">Try adjusting your filters or clearing the current selection.</p><button type="button" onClick={clearFilters} className="mt-5 rounded-md bg-[#a3e635] px-5 py-3 text-xs font-black uppercase tracking-widest text-[#07111f]">Clear all filters</button></div>}
+        </div> : <div className="rounded-xl border border-dashed border-white/15 bg-white/[.03] px-6 py-16 text-center"><h3 className="text-xl font-black text-white">{t.noMatches}</h3><p className="mt-2 text-sm text-slate-400">{t.adjustFilters}</p><button type="button" onClick={clearFilters} className="mt-5 rounded-md bg-[#a3e635] px-5 py-3 text-xs font-black uppercase tracking-widest text-[#07111f]">{t.clearFilters}</button></div>}
 
         {filtered.length > PAGE_SIZE && <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5">
-          <p className="text-xs text-slate-500">Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of {filtered.length} products</p>
+          <p className="text-xs text-slate-500">{t.showing} {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} {t.of} {filtered.length}</p>
           <div className="flex items-center gap-2">
-            <button type="button" disabled={page === 1} onClick={() => setPage(current => Math.max(1, current - 1))} className="rounded border border-white/15 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-30">Previous</button>
+            <button type="button" disabled={page === 1} onClick={() => setPage(current => Math.max(1, current - 1))} className="rounded border border-white/15 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-30">{t.previous}</button>
             <span className="px-2 text-xs text-slate-400">{page} / {totalPages}</span>
-            <button type="button" disabled={page === totalPages} onClick={() => setPage(current => Math.min(totalPages, current + 1))} className="rounded border border-white/15 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-30">Next</button>
+            <button type="button" disabled={page === totalPages} onClick={() => setPage(current => Math.min(totalPages, current + 1))} className="rounded border border-white/15 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-30">{t.next}</button>
           </div>
         </div>}
       </div>

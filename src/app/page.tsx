@@ -42,11 +42,12 @@ export default async function Home() {
   const [heroBlock, whyBlock, ctaBlock, featuredProducts] = await Promise.all([
     getCmsBlock("home.hero"), getCmsBlock("home.why"), getCmsBlock("home.cta"), getPublishedProducts()
   ]);
-  const [heroContent, whyContent, ctaContent, products] = await Promise.all([
+  const [heroContent, whyContent, ctaContent, products, localizedCategories] = await Promise.all([
     applyTranslation(locale, "site_content", "home.hero", heroBlock?.content || {}),
     applyTranslation(locale, "site_content", "home.why", whyBlock?.content || {}),
     applyTranslation(locale, "site_content", "home.cta", ctaBlock?.content || {}),
-    Promise.all(featuredProducts.map(product => applyTranslation(locale, "product", product.id, product)))
+    Promise.all(featuredProducts.map(product => applyTranslation(locale, "product", product.id, product))),
+    Promise.all(productCategories.map(category => applyTranslation(locale, "category", category.id, category)))
   ]);
   const hero = { ...fallbackHero, ...heroContent };
   const why = { eyebrow: "WHY YOUJIU", headline: "More than a supplier. A partner in execution.", body: "We coordinate product sourcing and manufacturing resources to help overseas buyers build competitive mobility businesses with dependable product and component support.", ...whyContent };
@@ -77,7 +78,7 @@ export default async function Home() {
           </div>
         </div>
         <div className="product-lineup-track grid grid-flow-col auto-cols-[78vw] gap-3 overflow-x-auto pb-3 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 sm:overflow-visible xl:grid-cols-4" aria-label="YOUJIU product categories">
-          {productCategories.map((cat,i)=><Link key={cat.id} href={`/products/${cat.id}`} className="group relative isolate h-[300px] overflow-hidden rounded-xl border border-white/15 bg-[#101e30] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/80 hover:shadow-[0_0_28px_rgba(163,230,53,.16)] sm:h-[245px] xl:h-[min(62vh,520px)]">
+          {localizedCategories.map((cat,i)=><Link key={cat.id} href={`/products/${cat.id}`} className="group relative isolate h-[300px] overflow-hidden rounded-xl border border-white/15 bg-[#101e30] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/80 hover:shadow-[0_0_28px_rgba(163,230,53,.16)] sm:h-[245px] xl:h-[min(62vh,520px)]">
             <Image src={images[i]} alt={cat.name} fill sizes="(max-width: 639px) 78vw, (max-width: 1279px) 48vw, 24vw" quality={75} className="object-cover transition duration-700 group-hover:scale-105"/>
             <div className="absolute inset-0 bg-gradient-to-t from-[#030914] via-[#07111f]/25 to-[#07111f]/5"/>
             <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3"><span className="text-[9px] font-black tracking-widest text-[#a3e635]">0{i+1} / SOLUTION</span><span className="text-[9px] font-black italic text-white">{["VEHICLES","E-BIKES","POWERTRAIN","COMPONENTS"][i]}</span></div>

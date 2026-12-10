@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 
-export const SUPPORTED_LOCALES = ["en", "fr", "de", "es", "ar", "ru", "pt"] as const;
+export const SUPPORTED_LOCALES = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
 export type Locale = typeof SUPPORTED_LOCALES[number];
-export const localeNames: Record<Locale, string> = { en: "English", fr: "Français", de: "Deutsch", es: "Español", ar: "العربية", ru: "Русский", pt: "Português" };
+export const localeNames: Record<Locale, string> = { en: "English", zh: "简体中文", fr: "Français", de: "Deutsch", es: "Español", ar: "العربية", ru: "Русский", pt: "Português" };
 
 export async function getLocale(): Promise<Locale> {
   const requestHeaders = await headers();
@@ -22,4 +22,28 @@ export async function applyTranslation<T extends object>(locale: Locale, entityT
     const rows = await response.json() as Array<{ translated_content?: Partial<T> }>;
     return rows[0]?.translated_content ? { ...source, ...rows[0].translated_content } as T : source;
   } catch { return source; }
+}
+
+
+export async function getPublishedTranslationLocales(entityType: string, entityId: string): Promise<Locale[]> {
+  if (!entityId) return [];
+  try {
+    const query = new URLSearchParams({
+      select: "locale",
+      entity_type: `eq.${entityType}`,
+      entity_id: `eq.${entityId}`,
+      status: "eq.published"
+    });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/site_translations?${query.toString()}`, {
+      headers: { apikey: SUPABASE_KEY },
+      next: { revalidate: 60 }
+    });
+    if (!response.ok) return [];
+    const rows = await response.json() as Array<{ locale?: string }>;
+    return [...new Set(rows.map(row => row.locale).filter((value): value is Locale =>
+      Boolean(value) && (SUPPORTED_LOCALES as readonly string[]).includes(value as string)
+    ))];
+  } catch {
+    return [];
+  }
 }
