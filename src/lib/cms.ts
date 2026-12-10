@@ -211,6 +211,19 @@ export async function getPublishedFAQs(locale = "en"): Promise<CmsFAQ[]> {
   return await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`) || [];
 }
 
+
+export async function getPublishedFAQ(slug: string, locale = "en"): Promise<CmsFAQ | null> {
+  const query = new URLSearchParams({
+    select: "id,slug,question,answer,category,product_categories,keywords,locale,sources,featured,sort_order,updated_at,created_at",
+    slug: `eq.${slug}`,
+    status: "eq.published",
+    locale: `eq.${locale}`,
+    limit: "1"
+  });
+  const rows = await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`);
+  return rows?.[0] ?? null;
+}
+
 export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "updated_at">>> {
   const query = new URLSearchParams({
     select: "slug,updated_at",
