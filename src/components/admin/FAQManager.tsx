@@ -72,7 +72,8 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [mediaPickerOpen,setMediaPickerOpen]=useState(false);\n  const [translationTarget,setTranslationTarget]=useState("fr");
+  const [mediaPickerOpen,setMediaPickerOpen]=useState(false);
+  const [translationTarget,setTranslationTarget]=useState("fr");
 
   async function load() {
     const response = await fetch(`${API}/rest/v1/faqs?select=*&order=updated_at.desc&limit=1000`, {
@@ -162,14 +163,14 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
     const existing = items.find(row => (row.translation_of || row.id) === sourceId && row.locale === translationTarget && row.status !== "archived");
     if (existing) {
       edit(existing);
-      setError(\`该内容已经有 \${translationTarget.toUpperCase()} 版本，请在现有记录上继续修订。\`);
+      setError(`该内容已经有 ${translationTarget.toUpperCase()} 版本，请在现有记录上继续修订。`);
       return;
     }
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch("/api/translations/translate", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${accessToken}\` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
           locale: translationTarget,
           source: {
@@ -185,8 +186,8 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       if (!response.ok || !result.translated || !result.quality?.structure_valid || !result.quality?.protected_tokens_valid) {
         throw new Error(result.error || "AI 翻译质量检查未通过。");
       }
-      const slug = \`\${source.slug}-\${translationTarget}\`;
-      const insert = await fetch(\`\${API}/rest/v1/faqs\`, {
+      const slug = `${source.slug}-${translationTarget}`;
+      const insert = await fetch(`${API}/rest/v1/faqs`, {
         method: "POST",
         headers: { ...apiHeaders(accessToken), Prefer: "return=representation" },
         body: JSON.stringify({
@@ -213,10 +214,10 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       });
       if (!insert.ok) throw new Error(await insert.text() || "保存翻译草稿失败。请确认多语言数据库迁移已执行。");
       await load();
-      const refreshed = await fetch(\`\${API}/rest/v1/faqs?select=*&slug=eq.\${encodeURIComponent(slug)}&locale=eq.\${translationTarget}&limit=1\`, { headers: apiHeaders(accessToken), cache:"no-store" });
+      const refreshed = await fetch(`${API}/rest/v1/faqs?select=*&slug=eq.${encodeURIComponent(slug)}&locale=eq.${translationTarget}&limit=1`, { headers: apiHeaders(accessToken), cache:"no-store" });
       const created = refreshed.ok ? (await refreshed.json() as FAQ[])[0] : undefined;
       if (created) edit(created);
-      setNotice(\`已生成 \${translationTarget.toUpperCase()} FAQ 翻译草稿。来源链接与产品分类代码保持原样；请人工校对后再审核发布。\`);
+      setNotice(`已生成 ${translationTarget.toUpperCase()} FAQ 翻译草稿。来源链接与产品分类代码保持原样；请人工校对后再审核发布。`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "生成 FAQ 翻译失败。");
     } finally {
