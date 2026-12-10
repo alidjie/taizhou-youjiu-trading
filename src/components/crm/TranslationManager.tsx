@@ -14,7 +14,7 @@ const batchGroups = [
   {id:"blog",label:"核心 Blog（精选及最新文章）"}
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
-type BatchResult = {key:string;label:string;locale:string;status:"published"|"skipped"|"failed";message?:string};
+type BatchResult = {key:string;label:string;locale:string;status:"published"|"draft"|"skipped"|"failed";message?:string};
 type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>};
 function stableStringify(value:unknown):string { if(Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`; if(value&&typeof value==="object") return `{${Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>`${JSON.stringify(key)}:${stableStringify(item)}`).join(",")}}`; return JSON.stringify(value); }
 
@@ -160,14 +160,16 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
     setBatchRunning(true); batchStopRef.current=false; setBatchResults([]); setBatchMessage(""); setError("");
     try {
       const headers={apikey:KEY,Authorization:`Bearer ${accessToken}`};
-      const [siteResponse,productResponse,blogResponse]=await Promise.all([
+      const [siteResponse,productMetaResponse,productContentResponse,blogResponse]=await Promise.all([
         fetch(`${API}/rest/v1/site_content?select=key,page,label,content,published&published=eq.true&order=page.asc,sort_order.asc&limit=1000`,{headers,cache:"no-store"}),
-        fetch(`${API}/rest/v1/website_products?select=id,name,model_code,slug,category,short_description,description,specs,features,specifications,certifications,seo_title,seo_description,published,marketing_blocks&published=eq.true&order=sort_order.asc,name.asc&limit=1000`,{headers,cache:"no-store"}),
+        fetch(`${API}/rest/v1/products?select=id,published&limit=1000`,{headers,cache:"no-store"}),
+        fetch(`${API}/rest/v1/product_website_content?select=product_id,draft_content,published_content,is_published&limit=1000`,{headers,cache:"no-store"}),
         fetch(`${API}/rest/v1/blog_posts?select=id,title,slug,excerpt,content,category,tags,author,seo_title,seo_description,status,featured,published_at&status=eq.published&order=published_at.desc&limit=1000`,{headers,cache:"no-store"})
       ]);
-      for (const response of [siteResponse,productResponse,blogResponse]) if(!response.ok) throw new Error(await response.text());
+      for (const response of [siteResponse,productMetaResponse,productContentResponse,blogResponse]) if(!response.ok) throw new Error(await response.text());
       const siteRows=await siteResponse.json() as Array<{key:string;page:string;label:string;content:Record<string,unknown>;published:boolean}>;
-      const products=await productResponse.json() as Array<Record<string,unknown>&{id:string;name:string;model_code?:string|null;slug:string}>;
+      const productMeta=await productMetaResponse.json() as Array<{id:string;published:boolean}>;
+      const productContent=await productContentResponse.json() as Array<{product_id:string;draft_content:Record<string,unknown>|null;published_content:Record<string,unknown>|null;is_published:boolean}>;
       const blogs=await blogResponse.json() as Array<Record<string,unknown>&{id:string;title:string;slug:string;featured?:boolean}>;
       const sources:BatchSource[]=[];
       if(batchGroupsSelected.includes("home")) {
@@ -183,9 +185,20 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         siteRows.filter(row=>row.page==="products").forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`产品页面文案 · ${row.label||row.key}`,source:row.content||{}}));
       }
       if(batchGroupsSelected.includes("product")) {
-        products.forEach(product=>{
-          const source={name:product.name,slug:product.slug,model_code:product.model_code,short_description:product.short_description,description:product.description,specs:product.specs,features:product.features,specifications:product.specifications,certifications:product.certifications,seo_title:product.seo_title,seo_description:product.seo_description,marketing_blocks:product.marketing_blocks};
-          sources.push({entity_type:"product",entity_id:product.id,label:`产品 · ${product.name}${product.model_code?` (${product.model_code})`:""}`,source});
+        const productMetaMap=new Map(productMeta.map(product=>[product.id,product]));
+        productContent.forEach(record=>{
+          const product=productMetaMap.get(record.product_id);
+          const isPublic=Boolean(product?.published && record.is_published && record.published_content);
+          const content=isPublic?record.published_content:record.draft_content||record.published_content;
+          if(!content) return;
+          const source={
+            name:content.name,slug:content.slug,model_code:content.model_code,category:content.category,
+            image:content.image,hero_image:content.hero_image,short_description:content.short_description,
+            description:content.description,specs:content.specs,features:content.features,
+            specifications:content.specifications,certifications:content.certifications,
+            seo_title:content.seo_title,seo_description:content.seo_description,marketing_blocks:content.marketing_blocks
+          };
+          sources.push({entity_type:"product",entity_id:record.product_id,label:`产品 · ${String(content.name||record.product_id)}${content.model_code?` (${content.model_code})`:""}`,source,publish:isPublic});
         });
       }
       if(batchGroupsSelected.includes("blog")) {
@@ -201,13 +214,14 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       if(!existingResponse.ok) throw new Error(await existingResponse.text());
       const existing=await existingResponse.json() as Array<{entity_type:string;entity_id:string;locale:string;source_content:Record<string,unknown>;status:string}>;
       const existingMap=new Map(existing.map(row=>[`${row.entity_type}:${row.entity_id}:${row.locale}`,row]));
-      let done=0, published=0, skipped=0, failed=0;
+      let done=0, published=0, drafts=0, skipped=0, failed=0;
       for(const targetLocale of batchLocales) {
         for(const item of uniqueSources) {
           if(batchStopRef.current) break;
           const key=`${item.entity_type}:${item.entity_id}:${targetLocale}`;
           const old=existingMap.get(key);
-          if(old?.status==="published" && stableStringify(old.source_content)===stableStringify(item.source)) {
+          const expectedStatus=item.publish===false?"draft":"published";
+          if(old?.status===expectedStatus && stableStringify(old.source_content)===stableStringify(item.source)) {
             done++; skipped++;
             setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}（已发布，跳过）`});
             setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"skipped",message:"原文未变化，保留现有发布版本"}]);
@@ -224,11 +238,11 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
             const saveResponse=await fetch(`${API}/rest/v1/site_translations?on_conflict=entity_type,entity_id,locale`,{
               method:"POST",
               headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
-              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:translation.translated,status:"published",published_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:translation.translated,status:expectedStatus,published_at:expectedStatus==="published"?new Date().toISOString():null,updated_at:new Date().toISOString()})
             });
             if(!saveResponse.ok) throw new Error(await saveResponse.text());
-            published++; existingMap.set(key,{entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,status:"published"});
-            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"published"}]);
+            if(expectedStatus==="published") published++; else drafts++; existingMap.set(key,{entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,status:expectedStatus});
+            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:expectedStatus}]);
           } catch(e) {
             failed++;
             setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"failed",message:e instanceof Error?e.message:"翻译失败"}]);
@@ -238,7 +252,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         if(batchStopRef.current) break;
       }
       await load(accessToken);
-      setBatchMessage(`批量任务结束：新增/更新发布 ${published} 条，跳过已完成 ${skipped} 条，失败 ${failed} 条。${batchGroupsSelected.includes("product")&&products.length===0?" 注意：当前正式库 website_products 中没有已发布产品，本轮没有产品详情可翻译。":""}${batchStopRef.current?" 已按要求停止，可再次运行续做。":""}`);
+      setBatchMessage(`批量任务结束：发布 ${published} 条，保存草稿 ${drafts} 条，跳过已完成 ${skipped} 条，失败 ${failed} 条。${batchGroupsSelected.includes("product")&&productContent.length===0?" 当前产品内容库没有可翻译记录。":""}${batchStopRef.current?" 已按要求停止，可再次运行续做。":""}`);
     } catch(e) {
       setError(e instanceof Error?e.message:"批量翻译任务失败。");
     } finally {
@@ -275,7 +289,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
           <div className="h-2 bg-slate-100 overflow-hidden"><div className="h-full bg-[#A3E635] transition-all" style={{width:`${batchProgress.total?Math.round(batchProgress.done/batchProgress.total*100):0}%`}}/></div>
         </div>}
         {batchMessage&&<p role="status" className="mt-4 p-3 bg-emerald-50 text-emerald-800 text-sm">{batchMessage}</p>}
-        {batchResults.length>0&&<div className="mt-4 border border-slate-200 max-h-64 overflow-auto"><div className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 bg-slate-50 text-[10px] font-bold sticky top-0"><span>内容</span><span>语言</span><span>状态</span></div>{batchResults.slice().reverse().map((result,index)=><div key={result.key+index} className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 border-t border-slate-100 text-[11px]"><span className="truncate" title={result.message}>{result.label}{result.message&&<span className="block text-red-600 whitespace-normal">{result.message}</span>}</span><span>{result.locale.toUpperCase()}</span><span className={result.status==="published"?"text-emerald-700":result.status==="failed"?"text-red-600":"text-slate-500"}>{result.status==="published"?"已发布":result.status==="failed"?"失败":"跳过"}</span></div>)}</div>}
+        {batchResults.length>0&&<div className="mt-4 border border-slate-200 max-h-64 overflow-auto"><div className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 bg-slate-50 text-[10px] font-bold sticky top-0"><span>内容</span><span>语言</span><span>状态</span></div>{batchResults.slice().reverse().map((result,index)=><div key={result.key+index} className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 border-t border-slate-100 text-[11px]"><span className="truncate" title={result.message}>{result.label}{result.message&&<span className="block text-red-600 whitespace-normal">{result.message}</span>}</span><span>{result.locale.toUpperCase()}</span><span className={result.status==="published"?"text-emerald-700":result.status==="draft"?"text-amber-700":result.status==="failed"?"text-red-600":"text-slate-500"}>{result.status==="published"?"已发布":result.status==="draft"?"草稿":result.status==="failed"?"失败":"跳过"}</span></div>)}</div>}
       </div>
     </section>
     <div className="max-w-7xl mx-auto px-5 py-8 grid xl:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
