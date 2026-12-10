@@ -49,7 +49,7 @@ export default function SeoGeoOptimizer({ accessToken, contentType, source, onAp
       const response = await fetch("/api/crm/seo-geo/optimize", {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...source, content_type: contentType, market, locale: "en" }),
+        body: JSON.stringify({ ...source, content_type: contentType, market, locale: typeof source.locale === "string" ? source.locale : "en" }),
       });
       const payload = await response.json() as { generated?: Result; error?: string };
       if (!response.ok || !payload.generated) throw new Error(payload.error || "SEO/GEO optimization failed.");
