@@ -9,7 +9,7 @@ const siteUrl = "https://www.almcp.com";
 type Props = { params: Promise<{ slug: string }> };
 
 function plainText(value: string) {
-  return value.replace(/!\\[([^\\]]*)\\]\\(https?:\\/\\/[^\\s)]+\\)/g, "$1").replace(/\\s+/g, " ").trim();
+  return value.replace(/!\[([^\]]*)\]\(https?:\/\/[^\s)]+\)/g, "$1").replace(/\s+/g, " ").trim();
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
