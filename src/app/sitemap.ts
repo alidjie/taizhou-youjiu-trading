@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getPublishedProducts, getPublishedBlogSitemapPosts, getPublishedFAQSitemapItems } from "../lib/cms";
+import { getPublishedProducts, getPublishedBlogSitemapPosts, getPublishedFAQSitemapItems, getPublishedTranslationSitemapItems } from "../lib/cms";
 
 const baseUrl = "https://www.almcp.com";
 
