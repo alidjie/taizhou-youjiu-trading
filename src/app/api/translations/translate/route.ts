@@ -16,7 +16,7 @@ const TRANSLATION_MODEL = process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-fl
 const MAX_SOURCE_CHARS = 30000;
 
 // These identifiers are technical/commercial tokens, not prose. They must remain unchanged.
-const protectedTokenPattern = /https?:\/\/[^\s"'<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b\d+(?:[.,]\d+)?\s?(?:W|kW|V|Ah|mAh|Wh|kWh|km\/h|mph|km|mm|cm|kg|g|Hz|rpm|A|%|HQ|CBM|PCS)\b|\b(?:CKD|SKD|OEM|ODM|BLDC|BMS|VIN|HS\s?Code|FOB|CIF|EXW|FCA|CFR|CPT|CIP|DAP|DPU|DDP|MOQ|TT|L\/C|UN38\.3|MSDS|IEC|ISO\s?\d{4,5})\b|\b[A-Z]{2,}[A-Z0-9-]*\d+[A-Z0-9-]*\b/gi;
+const protectedTokenPattern = /https?:\/\/[^\s"'<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b\d+(?:[.,]\d+)?\b|\b\d+(?:[.,]\d+)?\s?(?:W|kW|V|Ah|mAh|Wh|kWh|km\/h|mph|km|mm|cm|kg|g|Hz|rpm|A|%|HQ|CBM|PCS)\b|\b(?:CKD|SKD|OEM|ODM|BLDC|BMS|VIN|HS\s?Code|FOB|CIF|EXW|FCA|CFR|CPT|CIP|DAP|DPU|DDP|MOQ|TT|L\/C|UN38\.3|MSDS|IEC|ISO\s?\d{4,5})\b|\b[A-Z]{2,}[A-Z0-9-]*\d+[A-Z0-9-]*\b/gi;
 
 function collectProtectedTokens(value: unknown, output = new Set<string>()): Set<string> {
   if (typeof value === "string") {
@@ -30,7 +30,7 @@ function collectProtectedTokens(value: unknown, output = new Set<string>()): Set
 }
 
 function compareProtectedFields(source: unknown, translated: unknown, path = "$", field = ""): string[] {
-  const immutableFields = new Set(["id", "slug", "model_code", "type", "image", "hero_image", "gallery"]);
+  const immutableFields = new Set(["id", "slug", "model_code", "category", "type", "image", "hero_image", "gallery", "button_url", "video_url", "image_url", "url"]);
   if (immutableFields.has(field) && JSON.stringify(source) !== JSON.stringify(translated)) return [path + ": protected identifier or asset path changed"];
   if (Array.isArray(source)) {
     if (!Array.isArray(translated)) return [];
