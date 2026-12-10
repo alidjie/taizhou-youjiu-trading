@@ -63,7 +63,11 @@ export function middleware(request: NextRequest) {
       request.headers.has("Next-Router-Prefetch") ||
       request.headers.has("Next-Router-State-Tree");
     if (isRscRequest) {
-      const response = NextResponse.rewrite(request.nextUrl, { request: { headers: requestHeaders } });
+      // Keep the URL and App Router's Flight request on the same route.
+      // The locale is passed only through request headers; rewriting an RSC
+      // request to the same pathname can make the client router reconcile a
+      // different middleware route state and surface a transient 404.
+      const response = NextResponse.next({ request: { headers: requestHeaders } });
       response.headers.set("Content-Language", locale);
       return response;
     }
