@@ -10,7 +10,7 @@ const batchGroups = [
   {id:"home",label:"首页文案"},
   {id:"navigation",label:"导航 / Header / Footer"},
   {id:"category",label:"产品分类"},
-  {id:"product",label:"已发布产品详情"},
+  {id:"product",label:"产品详情（已发布 / 草稿）"},
   {id:"blog",label:"核心 Blog（精选及最新文章）"}
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
