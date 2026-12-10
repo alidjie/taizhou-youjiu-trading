@@ -6,7 +6,7 @@ export const maxDuration = 30;
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const MODEL = process.env.GEMINI_SEO_GEO_MODEL || "gemini-3.5-flash-lite";
-const MAX_INPUT_CHARS = 18000;
+const MAX_INPUT_CHARS = 30000;
 
 type OptimizeBody = {
   content_type?: "blog" | "faq";
@@ -76,10 +76,10 @@ export async function POST(request: NextRequest) {
     const market = (body.market || "Global B2B buyers; prioritize Pakistan and African markets where relevant").slice(0, 240);
     const source = contentType === "blog"
       ? { title: body.title || "", excerpt: body.excerpt || "", content: body.content || "", category: body.category || "", tags: body.tags || [] }
-      : { question: body.question || "", answer: body.answer || "", category: body.category || "", keywords: body.keywords || [] };
+      : { question: body.question || "", answer: body.answer || "", category: body.category || "", keywords: body.keywords || [], sources: body.sources || "", research_summary: body.research_summary || "", research_date: body.research_date || "" };
     const sourceText = JSON.stringify(source);
     if (sourceText.length < 40) return NextResponse.json({ error: "Provide a title/question and substantive source content before optimization." }, { status: 400 });
-    if (sourceText.length > MAX_INPUT_CHARS) return NextResponse.json({ error: "Content exceeds the 18,000-character optimization limit." }, { status: 413 });
+    if (sourceText.length > MAX_INPUT_CHARS) return NextResponse.json({ error: "Content exceeds the 30,000-character optimization limit." }, { status: 413 });
     if (contentType === "blog" && (!body.title?.trim() || !body.content?.trim())) {
       return NextResponse.json({ error: "Blog title and content are required." }, { status: 400 });
     }
