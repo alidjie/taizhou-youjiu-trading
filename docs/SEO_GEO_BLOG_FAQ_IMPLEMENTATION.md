@@ -87,3 +87,17 @@ Add a shared SEO/GEO Optimization panel to existing BlogManager and FAQManager:
 - Block applying AI suggestions when blocking issues exist or the overall score is below 80. Scores 70–79 require revision; below 70 is blocked.
 - Scores 80–89 are marked for administrator manual review. Scores 90–100 pass only the internal pre-review threshold.
 - This is a workflow guard, not a factual certification, ranking prediction or automatic publication approval. Saving and publishing remain explicit administrator actions.
+
+
+## Editorial scoring rubric (100 points)
+
+- Keyword and search intent: 15
+- Content depth and completeness: 15
+- Citability and extractable answers: 15
+- Factual accuracy and authoritative source support: 20
+- SEO metadata and structured-data readiness: 15
+- Internal-link usefulness: 10
+- Image/ALT and readability: 5
+- Freshness and updateability: 5
+
+The API validates every subscore against its maximum and requires the overall score to equal the exact sum. Missing evidence must reduce factual-support points and create blocking or revision notes; scores are editorial checks, not ranking forecasts.
