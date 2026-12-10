@@ -3,7 +3,7 @@ import Header from "../../components/Header";
 import Footer from "../../components/Footer";
 import FAQContent from "../../components/FAQContent";
 import { getPublishedFAQs } from "../../lib/cms";
-import { getLocale, localeNames, SUPPORTED_LOCALES } from "../../lib/i18n";
+import { getLocale, SUPPORTED_LOCALES } from "../../lib/i18n";
 
 const siteUrl = "https://www.almcp.com";
 const copy: Record<string, {title:string;description:string;eyebrow:string;heading:string;intro:string;support:string;subheading:string;empty:string;emptyBody:string;contact:string;fallback:string}> = {
