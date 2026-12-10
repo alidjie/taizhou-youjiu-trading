@@ -203,7 +203,7 @@ export type CmsFAQ = {
 
 export async function getPublishedFAQs(locale = "en"): Promise<CmsFAQ[]> {
   const query = new URLSearchParams({
-    select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at",
+    select: "id,slug,question,answer,category,product_categories,keywords,locale,sources,featured,sort_order,updated_at,created_at",
     status: "eq.published",
     locale: `eq.${locale}`,
     order: "sort_order.asc,created_at.asc",
@@ -214,35 +214,18 @@ export async function getPublishedFAQs(locale = "en"): Promise<CmsFAQ[]> {
 
 
 export async function getPublishedFAQ(slug: string, locale = "en"): Promise<CmsFAQ | null> {
-  const query = new URLSearchParams({
-    select: "id,slug,question,answer,category,product_categories,keywords,locale,sources,featured,sort_order,updated_at,created_at",
+  const base = {
     slug: `eq.${slug}`,
     status: "eq.published",
     locale: `eq.${locale}`,
     limit: "1"
-  });
-  const rows = await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`);
-  return rows?.[0] ?? null;
+  };
+  const localizedQuery = new URLSearchParams({ select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at", ...base });
+  const localizedRows = await publicRest<CmsFAQ[]>(`faqs?${localizedQuery.toString()}`);
+  if (localizedRows) return localizedRows[0] ?? null;
+
+  // Backward-compatible read path while the translation-group migration is pending.
+  const legacyQuery = new URLSearchParams({ select: "id,slug,question,answer,category,product_categories,keywords,locale,sources,featured,sort_order,updated_at,created_at", ...base });
+  const legacyRows = await publicRest<CmsFAQ[]>(`faqs?${legacyQuery.toString()}`);
+  return legacyRows?.[0] ?? null;
 }
-
-
-export async function getPublishedFAQTranslationGroup(sourceId: string): Promise<CmsFAQ[]> {
-  const query = new URLSearchParams({
-    select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at",
-    or: `(id.eq.${sourceId},translation_of.eq.${sourceId})`,
-    status: "eq.published",
-    order: "locale.asc"
-  });
-  return await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`) || [];
-}
-
-export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "locale" | "updated_at">>> {
-  const query = new URLSearchParams({
-    select: "slug,locale,updated_at",
-    status: "eq.published",
-    order: "sort_order.asc,created_at.asc",
-    limit: "500"
-  });
-  return await publicRest<Array<Pick<CmsFAQ, "slug" | "locale" | "updated_at">>>(`faqs?${query.toString()}`) || [];
-}
-
