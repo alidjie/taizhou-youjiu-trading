@@ -162,7 +162,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       const headers={apikey:KEY,Authorization:`Bearer ${accessToken}`};
       const [siteResponse,productResponse,blogResponse]=await Promise.all([
         fetch(`${API}/rest/v1/site_content?select=key,page,label,content,published&published=eq.true&order=page.asc,sort_order.asc&limit=1000`,{headers,cache:"no-store"}),
-        fetch(`${API}/rest/v1/products?select=id,name,model_code,slug,category,short_description,description,specs,features,specifications,certifications,seo_title,seo_description,published,publication_status&published=eq.true&order=sort_order.asc,name.asc&limit=1000`,{headers,cache:"no-store"}),
+        fetch(`${API}/rest/v1/website_products?select=id,name,model_code,slug,category,short_description,description,specs,features,specifications,certifications,seo_title,seo_description,published,marketing_blocks&published=eq.true&order=sort_order.asc,name.asc&limit=1000`,{headers,cache:"no-store"}),
         fetch(`${API}/rest/v1/blog_posts?select=id,title,slug,excerpt,content,category,tags,author,seo_title,seo_description,status,featured,published_at&status=eq.published&order=published_at.desc&limit=1000`,{headers,cache:"no-store"})
       ]);
       for (const response of [siteResponse,productResponse,blogResponse]) if(!response.ok) throw new Error(await response.text());
@@ -237,7 +237,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         if(batchStopRef.current) break;
       }
       await load(accessToken);
-      setBatchMessage(`批量任务结束：新增/更新发布 ${published} 条，跳过已完成 ${skipped} 条，失败 ${failed} 条。${batchStopRef.current?" 已按要求停止，可再次运行续做。":""}`);
+      setBatchMessage(`批量任务结束：新增/更新发布 ${published} 条，跳过已完成 ${skipped} 条，失败 ${failed} 条。${batchGroupsSelected.includes("product")&&products.length===0?" 注意：当前正式库 website_products 中没有已发布产品，本轮没有产品详情可翻译。":""}${batchStopRef.current?" 已按要求停止，可再次运行续做。":""}`);
     } catch(e) {
       setError(e instanceof Error?e.message:"批量翻译任务失败。");
     } finally {
