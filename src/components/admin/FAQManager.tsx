@@ -14,7 +14,7 @@ type FAQ = {
   product_categories: string[]; keywords: string[]; locale: string; translation_of: string | null;
   status: "suggested" | "draft" | "published" | "archived";
   sources: Source[]; research_summary: string | null; research_date: string | null;
-  ai_generated: boolean; revision_of: string | null; featured: boolean;
+  ai_generated: boolean; revision_of: string | null; featured: boolean; sort_order: number;
   published_at: string | null; reviewed_at: string | null; scheduled_publish_at: string | null; publish_attempts: number; publish_last_error: string | null; created_at: string; updated_at: string;
 };
 type Draft = {
