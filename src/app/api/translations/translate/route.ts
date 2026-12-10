@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
       "Use consistent terminology throughout the supplied content. Avoid unsupported superlatives, marketing claims, legal conclusions and fabricated facts.",
       "For Arabic, use clear Modern Standard Arabic and right-to-left natural phrasing. For Chinese, use Simplified Chinese.",
       "Return only a valid JSON object. Do not include Markdown fences, explanations or additional keys."
-    ].join("\\n");
+    ].join("\n");
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${TRANSLATION_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const aiResponse = await fetch(endpoint, {
