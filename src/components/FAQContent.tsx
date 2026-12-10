@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useMemo, useState } from "react";
 
 type FAQSource = { title: string; publisher?: string; url: string; verified_on?: string };
@@ -66,6 +68,7 @@ export default function FAQContent({ items }: { items: FAQItem[] }) {
         </summary>
         <div className="pl-9 md:pl-10 pr-2 pt-5">
           <div className="text-sm md:text-base text-slate-600 leading-8">{answerContent(item.answer)}</div>
+          <Link href={`/faq/${item.slug}`} className="inline-flex mt-4 text-xs font-bold text-[#557b10] underline underline-offset-4">Read the full answer ↗</Link>
           {item.sources?.length>0&&<div className="mt-5 pt-4 border-t border-slate-100">
             <div className="text-[10px] font-black tracking-widest text-slate-400 uppercase mb-2">References</div>
             <ul className="space-y-1">{item.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#557b10] underline underline-offset-2">{source.title}{source.publisher? ` — ${source.publisher}`:""}</a></li>)}</ul>

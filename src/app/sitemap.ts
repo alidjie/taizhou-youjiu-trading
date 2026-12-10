@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getPublishedProducts, getPublishedBlogSitemapPosts } from "../lib/cms";
+import { getPublishedProducts, getPublishedBlogSitemapPosts, getPublishedFAQSitemapItems } from "../lib/cms";
 
 const baseUrl = "https://www.almcp.com";
 
@@ -24,6 +24,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "monthly",
     priority: post.featured ? 0.8 : 0.65
   }));
-  // Only canonical English URLs are listed until a translated article is actually published.
-  return [...staticEntries, ...productEntries, ...blogEntries];
+  const faqs = await getPublishedFAQSitemapItems();
+  const faqEntries: MetadataRoute.Sitemap = faqs.map(item => ({
+    url: `${baseUrl}/faq/${item.slug}`,
+    lastModified: item.updated_at ? new Date(item.updated_at) : undefined,
+    changeFrequency: "monthly",
+    priority: 0.6
+  }));
+  // Only canonical English URLs are listed until translated content is actually published.
+  return [...staticEntries, ...productEntries, ...blogEntries, ...faqEntries];
 }

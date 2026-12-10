@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import CRMMediaPicker from "../crm/CRMMediaPicker";
+import SeoGeoOptimizer from "./SeoGeoOptimizer";
+import { validateFAQForPublish } from "../../lib/content-publish-validation";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -104,6 +106,12 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       if (!draft.answer.trim()) throw new Error("请填写 AI 参考答案或编辑后的答案。");
       if (draft.scheduled_publish_at && (fromBeijingDateTime(draft.scheduled_publish_at) || "") <= new Date().toISOString()) throw new Error("预约发布时间必须晚于当前北京时间。");
       const sources = parseSources(draft.sources_text);
+      if (draft.scheduled_publish_at) {
+        const publishIssues = validateFAQForPublish({
+          question, slug, answer:draft.answer.trim(), locale:draft.locale, sources, research_date:draft.research_date
+        });
+        if (publishIssues.length) throw new Error("预约发布前检查未通过：\\n• "+publishIssues.join("\\n• "));
+      }
       const now = new Date().toISOString();
       const existing = items.find(item => item.id === draft.id);
       const isRevision = Boolean(existing && existing.status === "published");
@@ -148,6 +156,14 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
   }
 
   async function publish(item: FAQ) {
+    const publishIssues = validateFAQForPublish({
+      question:item.question, slug:item.slug, answer:item.answer, locale:item.locale,
+      sources:item.sources || [], research_date:item.research_date
+    });
+    if (publishIssues.length) {
+      setError("发布前检查未通过：\\n• "+publishIssues.join("\\n• "));
+      return;
+    }
     if (!window.confirm(`确认审核并发布这条 FAQ？\n\n${item.question}\n\n发布后访客可在网站 FAQ 栏目看到。`)) return;
     setBusy(true); setError(""); setNotice("");
     try {
@@ -280,6 +296,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
           </label>
         </div>
         <label className="block text-xs font-bold">参考答案 / Answer<textarea required rows={10} value={draft.answer} onChange={e => setDraft(d => ({...d, answer: e.target.value}))} className="w-full border border-slate-300 px-4 py-4 mt-2 text-sm leading-7 font-normal"/></label>
+        <SeoGeoOptimizer accessToken={accessToken} contentType="faq" source={{question:draft.question,answer:draft.answer,category:draft.category,keywords:draft.keywords.split(",").map(x=>x.trim()).filter(Boolean),locale:draft.locale,sources:draft.sources_text,research_summary:draft.research_summary,research_date:draft.research_date}} onApply={result=>{setDraft(d=>({...d,answer:result.answer_summary+(d.answer.trim()?"\n\n"+d.answer.trim():""),keywords:Array.from(new Set([...d.keywords.split(",").map(x=>x.trim()).filter(Boolean),result.primary_keyword,...result.secondary_keywords])).join(", ")}));setNotice("AI 直接答案已添加到答案开头，关键词已更新；请核对事实与来源后手动保存。");}} />
         <div className="border-t border-slate-200 pt-5 space-y-4">
           <div><h3 className="font-black">AI 研究摘要与来源</h3><p className="text-xs text-slate-500 mt-1">每条来源一行，格式：来源名称 | https://网址 | 发布机构 | 核实日期。法规和认证类问题至少核对官方来源。</p></div>
           <label className="block text-xs font-bold">研究摘要 / 事实边界<textarea rows={4} value={draft.research_summary} onChange={e => setDraft(d => ({...d, research_summary: e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/></label>
