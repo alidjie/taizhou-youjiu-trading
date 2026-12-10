@@ -11,20 +11,20 @@ const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_
 type Source = { title: string; publisher?: string; url: string; verified_on?: string };
 type FAQ = {
   id: string; slug: string; question: string; answer: string; category: string;
-  product_categories: string[]; keywords: string[]; locale: string;
+  product_categories: string[]; keywords: string[]; locale: string; translation_of: string | null;
   status: "suggested" | "draft" | "published" | "archived";
   sources: Source[]; research_summary: string | null; research_date: string | null;
   ai_generated: boolean; revision_of: string | null; featured: boolean;
   published_at: string | null; reviewed_at: string | null; scheduled_publish_at: string | null; publish_attempts: number; publish_last_error: string | null; created_at: string; updated_at: string;
 };
 type Draft = {
-  id: string; revision_of: string; slug: string; question: string; answer: string;
+  id: string; revision_of: string; translation_of: string; slug: string; question: string; answer: string;
   category: string; product_categories: string; keywords: string; locale: string;
   sources_text: string; research_summary: string; research_date: string;
   status: "suggested" | "draft"; ai_generated: boolean; featured: boolean; scheduled_publish_at: string;
 };
 const emptyDraft = (): Draft => ({
-  id: "", revision_of: "", slug: "", question: "", answer: "", category: "Purchasing & Quotation",
+  id: "", revision_of: "", translation_of: "", slug: "", question: "", answer: "", category: "Purchasing & Quotation",
   product_categories: "electric-motorcycles", keywords: "", locale: "en",
   sources_text: "", research_summary: "", research_date: new Date().toISOString().slice(0, 10),
   status: "draft", ai_generated: false, featured: false, scheduled_publish_at: ""
@@ -46,7 +46,7 @@ function apiHeaders(token: string) {
 }
 function toDraft(item: FAQ): Draft {
   return {
-    id: item.id, revision_of: item.revision_of || "", slug: item.slug, question: item.question,
+    id: item.id, revision_of: item.revision_of || "", translation_of: item.translation_of || "", slug: item.slug, question: item.question,
     answer: item.answer, category: item.category || "Purchasing", product_categories: (item.product_categories || []).join(", "),
     keywords: (item.keywords || []).join(", "), locale: item.locale || "en",
     sources_text: (item.sources || []).map(s => [s.title, s.url, s.publisher || "", s.verified_on || ""].join(" | ")).join("\n"),
@@ -72,7 +72,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [mediaPickerOpen,setMediaPickerOpen]=useState(false);
+  const [mediaPickerOpen,setMediaPickerOpen]=useState(false);\n  const [translationTarget,setTranslationTarget]=useState("fr");
 
   async function load() {
     const response = await fetch(`${API}/rest/v1/faqs?select=*&order=updated_at.desc&limit=1000`, {
@@ -123,7 +123,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
         keywords: draft.keywords.split(",").map(x => x.trim()).filter(Boolean),
         locale: draft.locale || "en", sources, research_summary: draft.research_summary.trim() || null,
         research_date: draft.research_date || null, ai_generated: draft.ai_generated,
-        revision_of: isRevision ? existing?.id : (draft.revision_of || null),
+        revision_of: isRevision ? existing?.id : (draft.revision_of || null), translation_of: draft.translation_of || null,
         status: isRevision ? "suggested" : draft.scheduled_publish_at ? "draft" : draft.status, featured: draft.featured,
         scheduled_publish_at: isRevision ? null : fromBeijingDateTime(draft.scheduled_publish_at),
         publish_attempts: 0, publish_last_error: null,
@@ -153,6 +153,75 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
         : draft.id ? "FAQ 已保存，尚未公开发布。" : "FAQ 已加入审核队列，尚未公开发布。");
     } catch (e) { setError(e instanceof Error ? e.message : "保存 FAQ 失败。"); }
     finally { setBusy(false); }
+  }
+
+
+  async function createTranslation(item: FAQ) {
+    const sourceId = item.translation_of || item.id;
+    const source = items.find(row => row.id === sourceId) || item;
+    const existing = items.find(row => (row.translation_of || row.id) === sourceId && row.locale === translationTarget && row.status !== "archived");
+    if (existing) {
+      edit(existing);
+      setError(\`该内容已经有 \${translationTarget.toUpperCase()} 版本，请在现有记录上继续修订。\`);
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/translations/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${accessToken}\` },
+        body: JSON.stringify({
+          locale: translationTarget,
+          source: {
+            question: source.question,
+            answer: source.answer,
+            category: source.category,
+            keywords: source.keywords || [],
+            research_summary: source.research_summary || ""
+          }
+        })
+      });
+      const result = await response.json() as { translated?: { question?: string; answer?: string; category?: string; keywords?: string[]; research_summary?: string }; error?: string; quality?: { structure_valid:boolean; protected_tokens_valid:boolean } };
+      if (!response.ok || !result.translated || !result.quality?.structure_valid || !result.quality?.protected_tokens_valid) {
+        throw new Error(result.error || "AI 翻译质量检查未通过。");
+      }
+      const slug = \`\${source.slug}-\${translationTarget}\`;
+      const insert = await fetch(\`\${API}/rest/v1/faqs\`, {
+        method: "POST",
+        headers: { ...apiHeaders(accessToken), Prefer: "return=representation" },
+        body: JSON.stringify({
+          slug,
+          question: result.translated.question || "",
+          answer: result.translated.answer || "",
+          category: result.translated.category || source.category,
+          product_categories: source.product_categories || [],
+          keywords: result.translated.keywords || source.keywords || [],
+          locale: translationTarget,
+          translation_of: sourceId,
+          status: "draft",
+          sources: source.sources || [],
+          research_summary: result.translated.research_summary || source.research_summary || null,
+          research_date: source.research_date || null,
+          ai_generated: true,
+          revision_of: null,
+          featured: false,
+          sort_order: source.sort_order || 0,
+          published_at: null,
+          reviewed_at: null,
+          updated_at: new Date().toISOString()
+        })
+      });
+      if (!insert.ok) throw new Error(await insert.text() || "保存翻译草稿失败。请确认多语言数据库迁移已执行。");
+      await load();
+      const refreshed = await fetch(\`\${API}/rest/v1/faqs?select=*&slug=eq.\${encodeURIComponent(slug)}&locale=eq.\${translationTarget}&limit=1\`, { headers: apiHeaders(accessToken), cache:"no-store" });
+      const created = refreshed.ok ? (await refreshed.json() as FAQ[])[0] : undefined;
+      if (created) edit(created);
+      setNotice(\`已生成 \${translationTarget.toUpperCase()} FAQ 翻译草稿。来源链接与产品分类代码保持原样；请人工校对后再审核发布。\`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "生成 FAQ 翻译失败。");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function publish(item: FAQ) {
@@ -237,7 +306,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
         <select value={filter} onChange={e => setFilter(e.target.value)} className="w-full border border-slate-300 px-3 py-3 text-sm bg-white">
           <option value="all">全部状态</option><option value="suggested">AI 建议 · 待审核</option><option value="draft">管理员草稿</option><option value="published">已发布</option><option value="archived">已归档</option>
         </select>
-        <button type="button" onClick={() => { setDraft(emptyDraft()); setError(""); setNotice(""); }} className="w-full bg-[#101923] text-white px-4 py-3 text-xs font-bold">＋ 手工新增 FAQ</button>
+        <div className="grid grid-cols-[1fr_auto] gap-2"><select value={translationTarget} onChange={e=>setTranslationTarget(e.target.value)} className="min-w-0 border border-slate-300 bg-white px-3 py-3 text-xs"><option value="zh">简体中文</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="ar">العربية</option><option value="ru">Русский</option><option value="pt">Português</option></select><button type="button" onClick={() => { setDraft(emptyDraft()); setError(""); setNotice(""); }} className="bg-[#101923] text-white px-4 py-3 text-xs font-bold">＋ 新增 FAQ</button></div>
       </div>
       <div className="divide-y divide-slate-100 max-h-[950px] overflow-y-auto">
         {filtered.map(item => <article key={item.id} className="p-4">
@@ -252,7 +321,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
           </div>
           <div className="text-xs text-slate-600 mt-2 line-clamp-3 whitespace-pre-line">{item.answer}</div>
           <div className="flex flex-wrap gap-3 mt-3 text-xs font-bold">
-            <button type="button" disabled={busy} onClick={() => edit(item)} className="underline">查看 / 编辑</button>
+            <button type="button" disabled={busy} onClick={() => edit(item)} className="underline">查看 / 编辑</button><button type="button" disabled={busy} onClick={() => void createTranslation(item)} className="text-[#52790e] underline">AI 翻译为 {translationTarget.toUpperCase()}</button>
             {item.status !== "published" && item.status !== "archived" && <button type="button" disabled={busy} onClick={() => void publish(item)} className="text-emerald-700">审核并发布</button>}
             {item.status === "published" && <a href="/faq" target="_blank" rel="noreferrer" className="underline">查看前台</a>}
             {item.status === "published" && <button type="button" disabled={busy} onClick={() => void changeStatus(item, "draft")} className="text-amber-700">撤回</button>}
@@ -292,7 +361,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
             <input value={draft.keywords} onChange={e => setDraft(d => ({...d, keywords: e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal"/>
           </label>
           <label className="block text-xs font-bold">语言
-            <select value={draft.locale} onChange={e => setDraft(d => ({...d, locale: e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal bg-white"><option value="en">English</option><option value="zh">简体中文</option><option value="es">Español</option><option value="fr">Français</option><option value="ar">العربية</option><option value="ru">Русский</option></select>
+            <select value={draft.locale} onChange={e => setDraft(d => ({...d, locale: e.target.value}))} className="w-full border border-slate-300 px-3 py-3 mt-2 text-sm font-normal bg-white"><option value="en">English</option><option value="zh">简体中文</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ar">العربية</option><option value="ru">Русский</option></select>
           </label>
         </div>
         <label className="block text-xs font-bold">参考答案 / Answer<textarea required rows={10} value={draft.answer} onChange={e => setDraft(d => ({...d, answer: e.target.value}))} className="w-full border border-slate-300 px-4 py-4 mt-2 text-sm leading-7 font-normal"/></label>
