@@ -1,0 +1,71 @@
+# YOUJIU Blog & FAQ SEO/GEO implementation
+
+## Scope and non-goals
+
+This work extends the existing Next.js + CRM content workflow. It must not create a second CMS, duplicate Blog/FAQ records, change public URLs, rewrite existing content, or publish AI output automatically. AI output is a reviewable proposal; the administrator explicitly applies and saves it.
+
+## Current source-of-truth fields
+
+- Blog: `blog_posts.seo_title`, `seo_description`, `title`, `excerpt`, `content`, `tags`, `category`, publication timestamps.
+- FAQ: `faqs.question`, `answer`, `keywords`, `sources`, `research_summary`, `research_date`, `locale`, publication status.
+- Existing public rendering already emits BlogPosting JSON-LD for individual Blog articles and FAQPage JSON-LD for the FAQ listing. Do not add duplicate JSON-LD blocks.
+- Existing product generation uses server-side Gemini via `GEMINI_API_KEY`; default model is `gemini-3.5-flash-lite`.
+
+## Phase 1 API contract
+
+Endpoint: `POST /api/crm/seo-geo/optimize`
+
+Authentication:
+- Requires a valid Supabase bearer token.
+- Requires an active `crm_user_profiles` record with role `admin`.
+- No legacy `cms_admins` fallback: the CRM role profile is the authorization source.
+
+Request:
+- Blog: `content_type=blog`, `title`, `excerpt`, `content`, optional `category`, `tags`, `market`, `locale`.
+- FAQ: `content_type=faq`, `question`, `answer`, optional `category`, `keywords`, `market`, `locale`.
+- Source payload limit: 18,000 characters.
+
+Response:
+- SEO title and meta description.
+- Primary and secondary keywords and search intents.
+- Direct answer/abstract, key facts, entities and grounded FAQ suggestions.
+- Internal-link topic suggestions (not invented URLs).
+- Citation requirements and editorial improvements.
+- Schema recommendation and editorial quality review.
+- Includes model identifier and `persistence=preview_only`.
+
+Safety:
+- Output is not automatically saved or published.
+- The model must not invent facts, citations, regulations, certifications, prices, specifications or URLs.
+- Scores are editorial heuristics, not ranking or AI citation predictions.
+- Regulatory claims require authoritative source verification.
+
+## Phase 2 CRM UI integration
+
+Add a shared SEO/GEO Optimization panel to existing BlogManager and FAQManager:
+- Button: “AI SEO/GEO Optimize”.
+- Market and language context.
+- Preview generated suggestions and score breakdown.
+- Apply selected fields to the unsaved draft only.
+- Keep existing Save, Review and Publish workflows unchanged.
+- Never overwrite original content silently; preserve a before/after preview.
+- Display citation requirements and blocking issues prominently.
+
+## Phase 3 technical SEO/GEO
+
+- Review robots policy per crawler. Keep search retrieval crawlers separate from model-training crawlers. Do not change Google-Extended or GPTBot policy without an explicit business decision.
+- Preserve existing canonical URLs and sitemap routes.
+- Verify rendered HTML metadata, BlogPosting and FAQ structured data.
+- Do not add FAQ rich-result claims: Google limits FAQ rich results primarily to authoritative government and health sites.
+- Improve visible answer structure and internal links; structured data must match visible page content.
+- Add crawl/access checks and Search Console/Bing Webmaster monitoring.
+
+## Acceptance criteria
+
+- Active CRM admin can call the endpoint; unauthenticated, inactive, sales and factory accounts cannot.
+- Blog and FAQ payloads are validated and bounded.
+- Model output is schema-validated.
+- Missing API key, provider errors and malformed JSON return actionable errors.
+- Preview does not mutate Supabase.
+- Existing Blog/FAQ CRUD, scheduled publishing, revisions and public URLs remain unchanged.
+- Build and route tests pass before any production merge.
