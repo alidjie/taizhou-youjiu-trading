@@ -40,7 +40,7 @@ Safety:
 - Scores are editorial heuristics, not ranking or AI citation predictions.
 - Regulatory claims require authoritative source verification.
 
-## Phase 2 CRM UI integration
+## Current integration notes\n\n- Blog AI suggestions can apply SEO title and meta description to the existing Blog draft fields.\n- FAQ AI suggestions can prepend a direct-answer summary and add keywords to the existing FAQ draft. FAQ-level SEO title/meta suggestions remain preview-only because the current FAQ data model stores no per-item SEO metadata and the public FAQ is currently one listing page. Do not imply that each FAQ has its own indexed URL. A later phase should decide whether to add FAQ landing-page metadata in the existing site-content settings or create individual FAQ routes.\n- AI suggestions are applied only to the in-memory draft; the administrator must save explicitly.\n\n## Phase 2 CRM UI integration
 
 Add a shared SEO/GEO Optimization panel to existing BlogManager and FAQManager:
 - Button: “AI SEO/GEO Optimize”.
