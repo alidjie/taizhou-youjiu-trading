@@ -30,11 +30,11 @@ export async function getPublishedTranslationLocales(entityType: string, entityI
   try {
     const query = new URLSearchParams({
       select: "locale",
-      entity_type: \`eq.\${entityType}\`,
-      entity_id: \`eq.\${entityId}\`,
+      entity_type: `eq.${entityType}`,
+      entity_id: `eq.${entityId}`,
       status: "eq.published"
     });
-    const response = await fetch(\`\${SUPABASE_URL}/rest/v1/site_translations?\${query.toString()}\`, {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/site_translations?${query.toString()}`, {
       headers: { apikey: SUPABASE_KEY },
       next: { revalidate: 60 }
     });
