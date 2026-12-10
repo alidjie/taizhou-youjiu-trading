@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { convertImageToWebP, formatImageCompression } from "../../lib/image-upload";
 import CRMMediaPicker from "../crm/CRMMediaPicker";
 import SeoGeoOptimizer from "./SeoGeoOptimizer";
+import { validateBlogForPublish } from "../../lib/content-publish-validation";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -117,6 +118,16 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
       if(!title||!slug) throw new Error("请填写文章标题，并确保 URL Slug 有效。");
       if(!draft.content.trim()) throw new Error("请填写文章正文。");
       if(draft.scheduled_publish_at && (fromBeijingDateTime(draft.scheduled_publish_at)||"")<=new Date().toISOString()) throw new Error("预约发布时间必须晚于当前北京时间。");
+      if(draft.status==="published" || draft.scheduled_publish_at) {
+        const publishIssues = validateBlogForPublish({
+          title, slug, excerpt:draft.excerpt,
+          content:draft.content,
+          seo_title:draft.seo_title.trim()||title,
+          seo_description:draft.seo_description.trim()||draft.excerpt.trim(),
+          cover_image:draft.cover_image.trim()
+        });
+        if(publishIssues.length) throw new Error("发布前检查未通过：\\n• "+publishIssues.join("\\n• "));
+      }
       const now=new Date().toISOString();
       const payload={
         id:draft.id||crypto.randomUUID(), slug, title, excerpt:draft.excerpt.trim(), content:draft.content,
@@ -151,12 +162,31 @@ export default function BlogManager({ accessToken }: { accessToken:string }) {
 
   async function togglePublish(post:BlogPost) {
     const status=post.status==="published"?"draft":"published";
+    if(status==="published") {
+      try {
+        const detailResponse=await fetch(`${API}/rest/v1/blog_posts?select=content,excerpt,seo_title,seo_description,cover_image,image&id=eq.${encodeURIComponent(post.id)}&limit=1`,{headers:headers(accessToken),cache:"no-store"});
+        if(!detailResponse.ok) throw new Error(await detailResponse.text()||"读取文章正文失败。");
+        const rows=await detailResponse.json() as Array<{content:string;excerpt:string;seo_title:string|null;seo_description:string|null;cover_image:string|null;image:string|null}>;
+        const detail=rows[0];
+        if(!detail) throw new Error("未找到文章正文，无法执行发布检查。");
+        const issues=validateBlogForPublish({
+          title:post.title,slug:post.slug,excerpt:detail.excerpt||"",
+          content:detail.content||"",seo_title:detail.seo_title||post.title,
+          seo_description:detail.seo_description||detail.excerpt||"",
+          cover_image:detail.cover_image||detail.image||""
+        });
+        if(issues.length) throw new Error("发布前检查未通过：\\n• "+issues.join("\\n• "));
+      } catch(e) {
+        setError(e instanceof Error?e.message:"发布前检查失败。");
+        return;
+      }
+    }
     const response=await fetch(`${API}/rest/v1/blog_posts?id=eq.${encodeURIComponent(post.id)}`,{
       method:"PATCH",headers:{...headers(accessToken),Prefer:"return=minimal"},
       body:JSON.stringify({status,published_at:status==="published"?(post.published_at||new Date().toISOString()):null,scheduled_publish_at:null,publish_attempts:0,publish_last_error:null,updated_at:new Date().toISOString()})
     });
     if(!response.ok){setError(await response.text()||"更新发布状态失败。");return;}
-    await load();setNotice(status==="published"?"文章已发布。":"文章已撤回为草稿。");
+    await load();setNotice(status==="published"?"文章已通过发布前检查并发布。":"文章已撤回为草稿。");
   }
 
   const published=posts.filter(p=>p.status==="published").length;
