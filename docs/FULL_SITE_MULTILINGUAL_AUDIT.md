@@ -96,3 +96,18 @@ The current development branch now also localizes the primary customer-facing in
 The implementation reads the existing `youjiu-locale` preference cookie. Technical model identifiers, invoice numbers, shipping references, product codes, payment values and API payload keys remain unchanged by localization.
 
 This tranche is still under build validation. It does not yet constitute full translation coverage of every public UI string, all customer-facing transactional email templates, or every market-specific regulatory statement.
+
+
+## CRM batch AI localization workspace
+
+The CRM translation manager now supports resumable batch translation for published website content:
+- Homepage CMS blocks, global shared copy, Header navigation and Footer copy.
+- Product category labels/descriptions and published product-category page CMS blocks.
+- Published product detail records read from the same `website_products` view used by the public site.
+- Core Blog set: featured posts plus the most recent published posts, capped to the first 10 unless there are 10 or more featured posts.
+
+Each `entity_type + entity_id + locale` is stored independently in `site_translations`. A successful batch item is saved as `published` only after the Gemini JSON structure, numeric values, technical/commercial tokens, identifiers, slugs and media paths pass validation. Existing published rows with unchanged source content are skipped. Each item is persisted immediately, so a stopped or interrupted browser session can resume without repeating completed translations. Failures are shown per item and can be retried on the next run; the previous published version is not overwritten when translation validation fails.
+
+Header and Footer prefer the published AI translation records for `global.navigation` and `global.footer`, while retaining their existing in-code localized dictionaries as fallback. Missing translations continue to fall back to the existing locale copy or English source.
+
+The current production database locale constraint does not yet allow `zh`; the CRM batch UI keeps Simplified Chinese disabled until the already-prepared locale migration is separately approved and applied. No production migration is executed by this feature.
