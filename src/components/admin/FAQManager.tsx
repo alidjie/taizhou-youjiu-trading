@@ -160,7 +160,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
   async function createTranslation(item: FAQ) {
     const sourceId = item.translation_of || item.id;
     const source = items.find(row => row.id === sourceId) || item;
-    const existing = items.find(row => (row.translation_of || row.id) === sourceId && row.locale === translationTarget && row.status !== "archived");
+    const existing = items.find(row => (row.translation_of || row.id) === sourceId && row.locale === translationTarget);
     if (existing) {
       edit(existing);
       setError(`该内容已经有 ${translationTarget.toUpperCase()} 版本，请在现有记录上继续修订。`);
