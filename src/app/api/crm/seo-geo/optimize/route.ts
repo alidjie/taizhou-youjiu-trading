@@ -18,6 +18,9 @@ type OptimizeBody = {
   category?: string;
   tags?: string[];
   keywords?: string[];
+  sources?: string;
+  research_summary?: string;
+  research_date?: string;
   market?: string;
   locale?: string;
 };
