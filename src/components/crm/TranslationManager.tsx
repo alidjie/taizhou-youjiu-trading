@@ -227,7 +227,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
           if(old?.status===expectedStatus && stableStringify(old.source_content)===stableStringify(item.source)) {
             done++; skipped++;
             setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}（已发布，跳过）`});
-            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"skipped",message:"原文未变化，保留现有发布版本"}]);
+            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"skipped",message:"原文未变化，保留现有翻译状态"}]);
             continue;
           }
           setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}`});
@@ -300,7 +300,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         <h2 className="font-black text-lg">创建 / 编辑翻译</h2>
         <p className="text-sm text-slate-500 mt-2">先提供英文源文案 JSON。先使用 AI 生成目标语言版本，通过结构和关键参数校验后可直接发布；后续可继续人工润色。字段名称、型号、URL 和技术参数会保留。</p>
         <div className="grid md:grid-cols-3 gap-4 mt-6">
-  <label className="text-xs font-bold">目标语言<select value={locale} onChange={e=>setLocale(e.target.value)} className="block w-full mt-2 border p-3 bg-white">{languages.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+  <label className="text-xs font-bold">目标语言<select value={locale} onChange={e=>setLocale(e.target.value)} className="block w-full mt-2 border p-3 bg-white">{languages.map(x=><option key={x.id} value={x.id} disabled={!x.enabled}>{x.name}{!x.enabled?"（等待数据库迁移）":""}</option>)}</select></label>
   <label className="text-xs font-bold">内容类型<select value={entityType} onChange={e=>{const next=e.target.value;setEntityType(next);setEntityId(next==="category"?productCategories[0].id:next==="site_content"?(contentOptions[0]?.key||""):next==="blog"?(blogOptions[0]?.id||""):(productOptions[0]?.id||""));setTranslated("");setStatus("draft");}} className="block w-full mt-2 border p-3 bg-white"><option value="site_content">页面文案模块</option><option value="product">产品详情</option><option value="category">产品分类</option><option value="blog">Blog 文章</option></select></label>
   <label className="text-xs font-bold">内容 ID{entityType==="category"?<select value={entityId} onChange={e=>setEntityId(e.target.value)} className="block w-full mt-2 border p-3 bg-white">{productCategories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select>:entityType==="site_content"?<select value={entityId} onChange={e=>setEntityId(e.target.value)} className="block w-full mt-2 border p-3 bg-white"><option value="">请选择页面文案模块</option>{contentOptions.map(item=><option key={item.key} value={item.key}>{item.page} · {item.label} ({item.key})</option>)}</select>:entityType==="blog"?<select value={entityId} onChange={e=>setEntityId(e.target.value)} className="block w-full mt-2 border p-3 bg-white"><option value="">请选择 Blog 文章</option>{blogOptions.map(item=><option key={item.id} value={item.id}>{item.title} ({item.slug})</option>)}</select>:<select value={entityId} onChange={e=>setEntityId(e.target.value)} className="block w-full mt-2 border p-3 bg-white"><option value="">请选择产品</option>{productOptions.map(item=><option key={item.id} value={item.id}>{item.name}{item.model_code ? " · "+item.model_code : ""} ({item.slug})</option>)}</select>}</label>
 </div>
