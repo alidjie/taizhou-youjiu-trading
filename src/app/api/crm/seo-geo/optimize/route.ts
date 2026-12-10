@@ -74,11 +74,17 @@ function validOutput(value: unknown): value is Record<string, unknown> {
     isStringArray(output.improvement_actions) &&
     typeof output.schema_recommendation === "string" &&
     isScore(quality.score) &&
-    isScore(quality.search_intent) &&
-    isScore(quality.answer_clarity) &&
-    isScore(quality.factual_support) &&
-    isScore(quality.semantic_coverage) &&
-    isScore(quality.technical_readiness) &&
+    isScore(quality.keyword_intent) && quality.keyword_intent <= 15 &&
+    isScore(quality.content_depth) && quality.content_depth <= 15 &&
+    isScore(quality.citability) && quality.citability <= 15 &&
+    isScore(quality.factual_accuracy_sources) && quality.factual_accuracy_sources <= 20 &&
+    isScore(quality.seo_schema) && quality.seo_schema <= 15 &&
+    isScore(quality.internal_linking) && quality.internal_linking <= 10 &&
+    isScore(quality.image_readability) && quality.image_readability <= 5 &&
+    isScore(quality.freshness) && quality.freshness <= 5 &&
+    quality.score === quality.keyword_intent + quality.content_depth + quality.citability +
+      quality.factual_accuracy_sources + quality.seo_schema + quality.internal_linking +
+      quality.image_readability + quality.freshness &&
     isStringArray(quality.blocking_issues) &&
     typeof quality.notes === "string";
 }
@@ -134,7 +140,7 @@ STRICT EDITORIAL RULES:
 - Write concise, specific, independently understandable answers. Put the direct answer first. Define technical acronyms on first use.
 - Avoid keyword stuffing, generic filler, fake expertise and unsupported superlatives.
 - Recommend internal-link TOPICS only, not URLs or pages that may not exist.
-- The quality_review score is an editorial heuristic, not a search ranking prediction or guarantee of AI citation.
+- Score the content with this fixed 100-point editorial rubric; each subscore is points earned, not a percentage: keyword/search intent 0-15; content depth and completeness 0-15; citation-worthiness and extractable answers 0-15; factual accuracy and authoritative source support 0-20; SEO metadata and structured-data readiness 0-15; internal-link usefulness 0-10; image/ALT and readability 0-5; freshness and updateability 0-5. The overall score MUST equal the exact sum of the eight subscores. Do not award factual-support points for claims without evidence. If image information is not supplied, assess only visible image/ALT references in the text and explain the limitation. The score is an editorial heuristic, not a search ranking prediction or guarantee of AI citation.
 
 Return JSON only with this exact shape:
 {
@@ -153,11 +159,14 @@ Return JSON only with this exact shape:
  "schema_recommendation":"BlogPosting for blog; FAQPage only for genuine visible question-answer content and subject to search-engine eligibility rules",
  "quality_review":{
    "score":0,
-   "search_intent":0,
-   "answer_clarity":0,
-   "factual_support":0,
-   "semantic_coverage":0,
-   "technical_readiness":0,
+   "keyword_intent":0,
+   "content_depth":0,
+   "citability":0,
+   "factual_accuracy_sources":0,
+   "seo_schema":0,
+   "internal_linking":0,
+   "image_readability":0,
+   "freshness":0,
    "blocking_issues":["must-fix issues"],
    "notes":"explain score briefly; do not imply ranking outcomes"
  }
