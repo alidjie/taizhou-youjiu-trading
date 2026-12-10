@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const locales = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
 type Locale = typeof locales[number];
-const localePattern = /^\/(en|fr|de|es|ar|ru|pt)(?=\/|$)/i;
+const localePattern = /^\/(en|zh|fr|de|es|ar|ru|pt)(?=\/|$)/i;
 
 function detectLocale(request: NextRequest): Locale {
   const accepted = request.headers.get("accept-language") || "";
