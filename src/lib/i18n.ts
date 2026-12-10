@@ -23,3 +23,27 @@ export async function applyTranslation<T extends object>(locale: Locale, entityT
     return rows[0]?.translated_content ? { ...source, ...rows[0].translated_content } as T : source;
   } catch { return source; }
 }
+
+
+export async function getPublishedTranslationLocales(entityType: string, entityId: string): Promise<Locale[]> {
+  if (!entityId) return [];
+  try {
+    const query = new URLSearchParams({
+      select: "locale",
+      entity_type: \`eq.\${entityType}\`,
+      entity_id: \`eq.\${entityId}\`,
+      status: "eq.published"
+    });
+    const response = await fetch(\`\${SUPABASE_URL}/rest/v1/site_translations?\${query.toString()}\`, {
+      headers: { apikey: SUPABASE_KEY },
+      next: { revalidate: 60 }
+    });
+    if (!response.ok) return [];
+    const rows = await response.json() as Array<{ locale?: string }>;
+    return [...new Set(rows.map(row => row.locale).filter((value): value is Locale =>
+      Boolean(value) && (SUPPORTED_LOCALES as readonly string[]).includes(value as string)
+    ))];
+  } catch {
+    return [];
+  }
+}
