@@ -18,11 +18,14 @@ type Result = {
   schema_recommendation: string;
   quality_review: {
     score: number;
-    search_intent: number;
-    answer_clarity: number;
-    factual_support: number;
-    semantic_coverage: number;
-    technical_readiness: number;
+    keyword_intent: number;
+    content_depth: number;
+    citability: number;
+    factual_accuracy_sources: number;
+    seo_schema: number;
+    internal_linking: number;
+    image_readability: number;
+    freshness: number;
     blocking_issues: string[];
     notes: string;
   };
@@ -75,6 +78,7 @@ export default function SeoGeoOptimizer({ accessToken, contentType, source, onAp
     {error && <p role="alert" className="text-sm text-red-700 whitespace-pre-wrap">{error}</p>}
     {result && <div className="space-y-4">
       <div className="flex items-center justify-between border-b border-[#d8e5b4] pb-3"><div><div className="text-xs font-bold">内容质量评估（非排名预测）</div><p className="text-[11px] text-slate-500 mt-1">{result.quality_review.notes}</p><p className="text-[11px] font-bold mt-2">{qualityGate?.status==="review_ready"?"达到内部预审门槛":qualityGate?.status==="admin_review"?"需要管理员人工复核":qualityGate?.status==="revision_required"?"必须修改后重新评估":"存在阻断问题"}</p><p className="text-[11px] text-slate-600 mt-1">{qualityGate?.reason}</p></div><div className={`text-3xl font-black tabular-nums ${scoreColor}`}>{result.quality_review.score}<span className="text-xs text-slate-500">/100</span></div></div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">{[{label:"关键词/意图",value:result.quality_review.keyword_intent,max:15},{label:"内容深度",value:result.quality_review.content_depth,max:15},{label:"可引用性",value:result.quality_review.citability,max:15},{label:"事实与来源",value:result.quality_review.factual_accuracy_sources,max:20},{label:"SEO/Schema",value:result.quality_review.seo_schema,max:15},{label:"内链价值",value:result.quality_review.internal_linking,max:10},{label:"图片/可读性",value:result.quality_review.image_readability,max:5},{label:"更新维护",value:result.quality_review.freshness,max:5}].map(item=><div key={item.label} className="bg-white border border-slate-200 p-2"><div className="text-slate-500">{item.label}</div><div className="font-black mt-1 tabular-nums">{item.value}<span className="font-normal text-slate-400">/{item.max}</span></div></div>)}</div>
       <div className="grid md:grid-cols-2 gap-3 text-xs">
         <div className="bg-white border border-slate-200 p-3"><b>SEO Title</b><p className="mt-2">{result.seo_title}</p></div>
         <div className="bg-white border border-slate-200 p-3"><b>Meta Description</b><p className="mt-2">{result.meta_description}</p></div>
