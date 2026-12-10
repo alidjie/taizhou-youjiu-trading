@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const product = rawProduct ? await applyTranslation(locale, "product", rawProduct.id, rawProduct) : null;
   if (!product) return { title: "Product not found | YOUJIU" };
   const canonicalPath = `${locale === "en" ? "" : `/${locale}`}/products/${category}/${slug}`;
-  const availableLocales = await getPublishedTranslationLocales("product", rawProduct.id);
+  const availableLocales = await getPublishedTranslationLocales("product", rawProduct?.id || "");
   const languages: Record<string,string> = { en: `https://www.almcp.com/products/${category}/${slug}`, "x-default": `https://www.almcp.com/products/${category}/${slug}` };
   for (const code of availableLocales) languages[code] = `https://www.almcp.com/${code}/products/${category}/${slug}`;
   return {
