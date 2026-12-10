@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 
-export const SUPPORTED_LOCALES = ["en", "fr", "de", "es", "ar", "ru", "pt"] as const;
+export const SUPPORTED_LOCALES = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
 export type Locale = typeof SUPPORTED_LOCALES[number];
-export const localeNames: Record<Locale, string> = { en: "English", fr: "Français", de: "Deutsch", es: "Español", ar: "العربية", ru: "Русский", pt: "Português" };
+export const localeNames: Record<Locale, string> = { en: "English", zh: "简体中文", fr: "Français", de: "Deutsch", es: "Español", ar: "العربية", ru: "Русский", pt: "Português" };
 
 export async function getLocale(): Promise<Locale> {
   const requestHeaders = await headers();
