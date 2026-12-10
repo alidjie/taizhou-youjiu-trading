@@ -229,11 +229,11 @@ export async function getPublishedFAQ(slug: string, locale = "en"): Promise<CmsF
 export async function getPublishedFAQTranslationGroup(sourceId: string): Promise<CmsFAQ[]> {
   const query = new URLSearchParams({
     select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at",
-    or: \`(id.eq.\${sourceId},translation_of.eq.\${sourceId})\`,
+    or: `(id.eq.${sourceId},translation_of.eq.${sourceId})`,
     status: "eq.published",
     order: "locale.asc"
   });
-  return await publicRest<CmsFAQ[]>(\`faqs?\${query.toString()}\`) || [];
+  return await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`) || [];
 }
 
 export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "updated_at">>> {
