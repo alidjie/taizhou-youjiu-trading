@@ -4,11 +4,13 @@ import ProductsCatalog from "../../components/ProductsCatalog";
 import { productCategories } from "../../data/company";
 import { getCmsBlock, getPublishedProducts } from "../../lib/cms";
 import { applyTranslation, getLocale } from "../../lib/i18n";
+import { publicCopy } from "../../lib/public-copy";
 
 export const dynamic = "force-dynamic";
 
 export default async function Products() {
   const locale = await getLocale();
+  const t = publicCopy(locale);
   const [heroBlock, rawProducts] = await Promise.all([
     getCmsBlock("products.hero"),
     getPublishedProducts()
@@ -21,9 +23,9 @@ export default async function Products() {
   ]);
 
   const hero = {
-    eyebrow: "PRODUCT PORTFOLIO",
-    headline: "PRODUCTS & SYSTEMS",
-    body: "Explore our electric mobility and industrial component ranges for wholesale, distribution and OEM applications.",
+    eyebrow: t.productsEyebrow,
+    headline: t.productsTitle,
+    body: t.productsDescription,
     ...heroContent
   };
 
