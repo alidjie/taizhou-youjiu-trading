@@ -203,7 +203,7 @@ export type CmsFAQ = {
 
 export async function getPublishedFAQs(locale = "en"): Promise<CmsFAQ[]> {
   const query = new URLSearchParams({
-    select: "id,slug,question,answer,category,product_categories,keywords,locale,sources,featured,sort_order,updated_at,created_at",
+    select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at",
     status: "eq.published",
     locale: `eq.${locale}`,
     order: "sort_order.asc,created_at.asc",
@@ -236,14 +236,13 @@ export async function getPublishedFAQTranslationGroup(sourceId: string): Promise
   return await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`) || [];
 }
 
-export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "updated_at">>> {
+export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "locale" | "updated_at">>> {
   const query = new URLSearchParams({
-    select: "slug,updated_at",
+    select: "slug,locale,updated_at",
     status: "eq.published",
-    locale: "eq.en",
     order: "sort_order.asc,created_at.asc",
     limit: "500"
   });
-  return await publicRest<Array<Pick<CmsFAQ, "slug" | "updated_at">>>(`faqs?${query.toString()}`) || [];
+  return await publicRest<Array<Pick<CmsFAQ, "slug" | "locale" | "updated_at">>>(`faqs?${query.toString()}`) || [];
 }
 
