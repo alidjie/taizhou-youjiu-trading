@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Translation quality check failed: one or more technical/commercial tokens were changed or omitted.", quality_issues: missingTokens.slice(0, 30) }, { status: 422 });
     }
 
-    return NextResponse.json({ translated, provider: "Google Gemini", model: TRANSLATION_MODEL, quality: { structure_valid: true, protected_tokens_valid: true, human_review_required: true } }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ translated, provider: "Google Gemini", model: TRANSLATION_MODEL, quality: { structure_valid: true, protected_tokens_valid: true, publish_allowed: true, human_review_recommended: true } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Translation failed." }, { status: 500 });
   }
