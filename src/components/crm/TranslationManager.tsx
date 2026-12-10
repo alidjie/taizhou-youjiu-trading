@@ -203,7 +203,8 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       }
       if(batchGroupsSelected.includes("blog")) {
         const featured=blogs.filter(post=>post.featured);
-        const core=featured.length>=10?featured:blogs.filter(post=>post.featured||blogs.indexOf(post)<10);
+        const core=[...featured];
+        for(const post of blogs){if(core.length>=10)break;if(!core.some(item=>item.id===post.id))core.push(post);}
         core.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
       }
       const uniqueSources=Array.from(new Map(sources.map(item=>[`${item.entity_type}:${item.entity_id}`,item])).values());
