@@ -167,14 +167,14 @@ export async function getPublishedBlogCategories(): Promise<string[]> {
   return Array.from(new Set((rows || []).map(row => row.category).filter((value): value is string => Boolean(value)))).sort();
 }
 
-export async function getPublishedBlogSitemapPosts(): Promise<Array<Pick<CmsBlogPost, "slug" | "featured" | "updated_at">>> {
+export async function getPublishedBlogSitemapPosts(): Promise<Array<Pick<CmsBlogPost, "id" | "slug" | "featured" | "updated_at">>>> {
   const query = new URLSearchParams({
-    select: "slug,featured,updated_at",
+    select: "id,slug,featured,updated_at",
     status: "eq.published",
     order: "published_at.desc.nullslast,created_at.desc",
     limit: "1000"
   });
-  return await publicRest<Array<Pick<CmsBlogPost, "slug" | "featured" | "updated_at">>>(`blog_posts?${query.toString()}`) || [];
+  return await publicRest<Array<Pick<CmsBlogPost, "id" | "slug" | "featured" | "updated_at">>>>(`blog_posts?${query.toString()}`) || [];
 }
 
 export type CmsFAQSource = {
