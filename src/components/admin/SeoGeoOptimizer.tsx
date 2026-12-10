@@ -40,20 +40,23 @@ export default function SeoGeoOptimizer({ accessToken, contentType, source, onAp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
+  const [qualityGate, setQualityGate] = useState<{status:string;can_apply:boolean;reason:string}|null>(null);
 
   async function optimize() {
     setBusy(true);
     setError("");
     setResult(null);
+    setQualityGate(null);
     try {
       const response = await fetch("/api/crm/seo-geo/optimize", {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...source, content_type: contentType, market, locale: typeof source.locale === "string" ? source.locale : "en" }),
       });
-      const payload = await response.json() as { generated?: Result; error?: string };
-      if (!response.ok || !payload.generated) throw new Error(payload.error || "SEO/GEO optimization failed.");
+      const payload = await response.json() as { generated?: Result; quality_gate?: {status:string;can_apply:boolean;reason:string}; error?: string };
+      if (!response.ok || !payload.generated || !payload.quality_gate) throw new Error(payload.error || "SEO/GEO optimization failed.");
       setResult(payload.generated);
+      setQualityGate(payload.quality_gate);
     } catch (e) {
       setError(e instanceof Error ? e.message : "SEO/GEO optimization failed.");
     } finally {
@@ -71,7 +74,7 @@ export default function SeoGeoOptimizer({ accessToken, contentType, source, onAp
     <label className="block text-xs font-bold">目标市场<input value={market} onChange={e => setMarket(e.target.value)} className="block w-full mt-2 border border-slate-300 bg-white px-3 py-2 text-sm font-normal" /></label>
     {error && <p role="alert" className="text-sm text-red-700 whitespace-pre-wrap">{error}</p>}
     {result && <div className="space-y-4">
-      <div className="flex items-center justify-between border-b border-[#d8e5b4] pb-3"><div><div className="text-xs font-bold">内容质量评估（非排名预测）</div><p className="text-[11px] text-slate-500 mt-1">{result.quality_review.notes}</p></div><div className={`text-3xl font-black tabular-nums ${scoreColor}`}>{result.quality_review.score}<span className="text-xs text-slate-500">/100</span></div></div>
+      <div className="flex items-center justify-between border-b border-[#d8e5b4] pb-3"><div><div className="text-xs font-bold">内容质量评估（非排名预测）</div><p className="text-[11px] text-slate-500 mt-1">{result.quality_review.notes}</p><p className="text-[11px] font-bold mt-2">{qualityGate?.status==="review_ready"?"达到内部预审门槛":qualityGate?.status==="admin_review"?"需要管理员人工复核":qualityGate?.status==="revision_required"?"必须修改后重新评估":"存在阻断问题"}</p><p className="text-[11px] text-slate-600 mt-1">{qualityGate?.reason}</p></div><div className={`text-3xl font-black tabular-nums ${scoreColor}`}>{result.quality_review.score}<span className="text-xs text-slate-500">/100</span></div></div>
       <div className="grid md:grid-cols-2 gap-3 text-xs">
         <div className="bg-white border border-slate-200 p-3"><b>SEO Title</b><p className="mt-2">{result.seo_title}</p></div>
         <div className="bg-white border border-slate-200 p-3"><b>Meta Description</b><p className="mt-2">{result.meta_description}</p></div>
@@ -85,7 +88,7 @@ export default function SeoGeoOptimizer({ accessToken, contentType, source, onAp
       {result.improvement_actions.length > 0 && <div className="text-xs"><b>建议修改</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.improvement_actions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
       {result.faq_suggestions.length > 0 && <div className="text-xs"><b>相关 FAQ 问题建议</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.faq_suggestions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
       {result.internal_link_topics.length > 0 && <div className="text-xs"><b>建议内链主题</b><p className="mt-2 text-slate-600">{result.internal_link_topics.join(" · ")}</p></div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d8e5b4] pt-3"><p className="text-[10px] text-slate-500">Schema 建议：{result.schema_recommendation}</p><button type="button" onClick={() => onApply(result)} className="bg-[#a3e635] text-[#101923] px-4 py-3 text-xs font-black">应用建议到当前草稿</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d8e5b4] pt-3"><p className="text-[10px] text-slate-500">Schema 建议：{result.schema_recommendation}</p><button type="button" disabled={!qualityGate?.can_apply} onClick={() => onApply(result)} className="bg-[#a3e635] text-[#101923] px-4 py-3 text-xs font-black disabled:opacity-40 disabled:cursor-not-allowed">{qualityGate?.can_apply?"应用建议到当前草稿":"质量门禁未通过，暂不可应用"}</button></div>
     </div>}
   </section>;
 }
