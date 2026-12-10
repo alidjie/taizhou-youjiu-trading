@@ -36,7 +36,7 @@ function readableText(value: string): string {
 function faqContentMeasure(value: string, locale = "en"): number {
   const text = readableText(value);
   if (/^(zh|ja|ko)(-|$)/i.test(locale)) {
-    return (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Hangul}]/gu) || []).length;
+    return (text.match(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af]/g) || []).length;
   }
   return (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) || []).length;
 }
