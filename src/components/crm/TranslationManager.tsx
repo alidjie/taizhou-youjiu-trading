@@ -54,7 +54,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
   const load=useCallback(async(access:string)=>{
     const headers={apikey:KEY,Authorization:`Bearer ${access}`};
     const [translationsResponse,productsResponse,contentResponse,blogsResponse]=await Promise.all([
-      fetch(`${API}/rest/v1/site_translations?select=*&order=updated_at.desc&limit=200`,{headers}),
+      fetch(`${API}/rest/v1/site_translations?select=*&order=updated_at.desc&limit=2000`,{headers}),
       fetch(`${API}/rest/v1/products?select=id,name,model_code,slug&order=name.asc&limit=1000`,{headers}),
       fetch(`${API}/rest/v1/site_content?select=key,page,label&order=page.asc,sort_order.asc&limit=500`,{headers}),
       fetch(`${API}/rest/v1/blog_posts?select=id,title,slug,excerpt,category,tags,author,seo_title,seo_description&order=title.asc&limit=1000`,{headers})
@@ -264,6 +264,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
           <div><div className="text-xs font-bold mb-3">翻译内容范围</div><div className="grid sm:grid-cols-2 gap-2">{batchGroups.map(group=><label key={group.id} className="flex items-center gap-2 border border-slate-200 p-3 text-xs"><input type="checkbox" checked={batchGroupsSelected.includes(group.id)} disabled={batchRunning} onChange={()=>toggleBatchGroup(group.id)}/>{group.label}</label>)}</div></div>
           <div><div className="text-xs font-bold mb-3">目标语言（每种语言独立记录状态）</div><div className="grid sm:grid-cols-2 gap-2">{languages.map(language=><label key={language.id} className={`flex items-center gap-2 border p-3 text-xs ${language.enabled?"border-slate-200":"border-amber-200 bg-amber-50 text-amber-800"}`}><input type="checkbox" checked={batchLocales.includes(language.id)} disabled={batchRunning||!language.enabled} onChange={()=>toggleBatchLocale(language.id)}/>{language.name}{!language.enabled&&<span className="ml-auto text-[10px]">等待数据库迁移</span>}</label>)}</div><p className="text-[11px] text-slate-500 mt-2">简体中文需先执行 PR #50 中的 locale 数据库迁移；当前正式库尚不接受 zh 记录，因此暂不加入任务，避免批量失败。</p></div>
         </div>
+        <div className="mt-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-2">{languages.filter(language=>language.enabled).map(language=>{const languageRows=rows.filter(row=>row.locale===language.id);const live=languageRows.filter(row=>row.status==="published").length;const drafts=languageRows.filter(row=>row.status!=="published").length;return <div key={language.id} className="border border-slate-200 px-3 py-2"><div className="text-[10px] font-black">{language.id.toUpperCase()}</div><div className="text-[10px] text-emerald-700 mt-1">已发布 {live}</div><div className="text-[10px] text-amber-700">草稿 {drafts}</div></div>;})}</div>
         <div className="flex flex-wrap items-center gap-3 mt-5">
           <button type="button" disabled={batchRunning||!batchLocales.length||!batchGroupsSelected.length} onClick={()=>void runBatch()} className="bg-[#A3E635] text-[#07111F] px-5 py-3 text-xs font-black disabled:opacity-40">{batchRunning?"批量翻译处理中…":"开始批量翻译并发布"}</button>
           {batchRunning&&<button type="button" onClick={()=>{batchStopRef.current=true;setBatchMessage("正在完成当前单条翻译后停止…");}} className="border border-slate-300 px-5 py-3 text-xs font-bold">停止任务</button>}
