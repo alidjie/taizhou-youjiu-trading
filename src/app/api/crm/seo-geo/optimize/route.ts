@@ -171,7 +171,7 @@ Return JSON only with this exact shape:
    "notes":"explain score briefly; do not imply ranking outcomes"
  }
 }
-Each numeric score is an integer 0-100; overall score is weighted editorial judgement. Data: ${sourceText}`;
+Each subscore is an integer within its stated category maximum; the overall score is the exact sum and must be an integer from 0 to 100. Data: ${sourceText}`;
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const response = await fetch(endpoint, {
