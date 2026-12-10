@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Header from "../../../components/Header";
 import Footer from "../../../components/Footer";
-import { getPublishedFAQ } from "../../../lib/cms";
-import { getLocale, SUPPORTED_LOCALES } from "../../../lib/i18n";
+import { getPublishedFAQ, getPublishedFAQTranslationGroup } from "../../../lib/cms";
+import { getLocale } from "../../../lib/i18n";
 
 const siteUrl = "https://www.almcp.com";
 type Props = { params: Promise<{ slug: string }> };
@@ -24,8 +24,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${content.question} | YOUJIU Buyer FAQ`;
   const canonicalPath = isFallback || locale === "en" ? `/faq/${content.slug}` : `/${locale}/faq/${content.slug}`;
   const languages: Record<string,string> = { en:`${siteUrl}/faq/${content.slug}` };
-  const translations = await Promise.all(SUPPORTED_LOCALES.filter(code=>code!=="en").map(async code=>({code,item:await getPublishedFAQ(content.slug,code)})));
-  for (const translation of translations) if (translation.item) languages[translation.code] = `${siteUrl}/${translation.code}/faq/${translation.item.slug}`;
+  const group = await getPublishedFAQTranslationGroup(content.translation_of || content.id);
+  for (const translation of group) if (translation.locale !== "en") languages[translation.locale] = `${siteUrl}/${translation.locale}/faq/${translation.slug}`;
   return {
     title,
     description,
@@ -44,7 +44,6 @@ export default async function FAQDetailPage({ params }: Props) {
   const item = localized || fallback;
   if (!item) notFound();
   const isFallback = !localized;
-  const description = plainText(item.answer).slice(0,155);
   const schema = {
     "@context":"https://schema.org",
     "@type":"FAQPage",
