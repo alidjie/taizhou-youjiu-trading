@@ -103,7 +103,7 @@ This tranche is still under build validation. It does not yet constitute full tr
 The CRM translation manager now supports resumable batch translation for published website content:
 - Homepage CMS blocks, global shared copy, Header navigation and Footer copy.
 - Product category labels/descriptions and published product-category page CMS blocks.
-- Published product detail records read from the same `website_products` view used by the public site.
+- Product detail content read from `product_website_content`: published content is published as a translation only when the parent product and its website content are both published; unpublished product content is translated and saved as a draft.
 - Core Blog set: featured posts plus the most recent published posts, capped to the first 10 unless there are 10 or more featured posts.
 
 Each `entity_type + entity_id + locale` is stored independently in `site_translations`. A successful batch item is saved as `published` only after the Gemini JSON structure, numeric values, technical/commercial tokens, identifiers, slugs and media paths pass validation. Existing published rows with unchanged source content are skipped. Each item is persisted immediately, so a stopped or interrupted browser session can resume without repeating completed translations. Failures are shown per item and can be retried on the next run; the previous published version is not overwritten when translation validation fails.
