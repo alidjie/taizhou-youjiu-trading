@@ -69,3 +69,12 @@ Add a shared SEO/GEO Optimization panel to existing BlogManager and FAQManager:
 - Preview does not mutate Supabase.
 - Existing Blog/FAQ CRUD, scheduled publishing, revisions and public URLs remain unchanged.
 - Build and route tests pass before any production merge.
+
+
+## Phase 4 individual FAQ landing pages
+
+- Add a stable public detail route at `/faq/[slug]` for each published English FAQ. The existing `/faq` listing URL and database records remain unchanged.
+- Generate per-FAQ title, meta description, canonical URL, Open Graph metadata and visible answer content from the existing question, answer, category and keywords fields. No database migration or duplicated SEO fields are required for this first release.
+- Link each FAQ listing item to its detail page and include published FAQ detail URLs in the XML sitemap.
+- Emit one FAQPage JSON-LD entity per detail page, matching the visible question and answer. Keep the listing-page schema for its visible list; do not claim Google rich-result eligibility.
+- If manually authored SEO title/description fields are added later, they require a reviewed database migration and CRM form changes; this phase deliberately avoids schema changes.
