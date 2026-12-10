@@ -63,7 +63,7 @@ function validOutput(value: unknown): value is Record<string, unknown> {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+    const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return NextResponse.json({ error: "CRM login required." }, { status: 401 });
     if (!(await authorizeAdmin(token))) return NextResponse.json({ error: "Active CRM administrator access required." }, { status: 403 });
 
