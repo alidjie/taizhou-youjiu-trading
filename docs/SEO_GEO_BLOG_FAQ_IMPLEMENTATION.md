@@ -78,3 +78,12 @@ Add a shared SEO/GEO Optimization panel to existing BlogManager and FAQManager:
 - Link each FAQ listing item to its detail page and include published FAQ detail URLs in the XML sitemap.
 - Emit one FAQPage JSON-LD entity per detail page, matching the visible question and answer. Keep the listing-page schema for its visible list; do not claim Google rich-result eligibility.
 - If manually authored SEO title/description fields are added later, they require a reviewed database migration and CRM form changes; this phase deliberately avoids schema changes.
+
+
+## Phase 5 deterministic editorial quality gate
+
+- Validate every AI score as an integer from 0 to 100 and reject malformed quality-review payloads.
+- Validate SEO title and meta description are non-empty and within hard maximum lengths (100 and 220 characters respectively); editorial target lengths remain shorter.
+- Block applying AI suggestions when blocking issues exist or the overall score is below 80. Scores 70–79 require revision; below 70 is blocked.
+- Scores 80–89 are marked for administrator manual review. Scores 90–100 pass only the internal pre-review threshold.
+- This is a workflow guard, not a factual certification, ranking prediction or automatic publication approval. Saving and publishing remain explicit administrator actions.
