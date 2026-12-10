@@ -184,7 +184,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       }
       if(batchGroupsSelected.includes("product")) {
         products.forEach(product=>{
-          const source={name:product.name,model_code:product.model_code,short_description:product.short_description,description:product.description,specs:product.specs,features:product.features,specifications:product.specifications,certifications:product.certifications,seo_title:product.seo_title,seo_description:product.seo_description};
+          const source={name:product.name,slug:product.slug,model_code:product.model_code,short_description:product.short_description,description:product.description,specs:product.specs,features:product.features,specifications:product.specifications,certifications:product.certifications,seo_title:product.seo_title,seo_description:product.seo_description,marketing_blocks:product.marketing_blocks};
           sources.push({entity_type:"product",entity_id:product.id,label:`产品 · ${product.name}${product.model_code?` (${product.model_code})`:""}`,source});
         });
       }
