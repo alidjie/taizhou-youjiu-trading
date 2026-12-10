@@ -1,0 +1,91 @@
+"use client";
+
+import { useState } from "react";
+
+type Result = {
+  seo_title: string;
+  meta_description: string;
+  primary_keyword: string;
+  secondary_keywords: string[];
+  search_intents: string[];
+  answer_summary: string;
+  key_facts: string[];
+  entities: string[];
+  faq_suggestions: string[];
+  internal_link_topics: string[];
+  citation_requirements: string[];
+  improvement_actions: string[];
+  schema_recommendation: string;
+  quality_review: {
+    score: number;
+    search_intent: number;
+    answer_clarity: number;
+    factual_support: number;
+    semantic_coverage: number;
+    technical_readiness: number;
+    blocking_issues: string[];
+    notes: string;
+  };
+};
+
+type Props = {
+  accessToken: string;
+  contentType: "blog" | "faq";
+  source: Record<string, unknown>;
+  onApply: (result: Result) => void;
+};
+
+export default function SeoGeoOptimizer({ accessToken, contentType, source, onApply }: Props) {
+  const [market, setMarket] = useState("Pakistan and African markets");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<Result | null>(null);
+
+  async function optimize() {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const response = await fetch("/api/crm/seo-geo/optimize", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...source, content_type: contentType, market, locale: "en" }),
+      });
+      const payload = await response.json() as { generated?: Result; error?: string };
+      if (!response.ok || !payload.generated) throw new Error(payload.error || "SEO/GEO optimization failed.");
+      setResult(payload.generated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "SEO/GEO optimization failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const scoreColor = result && result.quality_review.score >= 85 ? "text-emerald-700" : result && result.quality_review.score >= 70 ? "text-amber-700" : "text-red-700";
+
+  return <section className="border border-[#a3e635]/50 bg-[#f8fbea] p-4 md:p-5 space-y-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><div className="text-[10px] font-black tracking-widest text-[#668b16]">AI SEARCH VISIBILITY</div><h3 className="font-black text-base mt-1">SEO & GEO 智能优化</h3><p className="text-xs text-slate-600 mt-1">生成建议预览，不会自动保存或发布。</p></div>
+      <button type="button" onClick={() => void optimize()} disabled={busy} className="bg-[#101923] text-white px-4 py-3 text-xs font-bold disabled:opacity-50">{busy ? "AI 分析中…" : "AI SEO/GEO 优化"}</button>
+    </div>
+    <label className="block text-xs font-bold">目标市场<input value={market} onChange={e => setMarket(e.target.value)} className="block w-full mt-2 border border-slate-300 bg-white px-3 py-2 text-sm font-normal" /></label>
+    {error && <p role="alert" className="text-sm text-red-700 whitespace-pre-wrap">{error}</p>}
+    {result && <div className="space-y-4">
+      <div className="flex items-center justify-between border-b border-[#d8e5b4] pb-3"><div><div className="text-xs font-bold">内容质量评估（非排名预测）</div><p className="text-[11px] text-slate-500 mt-1">{result.quality_review.notes}</p></div><div className={`text-3xl font-black tabular-nums ${scoreColor}`}>{result.quality_review.score}<span className="text-xs text-slate-500">/100</span></div></div>
+      <div className="grid md:grid-cols-2 gap-3 text-xs">
+        <div className="bg-white border border-slate-200 p-3"><b>SEO Title</b><p className="mt-2">{result.seo_title}</p></div>
+        <div className="bg-white border border-slate-200 p-3"><b>Meta Description</b><p className="mt-2">{result.meta_description}</p></div>
+        <div className="bg-white border border-slate-200 p-3"><b>核心关键词</b><p className="mt-2">{result.primary_keyword}</p><p className="mt-1 text-slate-500">{result.secondary_keywords.join(" · ")}</p></div>
+        <div className="bg-white border border-slate-200 p-3"><b>搜索意图</b><p className="mt-2">{result.search_intents.join(" · ")}</p></div>
+      </div>
+      <div className="bg-white border border-slate-200 p-3 text-xs"><b>AI 可引用摘要 / Direct Answer</b><p className="mt-2 leading-6">{result.answer_summary}</p></div>
+      {result.key_facts.length > 0 && <div className="text-xs"><b>提取的事实</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.key_facts.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+      {result.citation_requirements.length > 0 && <div className="border-l-2 border-amber-500 bg-amber-50 p-3 text-xs"><b>需要核实的来源与事实</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.citation_requirements.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+      {result.quality_review.blocking_issues.length > 0 && <div className="border-l-2 border-red-500 bg-red-50 p-3 text-xs"><b>阻断问题</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.quality_review.blocking_issues.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+      {result.improvement_actions.length > 0 && <div className="text-xs"><b>建议修改</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.improvement_actions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+      {result.faq_suggestions.length > 0 && <div className="text-xs"><b>相关 FAQ 问题建议</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.faq_suggestions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+      {result.internal_link_topics.length > 0 && <div className="text-xs"><b>建议内链主题</b><p className="mt-2 text-slate-600">{result.internal_link_topics.join(" · ")}</p></div>}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d8e5b4] pt-3"><p className="text-[10px] text-slate-500">Schema 建议：{result.schema_recommendation}</p><button type="button" onClick={() => onApply(result)} className="bg-[#a3e635] text-[#101923] px-4 py-3 text-xs font-black">应用建议到当前草稿</button></div>
+    </div>}
+  </section>;
+}
