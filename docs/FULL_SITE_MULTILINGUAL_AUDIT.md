@@ -83,3 +83,16 @@ These migrations are intentionally not applied to the production Supabase projec
 - Technical values, model codes, battery specifications, URLs and commercial terms survive translation validation.
 - FAQ migration and Chinese locale migration reviewed and applied in a separately approved production migration step.
 - Human review and public-page verification complete before production merge.
+
+## Follow-up UI localization tranche
+
+The current development branch now also localizes the primary customer-facing interface strings for:
+- Inquiry form: field labels, form instructions, submit/loading/success/failure states, and lead-capture validation labels in progress.
+- Contact page: main headline, sales description and inquiry CTA.
+- Blog index: page heading, introduction, topic filter label, article CTA, empty state and pagination labels; listing metadata is generated from the selected locale.
+- Product catalogue: filter labels, search placeholder, browsing history labels, empty state, product card actions and pagination; Products page hero copy is localized.
+- Track Order: login, reset, password change, order status, payment, shipping and product section labels; status descriptions and date/currency formatting use the selected locale. Arabic portal content uses RTL direction.
+
+The implementation reads the existing `youjiu-locale` preference cookie. Technical model identifiers, invoice numbers, shipping references, product codes, payment values and API payload keys remain unchanged by localization.
+
+This tranche is still under build validation. It does not yet constitute full translation coverage of every public UI string, all customer-facing transactional email templates, or every market-specific regulatory statement.
