@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const locales = ["en", "fr", "de", "es", "ar", "ru", "pt"] as const;
+const locales = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
 type Locale = typeof locales[number];
 const localePattern = /^\/(en|fr|de|es|ar|ru|pt)(?=\/|$)/i;
 
