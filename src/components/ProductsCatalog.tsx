@@ -205,7 +205,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
       <div className="min-w-0">
         <div className="mb-5 flex flex-col gap-3 sm:flex-row">
           <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t.searchProducts} aria-label={t.searchProducts} className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0d1a2a] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-[#a3e635]" />
-          <div className="flex items-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 rounded-full bg-[#a3e635]"/>{hasFilters ? "{t.filtersApplied}" : "{t.allProducts}"}</div>
+          <div className="flex items-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 rounded-full bg-[#a3e635]"/>{hasFilters ? t.filtersApplied : t.allProducts}</div>
         </div>
 
         {visibleProducts.length > 0 ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
