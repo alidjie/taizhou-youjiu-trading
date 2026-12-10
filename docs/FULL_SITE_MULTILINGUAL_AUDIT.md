@@ -13,7 +13,7 @@ English remains the unprefixed canonical route. Other supported locales use shor
 
 ## Existing architecture
 
-- middleware.ts detects explicit locale prefixes, saved locale preference, and browser Accept-Language.
+- middleware.ts detects explicit locale prefixes, saved locale preference, and browser Accept-Language. Locale-prefixed document requests are internally rewritten to the existing page; missing translations fall back to the English source. Cookie-based App Router Flight/RSC requests without a locale prefix must pass through without a second rewrite so the client router and rendered route remain synchronized.
 - src/lib/i18n.ts provides getLocale() and applyTranslation().
 - site_translations stores translated JSON payloads for products, categories, Blog posts and site content.
 - FAQ records are stored in faqs with their own locale field.
@@ -38,7 +38,7 @@ English remains the unprefixed canonical route. Other supported locales use shor
 ### AI translation quality
 - The prior translation prompt was generic and did not include YOUJIU terminology preferences.
 - The prior route did not verify returned JSON keys, array structure, numeric values, or key technical/commercial tokens.
-- AI output must remain a draft and require human review before publication. Machine translation alone is not legal, certification, customs or technical validation.
+- AI output is eligible for an initial machine-translated publication only after JSON structure, numeric values and protected technical/commercial tokens pass validation. Human review is recommended, especially for model names, electrical specifications, battery data, certification wording, customs descriptions and commercial terms. Machine translation is not legal, certification, customs or technical validation.
 
 ### Search indexing
 - Blog/product pages needed explicit language alternate links based on published translation records.
