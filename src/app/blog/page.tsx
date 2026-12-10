@@ -6,7 +6,11 @@ import { getPublishedBlogPostCards, getPublishedBlogPostCount, getPublishedBlogC
 import { applyTranslation, getLocale } from "../../lib/i18n";
 import { publicCopy } from "../../lib/public-copy";
 
-export const metadata:Metadata={title:"Blog & Industry Insights",description:"Insights on electric mobility, electric motorcycles, e-bikes, motors, suspension systems and international export markets."};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const t = publicCopy(locale);
+  return { title: t.blogTitle, description: t.blogDescription, alternates: { canonical: locale === "en" ? "/blog" : `/${locale}/blog` } };
+}
 export const dynamic="force-dynamic";
 
 export default async function BlogIndex({searchParams}:{searchParams:Promise<{page?:string;category?:string}>}) {
