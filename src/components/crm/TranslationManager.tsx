@@ -209,6 +209,9 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       const uniqueSources=Array.from(new Map(sources.map(item=>[`${item.entity_type}:${item.entity_id}`,item])).values());
       if(!uniqueSources.length) throw new Error("所选范围没有找到已发布英文内容。请检查网站内容是否已发布，或调整内容范围。");
       const total=uniqueSources.length*batchLocales.length;
+      const willPublish=uniqueSources.filter(item=>item.publish!==false).length*batchLocales.length;
+      const willDraft=total-willPublish;
+      if(!window.confirm(`本次任务将处理 ${uniqueSources.length} 项英文内容 × ${batchLocales.length} 种语言，共 ${total} 条翻译。通过校验的普通网站内容将直接发布；未发布的产品内容将保存为草稿（预计发布 ${willPublish} 条、保存草稿 ${willDraft} 条）。AI 调用可能产生模型费用。是否继续？`)) return;
       setBatchProgress({done:0,total,current:"正在读取已有翻译状态"});
       const existingResponse=await fetch(`${API}/rest/v1/site_translations?select=entity_type,entity_id,locale,source_content,status&limit=10000`,{headers,cache:"no-store"});
       if(!existingResponse.ok) throw new Error(await existingResponse.text());
