@@ -229,3 +229,35 @@ export async function getPublishedFAQ(slug: string, locale = "en"): Promise<CmsF
   const legacyRows = await publicRest<CmsFAQ[]>(`faqs?${legacyQuery.toString()}`);
   return legacyRows?.[0] ?? null;
 }
+
+
+export async function getPublishedFAQTranslationGroup(sourceId: string): Promise<CmsFAQ[]> {
+  const query = new URLSearchParams({
+    select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at",
+    or: `(id.eq.${sourceId},translation_of.eq.${sourceId})`,
+    status: "eq.published",
+    order: "locale.asc"
+  });
+  return await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`) || [];
+}
+
+export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "locale" | "updated_at">>> {
+  const query = new URLSearchParams({
+    select: "slug,locale,updated_at",
+    status: "eq.published",
+    order: "locale.asc,sort_order.asc,created_at.asc",
+    limit: "1000"
+  });
+  return await publicRest<Array<Pick<CmsFAQ, "slug" | "locale" | "updated_at">>>(`faqs?${query.toString()}`) || [];
+}
+
+export type CmsTranslationSitemapItem = { entity_type: string; entity_id: string; locale: string };
+
+export async function getPublishedTranslationSitemapItems(): Promise<CmsTranslationSitemapItem[]> {
+  const query = new URLSearchParams({
+    select: "entity_type,entity_id,locale",
+    status: "eq.published",
+    order: "locale.asc"
+  });
+  return await publicRest<CmsTranslationSitemapItem[]>(`site_translations?${query.toString()}`) || [];
+}
