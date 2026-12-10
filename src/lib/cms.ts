@@ -193,6 +193,7 @@ export type CmsFAQ = {
   product_categories: string[];
   keywords: string[];
   locale: string;
+  translation_of?: string | null;
   sources: CmsFAQSource[];
   featured: boolean;
   sort_order: number;
@@ -222,6 +223,17 @@ export async function getPublishedFAQ(slug: string, locale = "en"): Promise<CmsF
   });
   const rows = await publicRest<CmsFAQ[]>(`faqs?${query.toString()}`);
   return rows?.[0] ?? null;
+}
+
+
+export async function getPublishedFAQTranslationGroup(sourceId: string): Promise<CmsFAQ[]> {
+  const query = new URLSearchParams({
+    select: "id,slug,question,answer,category,product_categories,keywords,locale,translation_of,sources,featured,sort_order,updated_at,created_at",
+    or: \`(id.eq.\${sourceId},translation_of.eq.\${sourceId})\`,
+    status: "eq.published",
+    order: "locale.asc"
+  });
+  return await publicRest<CmsFAQ[]>(\`faqs?\${query.toString()}\`) || [];
 }
 
 export async function getPublishedFAQSitemapItems(): Promise<Array<Pick<CmsFAQ, "slug" | "updated_at">>> {
