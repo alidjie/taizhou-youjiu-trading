@@ -16,7 +16,6 @@ type PortalData = {
   recommendedProducts:Array<{id:string;slug:string;name:string;model_code:string|null;category:string;image:string|null;hero_image:string|null;short_description:string|null}>;
 };
 
-const statusLabel:Record<string,string>={quoted:"Quoted",ordered:"Order confirmed",production:"In production",shipped:"Shipped",completed:"Completed",cancelled:"Cancelled",pending:"Pending",received:"Received",overdue:"Overdue",deposit:"Deposit",balance:"Balance",other:"Other payment"};
 const fmtDate=(value:string|null|undefined,locale="en")=>value?new Date(value.includes("T")?value:value+"T00:00:00").toLocaleDateString(locale,{day:"2-digit",month:"short",year:"numeric"}):"—";
 const fmtMoney=(value:number,currency:string,locale="en")=>new Intl.NumberFormat(locale,{style:"currency",currency,maximumFractionDigits:2}).format(Number(value||0));
 
@@ -102,7 +101,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
   const input="mt-2 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100";
   const button="inline-flex items-center justify-center rounded-lg bg-[#A3E635] px-5 py-3 text-sm font-bold text-[#07111F] transition hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-50";
 
-  return <main className="min-h-[70vh] bg-[#f4f7f8] py-12 sm:py-16">
+  return <main dir={locale==="ar"?"rtl":"ltr"} className="min-h-[70vh] bg-[#f4f7f8] py-12 sm:py-16">
     <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
       <div className="mb-8 rounded-2xl bg-[#07111F] px-6 py-9 text-white sm:px-10">
         <div className="text-xs font-bold uppercase tracking-[.24em] text-[#A3E635]">{t.service}</div>
@@ -161,9 +160,9 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
           <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>{setMode("change");setError("");setNotice("");}} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">{t.changePassword}</button><button type="button" onClick={()=>void signOut()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">{t.signOut}</button></div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl bg-[#07111F] p-5 text-white sm:col-span-2"><div className="text-xs text-slate-300">{t.invoice}</div><div className="mt-2 break-all text-xl font-black text-[#A3E635]">{data.order.commercial_invoice_no}</div><div className="mt-2 text-xs text-slate-400">Order date: {fmtDate(data.order.order_date,localeTag)}</div></div>
-          <div className="rounded-xl border border-slate-200 bg-white p-5"><div className="text-xs text-slate-500">{t.status}</div><div className="mt-2 text-lg font-black text-slate-900">{localizedStatus[data.order.status]||data.order.status}</div><div className="mt-2 text-xs text-slate-500">Expected delivery: {fmtDate(data.order.expected_delivery_date,localeTag)}</div></div>
-          <div className="rounded-xl border border-slate-200 bg-white p-5"><div className="text-xs text-slate-500">Order Total</div><div className="mt-2 text-lg font-black text-slate-900">{fmtMoney(data.order.total_usd,"USD",localeTag)}</div><div className="mt-2 text-xs text-slate-500">{data.order.incoterm||"Incoterm not specified"}</div></div>
+          <div className="rounded-xl bg-[#07111F] p-5 text-white sm:col-span-2"><div className="text-xs text-slate-300">{t.invoice}</div><div className="mt-2 break-all text-xl font-black text-[#A3E635]">{data.order.commercial_invoice_no}</div><div className="mt-2 text-xs text-slate-400">{t.orderDate}: {fmtDate(data.order.order_date,localeTag)}</div></div>
+          <div className="rounded-xl border border-slate-200 bg-white p-5"><div className="text-xs text-slate-500">{t.status}</div><div className="mt-2 text-lg font-black text-slate-900">{localizedStatus[data.order.status]||data.order.status}</div><div className="mt-2 text-xs text-slate-500">{t.delivery}: {fmtDate(data.order.expected_delivery_date,localeTag)}</div></div>
+          <div className="rounded-xl border border-slate-200 bg-white p-5"><div className="text-xs text-slate-500">{t.total}</div><div className="mt-2 text-lg font-black text-slate-900">{fmtMoney(data.order.total_usd,"USD",localeTag)}</div><div className="mt-2 text-xs text-slate-500">{data.order.incoterm||"—"}</div></div>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
@@ -173,17 +172,17 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
           </section>
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-900">{t.payments}</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">{paymentSummary.map(row=><div key={row.currency} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{row.currency} received</div><div className="mt-1 font-black text-slate-900">{fmtMoney(row.received,row.currency,localeTag)}</div><div className="mt-2 text-xs text-slate-500">Pending: {fmtMoney(row.pending,row.currency,localeTag)}</div></div>)}</div>
-            <div className="mt-4 divide-y divide-slate-100">{data.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="font-semibold text-slate-800">{localizedStatus[payment.payment_type]||payment.payment_type}</div><div className="mt-1 text-xs text-slate-500">Due: {fmtDate(payment.due_date,localeTag)} · Received: {fmtDate(payment.received_date,localeTag)}</div>{payment.customer_visible_note&&<p className="mt-1 text-xs text-slate-500">{payment.customer_visible_note}</p>}</div><div className="text-right"><div className="font-bold text-slate-900">{fmtMoney(payment.amount,payment.currency,localeTag)}</div><span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${payment.status==="received"?"bg-lime-100 text-lime-800":"bg-amber-50 text-amber-800"}`}>{localizedStatus[payment.status]||payment.status}</span></div></div>)}</div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">{paymentSummary.map(row=><div key={row.currency} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{row.currency} {t.received}</div><div className="mt-1 font-black text-slate-900">{fmtMoney(row.received,row.currency,localeTag)}</div><div className="mt-2 text-xs text-slate-500">{t.pending}: {fmtMoney(row.pending,row.currency,localeTag)}</div></div>)}</div>
+            <div className="mt-4 divide-y divide-slate-100">{data.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="font-semibold text-slate-800">{localizedStatus[payment.payment_type]||payment.payment_type}</div><div className="mt-1 text-xs text-slate-500">{t.due}: {fmtDate(payment.due_date,localeTag)} · {t.receivedDate}: {fmtDate(payment.received_date,localeTag)}</div>{payment.customer_visible_note&&<p className="mt-1 text-xs text-slate-500">{payment.customer_visible_note}</p>}</div><div className="text-right"><div className="font-bold text-slate-900">{fmtMoney(payment.amount,payment.currency,localeTag)}</div><span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${payment.status==="received"?"bg-lime-100 text-lime-800":"bg-amber-50 text-amber-800"}`}>{localizedStatus[payment.status]||payment.status}</span></div></div>)}</div>
             {!data.payments.length&&<p className="mt-4 text-sm text-slate-500">{t.noPayments}</p>}
-            {data.order.payment_terms&&<p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">Agreed terms: {data.order.payment_terms}</p>}
+            {data.order.payment_terms&&<p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">{t.agreedTerms}: {data.order.payment_terms}</p>}
           </section>
         </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-black text-slate-900">{t.shipping}</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[[ "Loading Port",data.order.loading_port ],["Destination Port",data.order.destination_port],["Carrier",data.shipping[0]?.carrier],["Vessel / Voyage",[data.shipping[0]?.vessel,data.shipping[0]?.voyage].filter(Boolean).join(" / ")],["Container No.",data.shipping[0]?.container_no],["Bill of Lading No.",data.shipping[0]?.bill_of_lading_no],["Tracking No.",data.shipping[0]?.tracking_no],["ETD / ETA",[fmtDate(data.shipping[0]?.etd,localeTag),fmtDate(data.shipping[0]?.eta,localeTag)].filter(x=>x!=="—").join(" / ") ]].map(([label,value])=><div key={String(label)} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 break-words text-sm font-semibold text-slate-800">{value||"Pending update"}</div></div>)}
+            {[[t.loadingPort,data.order.loading_port],[t.destinationPort,data.order.destination_port],[t.carrier,data.shipping[0]?.carrier],[t.vesselVoyage,[data.shipping[0]?.vessel,data.shipping[0]?.voyage].filter(Boolean).join(" / ")],[t.container,data.shipping[0]?.container_no],[t.bl,data.shipping[0]?.bill_of_lading_no],[t.tracking,data.shipping[0]?.tracking_no],[t.etdEta,[fmtDate(data.shipping[0]?.etd,localeTag),fmtDate(data.shipping[0]?.eta,localeTag)].filter(x=>x!=="—").join(" / ") ]].map(([label,value])=><div key={String(label)} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 break-words text-sm font-semibold text-slate-800">{value||t.pendingUpdate}</div></div>)}
           </div>
         </section>
 
