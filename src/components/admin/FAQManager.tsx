@@ -108,7 +108,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
       const sources = parseSources(draft.sources_text);
       if (draft.scheduled_publish_at) {
         const publishIssues = validateFAQForPublish({
-          question, slug, answer:draft.answer.trim(), sources, research_date:draft.research_date
+          question, slug, answer:draft.answer.trim(), locale:draft.locale, sources, research_date:draft.research_date
         });
         if (publishIssues.length) throw new Error("预约发布前检查未通过：\\n• "+publishIssues.join("\\n• "));
       }
@@ -157,7 +157,7 @@ export default function FAQManager({ accessToken }: { accessToken: string }) {
 
   async function publish(item: FAQ) {
     const publishIssues = validateFAQForPublish({
-      question:item.question, slug:item.slug, answer:item.answer,
+      question:item.question, slug:item.slug, answer:item.answer, locale:item.locale,
       sources:item.sources || [], research_date:item.research_date
     });
     if (publishIssues.length) {
