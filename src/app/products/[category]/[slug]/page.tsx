@@ -7,7 +7,7 @@ import ProductMarketingSections from "../../../../components/ProductMarketingSec
 import ProductViewTracker from "../../../../components/ProductViewTracker";
 import { productCategories } from "../../../../data/company";
 import { getPublishedProduct } from "../../../../lib/cms";
-import { applyTranslation, getLocale } from "../../../../lib/i18n";
+import { applyTranslation, getLocale, getPublishedTranslationLocales } from "../../../../lib/i18n";
 
 export const dynamic = "force-dynamic";
 type PageProps = { params: Promise<{ category: string; slug: string }> };
@@ -15,11 +15,17 @@ type PageProps = { params: Promise<{ category: string; slug: string }> };
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { category, slug } = await params;
   const rawProduct = await getPublishedProduct(category, slug);
-  const product = rawProduct ? await applyTranslation(await getLocale(), "product", rawProduct.id, rawProduct) : null;
+  const locale = await getLocale();
+  const product = rawProduct ? await applyTranslation(locale, "product", rawProduct.id, rawProduct) : null;
   if (!product) return { title: "Product not found | YOUJIU" };
+  const canonicalPath = `${locale === "en" ? "" : `/${locale}`}/products/${category}/${slug}`;
+  const availableLocales = await getPublishedTranslationLocales("product", rawProduct.id);
+  const languages: Record<string,string> = { en: `https://www.almcp.com/products/${category}/${slug}`, "x-default": `https://www.almcp.com/products/${category}/${slug}` };
+  for (const code of availableLocales) languages[code] = `https://www.almcp.com/${code}/products/${category}/${slug}`;
   return {
     title: product.seo_title || `${product.name} | YOUJIU`,
     description: product.seo_description || product.short_description || product.description || `${product.name} from YOUJIU.`,
+    alternates: { canonical: canonicalPath, languages },
     openGraph: { title: product.seo_title || product.name, description: product.seo_description || product.short_description || product.description || "", images: product.hero_image || product.image ? [product.hero_image || product.image || ""] : [] }
   };
 }
