@@ -5,7 +5,7 @@ import Header from "../../../components/Header";
 import Footer from "../../../components/Footer";
 import BlogContent from "../../../components/BlogContent";
 import { getPublishedBlogPost } from "../../../lib/cms";
-import { applyTranslation, getLocale } from "../../../lib/i18n";
+import { applyTranslation, getLocale, getPublishedTranslationLocales } from "../../../lib/i18n";
 
 const siteUrl = "https://www.almcp.com";
 type Props={params:Promise<{slug:string}>};
@@ -18,11 +18,14 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
   const locale=await getLocale();
   const localized=await applyTranslation(locale,"blog",post.id,post);
   const canonicalPath=locale==="en"?`/blog/${slug}`:`/${locale}/blog/${slug}`;
+  const availableLocales = await getPublishedTranslationLocales("blog", post.id);
+  const languages: Record<string,string> = { en: `${siteUrl}/blog/${slug}`, "x-default": `${siteUrl}/blog/${slug}` };
+  for (const code of availableLocales) languages[code] = `${siteUrl}/${code}/blog/${slug}`;
   const image=localized.cover_image||localized.image||undefined;
   return {
     title:localized.seo_title||localized.title,
     description:localized.seo_description||localized.excerpt,
-    alternates:{canonical:canonicalPath},
+    alternates:{canonical:canonicalPath,languages},
     openGraph:{
       type:"article",
       url:`${siteUrl}${canonicalPath}`,
