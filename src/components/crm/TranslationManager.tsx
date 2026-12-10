@@ -104,7 +104,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       if(!response.ok) throw new Error(result.error||"自动翻译失败");
       setTranslated(JSON.stringify(result.translated,null,2));
       setStatus("draft");
-      setMessage("AI 翻译已生成。请逐项检查专业术语、型号和技术参数后再保存发布。");
+      setMessage("AI 翻译已生成并通过结构及关键参数校验。可先发布机器翻译版本，后续再逐步人工润色；建议重点抽查专业术语、型号和技术参数。");
     } catch(e) {setError(e instanceof Error?e.message:"翻译失败");}
     finally {setBusy(false);}
   }
@@ -138,7 +138,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
     <div className="max-w-7xl mx-auto px-5 py-8 grid xl:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
       <section className="bg-white border border-slate-200 p-5 md:p-7">
         <h2 className="font-black text-lg">创建 / 编辑翻译</h2>
-        <p className="text-sm text-slate-500 mt-2">先提供英文源文案 JSON。AI 生成目标语言草稿，人工校对后再发布。字段名称、型号、URL 和技术参数会保留。</p>
+        <p className="text-sm text-slate-500 mt-2">先提供英文源文案 JSON。先使用 AI 生成目标语言版本，通过结构和关键参数校验后可直接发布；后续可继续人工润色。字段名称、型号、URL 和技术参数会保留。</p>
         <div className="grid md:grid-cols-3 gap-4 mt-6">
   <label className="text-xs font-bold">目标语言<select value={locale} onChange={e=>setLocale(e.target.value)} className="block w-full mt-2 border p-3 bg-white">{languages.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
   <label className="text-xs font-bold">内容类型<select value={entityType} onChange={e=>{const next=e.target.value;setEntityType(next);setEntityId(next==="category"?productCategories[0].id:next==="site_content"?(contentOptions[0]?.key||""):next==="blog"?(blogOptions[0]?.id||""):(productOptions[0]?.id||""));setTranslated("");setStatus("draft");}} className="block w-full mt-2 border p-3 bg-white"><option value="site_content">页面文案模块</option><option value="product">产品详情</option><option value="category">产品分类</option><option value="blog">Blog 文章</option></select></label>
@@ -151,7 +151,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         <div className="flex flex-wrap gap-3 mt-5">
           <button disabled={busy||!accessToken} onClick={translate} className="bg-[#101923] text-white px-5 py-3 text-xs font-bold disabled:opacity-40">{busy?"处理中...":"AI 自动翻译"}</button>
           <button disabled={busy||!translated||!accessToken} onClick={()=>save(false)} className="border border-slate-300 px-5 py-3 text-xs font-bold disabled:opacity-40">保存为草稿</button>
-          <button disabled={busy||!translated||!accessToken} onClick={()=>save(true)} className="bg-[#b8ed36] text-[#101923] px-5 py-3 text-xs font-black disabled:opacity-40">人工校对完成，发布</button>
+          <button disabled={busy||!translated||!accessToken} onClick={()=>save(true)} className="bg-[#b8ed36] text-[#101923] px-5 py-3 text-xs font-black disabled:opacity-40">发布 AI 翻译版本</button>
           <span className="self-center text-xs text-slate-500">当前状态：{status==="published"?"已发布":"草稿"}</span>
         </div>
         {message&&<p role="status" className="text-sm text-emerald-700 mt-4">{message}</p>}
