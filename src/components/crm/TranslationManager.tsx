@@ -180,6 +180,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       }
       if(batchGroupsSelected.includes("category")) {
         productCategories.forEach(category=>sources.push({entity_type:"category",entity_id:category.id,label:`分类 · ${category.name}`,source:{name:category.name,description:category.description,image:category.image}}));
+        siteRows.filter(row=>row.page==="products").forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`产品页面文案 · ${row.label||row.key}`,source:row.content||{}}));
       }
       if(batchGroupsSelected.includes("product")) {
         products.forEach(product=>{
