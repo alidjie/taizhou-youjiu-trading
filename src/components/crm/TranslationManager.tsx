@@ -15,7 +15,7 @@ const batchGroups = [
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
 type BatchResult = {key:string;label:string;locale:string;status:"published"|"draft"|"skipped"|"failed";message?:string};
-type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>};
+type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>;publish?:boolean};
 function stableStringify(value:unknown):string { if(Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`; if(value&&typeof value==="object") return `{${Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>`${JSON.stringify(key)}:${stableStringify(item)}`).join(",")}}`; return JSON.stringify(value); }
 
 type Row = { id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; translated_content:Record<string,unknown>; status:string; updated_at:string };
