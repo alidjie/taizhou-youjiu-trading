@@ -26,7 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
   const faqs = await getPublishedFAQSitemapItems();
   const faqEntries: MetadataRoute.Sitemap = faqs.map(item => ({
-    url: `${baseUrl}/faq/${item.slug}`,
+    url: `${baseUrl}${item.locale === "en" ? "" : `/${item.locale}`}/faq/${item.slug}`,
     lastModified: item.updated_at ? new Date(item.updated_at) : undefined,
     changeFrequency: "monthly",
     priority: 0.6
