@@ -45,15 +45,27 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
 }
 
+function isScore(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
+}
+
 function validOutput(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const output = value as Record<string, unknown>;
+  const review = output.quality_review;
+  if (!review || typeof review !== "object" || Array.isArray(review)) return false;
+  const quality = review as Record<string, unknown>;
   return typeof output.seo_title === "string" &&
+    output.seo_title.trim().length > 0 &&
+    output.seo_title.length <= 100 &&
     typeof output.meta_description === "string" &&
+    output.meta_description.trim().length > 0 &&
+    output.meta_description.length <= 220 &&
     typeof output.primary_keyword === "string" &&
     isStringArray(output.secondary_keywords) &&
     isStringArray(output.search_intents) &&
     typeof output.answer_summary === "string" &&
+    output.answer_summary.trim().length > 0 &&
     isStringArray(output.key_facts) &&
     isStringArray(output.entities) &&
     isStringArray(output.faq_suggestions) &&
@@ -61,7 +73,25 @@ function validOutput(value: unknown): value is Record<string, unknown> {
     isStringArray(output.citation_requirements) &&
     isStringArray(output.improvement_actions) &&
     typeof output.schema_recommendation === "string" &&
-    !!output.quality_review && typeof output.quality_review === "object";
+    isScore(quality.score) &&
+    isScore(quality.search_intent) &&
+    isScore(quality.answer_clarity) &&
+    isScore(quality.factual_support) &&
+    isScore(quality.semantic_coverage) &&
+    isScore(quality.technical_readiness) &&
+    isStringArray(quality.blocking_issues) &&
+    typeof quality.notes === "string";
+}
+
+function deriveQualityGate(output: Record<string, unknown>) {
+  const review = output.quality_review as Record<string, unknown>;
+  const blockers = review.blocking_issues as string[];
+  const score = review.score as number;
+  if (blockers.length > 0) return { status: "blocked", can_apply: false, reason: "Resolve all blocking issues before applying AI suggestions." };
+  if (score < 70) return { status: "blocked", can_apply: false, reason: "Score below 70: content must be rewritten and reviewed again." };
+  if (score < 80) return { status: "revision_required", can_apply: false, reason: "Score 70–79: revision is required before AI suggestions can be applied." };
+  if (score < 90) return { status: "admin_review", can_apply: true, reason: "Score 80–89: administrator must manually verify facts, sources and content before saving or publishing." };
+  return { status: "review_ready", can_apply: true, reason: "Score 90–100: passed the internal pre-review threshold; administrator approval and publication checks are still required." };
 }
 
 export async function POST(request: NextRequest) {
@@ -154,11 +184,13 @@ Each numeric score is an integer 0-100; overall score is weighted editorial judg
     catch { return NextResponse.json({ error: "AI returned invalid JSON. Retry optimization." }, { status: 502 }); }
     if (!validOutput(generated)) return NextResponse.json({ error: "AI output did not match the SEO/GEO response schema." }, { status: 502 });
 
+    const qualityGate = deriveQualityGate(generated);
     return NextResponse.json({
       success: true,
       content_type: contentType,
       model: MODEL,
       generated,
+      quality_gate: qualityGate,
       persistence: "preview_only",
       note: "Nothing has been saved or published. Review and explicitly apply the suggestions in CRM.",
     });
