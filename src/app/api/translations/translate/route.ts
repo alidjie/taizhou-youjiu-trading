@@ -29,6 +29,18 @@ function collectProtectedTokens(value: unknown, output = new Set<string>()): Set
   return output;
 }
 
+function compareProtectedFields(source: unknown, translated: unknown, path = "$", field = ""): string[] {
+  const immutableFields = new Set(["id", "slug", "model_code", "image", "hero_image", "gallery"]);
+  if (immutableFields.has(field) && JSON.stringify(source) !== JSON.stringify(translated)) return [path + ": protected identifier or asset path changed"];
+  if (Array.isArray(source)) {
+    if (!Array.isArray(translated)) return [];
+    return source.flatMap((item, index) => compareProtectedFields(item, translated[index], path + "[" + index + "]", field));
+  }
+  if (source && typeof source === "object" && translated && typeof translated === "object" && !Array.isArray(translated)) {
+    return Object.keys(source as Record<string, unknown>).flatMap(key => compareProtectedFields((source as Record<string, unknown>)[key], (translated as Record<string, unknown>)[key], path + "." + key, key));
+  }
+  return [];
+}
 function compareStructure(source: unknown, translated: unknown, path = "$"): string[] {
   if (Array.isArray(source)) {
     if (!Array.isArray(translated)) return [`${path}: array type changed`];
@@ -120,7 +132,7 @@ export async function POST(request: NextRequest) {
     try { translated = JSON.parse(output); } catch { return NextResponse.json({ error: "Gemini returned invalid JSON. Please retry or reduce the source content size." }, { status: 502 }); }
     if (!translated || typeof translated !== "object" || Array.isArray(translated)) return NextResponse.json({ error: "Gemini returned an invalid JSON object." }, { status: 502 });
 
-    const structuralIssues = compareStructure(body.source, translated);
+    const structuralIssues = [...compareStructure(body.source, translated), ...compareProtectedFields(body.source, translated)];
     if (structuralIssues.length) {
       return NextResponse.json({ error: "Translation quality check failed: JSON structure or protected values changed.", quality_issues: structuralIssues.slice(0, 20) }, { status: 422 });
     }
