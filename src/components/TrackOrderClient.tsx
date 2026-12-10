@@ -11,12 +11,12 @@ type PortalData = {
   customer:{company_name:string;contact_name:string};
   updates:Array<{id:string;status:string|null;progress_description:string;expected_delivery_date:string|null;actual_delivery_date:string|null;created_at:string}>;
   items:Array<{id:string;model_code:string|null;product_name:string;description:string|null;quantity:number;price_basis:string;image_url:string|null}>;
-  payments:Array<{id:string;payment_type:string;amount:number;currency:string;status:string;due_date:string|null;{t.received}_date:string|null;customer_visible_note:string|null}>;
+  payments:Array<{id:string;payment_type:string;amount:number;currency:string;status:string;due_date:string|null;received_date:string|null;customer_visible_note:string|null}>;
   shipping:Array<{carrier:string|null;vessel:string|null;voyage:string|null;container_no:string|null;bill_of_lading_no:string|null;tracking_no:string|null;etd:string|null;eta:string|null}>;
   recommendedProducts:Array<{id:string;slug:string;name:string;model_code:string|null;category:string;image:string|null;hero_image:string|null;short_description:string|null}>;
 };
 
-const statusLabel:Record<string,string>={quoted:"Quoted",ordered:"Order confirmed",production:"In production",shipped:"Shipped",completed:"Completed",cancelled:"Cancelled",pending:"Pending",{t.received}:"Received",overdue:"Overdue",deposit:"Deposit",balance:"Balance",other:"Other payment"};
+const statusLabel:Record<string,string>={quoted:"Quoted",ordered:"Order confirmed",production:"In production",shipped:"Shipped",completed:"Completed",cancelled:"Cancelled",pending:"Pending",received:"Received",overdue:"Overdue",deposit:"Deposit",balance:"Balance",other:"Other payment"};
 const fmtDate=(value:string|null|undefined,locale="en")=>value?new Date(value.includes("T")?value:value+"T00:00:00").toLocaleDateString(locale,{day:"2-digit",month:"short",year:"numeric"}):"—";
 const fmtMoney=(value:number,currency:string,locale="en")=>new Intl.NumberFormat(locale,{style:"currency",currency,maximumFractionDigits:2}).format(Number(value||0));
 
@@ -24,7 +24,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
   const [locale,setLocale]=useState("en");
   const t=trackCopy(locale);
   const localeTag=locale==="zh"?"zh-CN":locale==="ar"?"ar":locale==="pt"?"pt-PT":locale;
-  const localizedStatus=useMemo(()=>{const values=t.statuses.split("|");const keys=["quoted","ordered","production","shipped","completed","cancelled","pending","{t.received}","overdue","deposit","balance","other"];return Object.fromEntries(keys.map((key,index)=>[key,values[index]||key]));},[t]);
+  const localizedStatus=useMemo(()=>{const values=t.statuses.split("|");const keys=["quoted","ordered","production","shipped","completed","cancelled","pending","received","overdue","deposit","balance","other"];return Object.fromEntries(keys.map((key,index)=>[key,values[index]||key]));},[t]);
   const [mode,setMode]=useState<"login"|"request"|"reset"|"portal"|"change">("login");
   const [invoiceNo,setInvoiceNo]=useState("");
   const [password,set{t.password}]=useState("");
@@ -95,7 +95,7 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
     const currencies=[...new Set((data?.payments||[]).map(p=>p.currency))];
     return currencies.map(currency=>{
       const rows=(data?.payments||[]).filter(p=>p.currency===currency);
-      return {currency,{t.received}:rows.filter(p=>p.status==="{t.received}").reduce((sum,p)=>sum+Number(p.amount),0),pending:rows.filter(p=>["pending","overdue"].includes(p.status)).reduce((sum,p)=>sum+Number(p.amount),0)};
+      return {currency,received:rows.filter(p=>p.status==="received").reduce((sum,p)=>sum+Number(p.amount),0),pending:rows.filter(p=>["pending","overdue"].includes(p.status)).reduce((sum,p)=>sum+Number(p.amount),0)};
     });
   },[data?.payments]);
 
@@ -169,12 +169,12 @@ export default function TrackOrderClient({resetToken}:{resetToken:string}) {
         <div className="grid gap-5 lg:grid-cols-2">
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-900">{t.progress}</h2>
-            <div className="mt-4 space-y-4">{data.updates.map((update,i)=><div key={update.id} className="relative flex gap-3"><div className="flex flex-col items-center"><span className="mt-1 h-3 w-3 rounded-full bg-lime-500"/>{i<data.updates.length-1&&<span className="mt-1 h-full w-px bg-slate-200"/>}</div><div className="pb-2"><div className="text-xs text-slate-400">{new Date(update.created_at).toLocaleString(localeTag)}</div><div className="mt-1 font-bold text-slate-900">{statusLabel[update.status||""]||update.status||"Progress update"}</div><p className="mt-1 whitespace-pre-line text-sm leading-6 text-slate-600">{update.progress_description}</p></div></div>)}{!data.updates.length&&<p className="text-sm text-slate-500">{t.noUpdates}</p>}</div>
+            <div className="mt-4 space-y-4">{data.updates.map((update,i)=><div key={update.id} className="relative flex gap-3"><div className="flex flex-col items-center"><span className="mt-1 h-3 w-3 rounded-full bg-lime-500"/>{i<data.updates.length-1&&<span className="mt-1 h-full w-px bg-slate-200"/>}</div><div className="pb-2"><div className="text-xs text-slate-400">{new Date(update.created_at).toLocaleString(localeTag)}</div><div className="mt-1 font-bold text-slate-900">{localizedStatus[update.status||""]||update.status||"Progress update"}</div><p className="mt-1 whitespace-pre-line text-sm leading-6 text-slate-600">{update.progress_description}</p></div></div>)}{!data.updates.length&&<p className="text-sm text-slate-500">{t.noUpdates}</p>}</div>
           </section>
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-900">{t.payments}</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">{paymentSummary.map(row=><div key={row.currency} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{row.currency} {t.received}</div><div className="mt-1 font-black text-slate-900">{fmtMoney(row.{t.received},row.currency)}</div><div className="mt-2 text-xs text-slate-500">{t.pending}: {fmtMoney(row.pending,row.currency,localeTag)}</div></div>)}</div>
-            <div className="mt-4 divide-y divide-slate-100">{data.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="font-semibold text-slate-800">{statusLabel[payment.payment_type]||payment.payment_type}</div><div className="mt-1 text-xs text-slate-500">{t.due}: {fmtDate(payment.due_date,localeTag)} · {t.receivedDate}: {fmtDate(payment.{t.received}_date)}</div>{payment.customer_visible_note&&<p className="mt-1 text-xs text-slate-500">{payment.customer_visible_note}</p>}</div><div className="text-right"><div className="font-bold text-slate-900">{fmtMoney(payment.amount,payment.currency,localeTag)}</div><span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${payment.status==="{t.received}"?"bg-lime-100 text-lime-800":"bg-amber-50 text-amber-800"}`}>{statusLabel[payment.status]||payment.status}</span></div></div>)}</div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">{paymentSummary.map(row=><div key={row.currency} className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">{row.currency} {t.received}</div><div className="mt-1 font-black text-slate-900">{fmtMoney(row.received,row.currency,localeTag)}</div><div className="mt-2 text-xs text-slate-500">{t.pending}: {fmtMoney(row.pending,row.currency,localeTag)}</div></div>)}</div>
+            <div className="mt-4 divide-y divide-slate-100">{data.payments.map(payment=><div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 py-3"><div><div className="font-semibold text-slate-800">{statusLabel[payment.payment_type]||payment.payment_type}</div><div className="mt-1 text-xs text-slate-500">{t.due}: {fmtDate(payment.due_date,localeTag)} · {t.receivedDate}: {fmtDate(payment.received_date)}</div>{payment.customer_visible_note&&<p className="mt-1 text-xs text-slate-500">{payment.customer_visible_note}</p>}</div><div className="text-right"><div className="font-bold text-slate-900">{fmtMoney(payment.amount,payment.currency,localeTag)}</div><span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${payment.status==="received"?"bg-lime-100 text-lime-800":"bg-amber-50 text-amber-800"}`}>{statusLabel[payment.status]||payment.status}</span></div></div>)}</div>
             {!data.payments.length&&<p className="mt-4 text-sm text-slate-500">{t.noPayments}</p>}
             {data.order.payment_terms&&<p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">{t.agreedTerms}: {data.order.payment_terms}</p>}
           </section>
