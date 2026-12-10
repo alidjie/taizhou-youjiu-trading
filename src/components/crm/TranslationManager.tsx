@@ -16,6 +16,7 @@ const batchGroups = [
 type BatchGroup = typeof batchGroups[number]["id"];
 type BatchResult = {key:string;label:string;locale:string;status:"published"|"skipped"|"failed";message?:string};
 type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>};
+function stableStringify(value:unknown):string { if(Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`; if(value&&typeof value==="object") return `{${Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>`${JSON.stringify(key)}:${stableStringify(item)}`).join(",")}}`; return JSON.stringify(value); }
 
 type Row = { id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; translated_content:Record<string,unknown>; status:string; updated_at:string };
 type ProductOption = { id:string; name:string; model_code:string|null; slug:string };
@@ -173,7 +174,9 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         siteRows.filter(row=>/home|homepage|landing/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`首页 · ${row.label||row.key}`,source:row.content||{}}));
       }
       if(batchGroupsSelected.includes("navigation")) {
-        siteRows.filter(row=>/navigation|header|footer|global|menu/i.test(`${row.page} ${row.key}`) && !/home|homepage/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`导航/全局 · ${row.label||row.key}`,source:row.content||{}}));
+        siteRows.filter(row=>/navigation|header|footer|global|menu/i.test(`${row.page} ${row.key}`) && !/home|homepage/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`全局文案 · ${row.label||row.key}`,source:row.content||{}}));
+        sources.push({entity_type:"site_content",entity_id:"global.navigation",label:"导航 · Header / Main navigation",source:{nav:{"/":"Home","/products":"Products","/blog":"Blog","/faq":"FAQ","/about":"Track Order","/contact":"Contact","/inquiry":"Get a Quote"},quote:"Request a Quote",mainNav:"Main navigation",open:"Open navigation menu",close:"Close navigation menu"}});
+        sources.push({entity_type:"site_content",entity_id:"global.footer",label:"Footer · 页脚文案",source:{description:"We connect global buyers with dependable electric mobility and industrial component manufacturing resources.",products:"PRODUCTS",contact:"GET IN TOUCH",sales:"International Sales",inquiry:"For OEM, wholesale and distribution enquiries.",tagline:"ENGINEERED FOR GLOBAL MOBILITY.",rights:"All rights reserved.",categories:{"electric-motorcycles":"Electric Motorcycles","electric-bicycles":"Electric Bicycles","electric-motors":"Electric Motors","suspension-systems":"Suspension Systems"}}});
       }
       if(batchGroupsSelected.includes("category")) {
         productCategories.forEach(category=>sources.push({entity_type:"category",entity_id:category.id,label:`分类 · ${category.name}`,source:{name:category.name,description:category.description,image:category.image}}));
@@ -203,7 +206,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
           if(batchStopRef.current) break;
           const key=`${item.entity_type}:${item.entity_id}:${targetLocale}`;
           const old=existingMap.get(key);
-          if(old?.status==="published" && JSON.stringify(old.source_content)===JSON.stringify(item.source)) {
+          if(old?.status==="published" && stableStringify(old.source_content)===stableStringify(item.source)) {
             done++; skipped++;
             setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}（已发布，跳过）`});
             setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"skipped",message:"原文未变化，保留现有发布版本"}]);
