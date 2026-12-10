@@ -5,7 +5,7 @@ import { productCategories } from "../../data/company";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
-const languages = [{id:"fr",name:"Français"},{id:"de",name:"Deutsch"},{id:"es",name:"Español"},{id:"ar",name:"العربية"},{id:"ru",name:"Русский"},{id:"pt",name:"Português"}];
+const languages = [{id:"zh",name:"简体中文"},{id:"fr",name:"Français"},{id:"de",name:"Deutsch"},{id:"es",name:"Español"},{id:"ar",name:"العربية"},{id:"ru",name:"Русский"},{id:"pt",name:"Português"}];
 
 type Row = { id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; translated_content:Record<string,unknown>; status:string; updated_at:string };
 type ProductOption = { id:string; name:string; model_code:string|null; slug:string };
