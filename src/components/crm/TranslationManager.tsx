@@ -14,7 +14,8 @@ const batchGroups = [
   {id:"navigation",label:"导航 / Header / Footer"},
   {id:"category",label:"产品分类"},
   {id:"product",label:"产品详情（已发布 / 草稿）"},
-  {id:"blog",label:"核心 Blog（精选及最新文章）"}
+  {id:"blog",label:"核心 Blog（精选及最新文章）"},
+  {id:"faq",label:"FAQ 问答（英文源内容）"}
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
 type BatchResult = {key:string;label:string;locale:string;status:"published"|"draft"|"skipped"|"failed";message?:string};
@@ -182,17 +183,19 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
     setBatchRunning(true); batchStopRef.current=false; setBatchResults([]); setBatchMessage(""); setError("");
     try {
       const headers={apikey:KEY,Authorization:`Bearer ${accessToken}`};
-      const [siteResponse,productMetaResponse,productContentResponse,blogResponse]=await Promise.all([
+      const [siteResponse,productMetaResponse,productContentResponse,blogResponse,faqResponse]=await Promise.all([
         fetch(`${API}/rest/v1/site_content?select=key,page,label,content,published&published=eq.true&order=page.asc,sort_order.asc&limit=1000`,{headers,cache:"no-store"}),
         fetch(`${API}/rest/v1/products?select=id,published&limit=1000`,{headers,cache:"no-store"}),
         fetch(`${API}/rest/v1/product_website_content?select=product_id,draft_content,published_content,is_published&limit=1000`,{headers,cache:"no-store"}),
-        fetch(`${API}/rest/v1/blog_posts?select=id,title,slug,excerpt,content,category,tags,author,seo_title,seo_description,status,featured,published_at&status=eq.published&order=published_at.desc&limit=1000`,{headers,cache:"no-store"})
+        fetch(`${API}/rest/v1/blog_posts?select=id,title,slug,excerpt,content,category,tags,author,seo_title,seo_description,status,featured,published_at&status=eq.published&order=published_at.desc&limit=1000`,{headers,cache:"no-store"}),
+        fetch(`${API}/rest/v1/faqs?select=id,slug,question,answer,category,product_categories,keywords,locale,sources,featured,sort_order,updated_at,created_at&status=eq.published&locale=eq.en&order=sort_order.asc&limit=1000`,{headers,cache:"no-store"})
       ]);
-      for (const response of [siteResponse,productMetaResponse,productContentResponse,blogResponse]) if(!response.ok) throw new Error(await response.text());
+      for (const response of [siteResponse,productMetaResponse,productContentResponse,blogResponse,faqResponse]) if(!response.ok) throw new Error(await response.text());
       const siteRows=await siteResponse.json() as Array<{key:string;page:string;label:string;content:Record<string,unknown>;published:boolean}>;
       const productMeta=await productMetaResponse.json() as Array<{id:string;published:boolean}>;
       const productContent=await productContentResponse.json() as Array<{product_id:string;draft_content:Record<string,unknown>|null;published_content:Record<string,unknown>|null;is_published:boolean}>;
       const blogs=await blogResponse.json() as Array<Record<string,unknown>&{id:string;title:string;slug:string;featured?:boolean}>;
+      const faqs=await faqResponse.json() as Array<Record<string,unknown>&{id:string;slug:string;question:string;answer:string}>;
       const sources:BatchSource[]=[];
       if(batchGroupsSelected.includes("home")) {
         sources.push({entity_type:"site_content",entity_id:"home.static",label:"首页 · 固定界面文案与电摩选型器",source:homeStaticCopy});
@@ -231,6 +234,9 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         const core=[...featured];
         for(const post of blogs){if(core.length>=10)break;if(!core.some(item=>item.id===post.id))core.push(post);}
         core.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
+      }
+      if(batchGroupsSelected.includes("faq")) {
+        faqs.forEach(item=>sources.push({entity_type:"faq",entity_id:item.id,label:`FAQ · ${item.question}`,source:item}));
       }
       const uniqueSources=Array.from(new Map(sources.map(item=>[`${item.entity_type}:${item.entity_id}`,item])).values());
       if(!uniqueSources.length) throw new Error("所选范围没有找到已发布英文内容。请检查网站内容是否已发布，或调整内容范围。");
