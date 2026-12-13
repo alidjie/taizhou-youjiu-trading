@@ -4,7 +4,6 @@ import { getTranslationGlossary } from "../../../../lib/translation-glossary";
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const localeNames: Record<string, string> = {
-  zh: "Simplified Chinese",
   fr: "French",
   de: "German",
   es: "Spanish",
@@ -108,7 +107,7 @@ export async function POST(request: NextRequest) {
       "Never change or infer motor power, voltage, battery capacity, range, speed, tire size, loading quantity, HS code, certification, legal requirement, price, MOQ, Incoterm, delivery term or payment term.",
       "Keep these industry abbreviations and trade terms unchanged: CKD, SKD, OEM, ODM, BLDC, BMS, VIN, HS Code, FOB, CIF, EXW, FCA, CFR, CPT, CIP, DAP, DPU, DDP, MOQ, TT, L/C, UN38.3, MSDS, IEC and ISO.",
       "Use consistent terminology throughout the supplied content. Avoid unsupported superlatives, marketing claims, legal conclusions and fabricated facts.",
-      "For Arabic, use clear Modern Standard Arabic and right-to-left natural phrasing. For Chinese, use Simplified Chinese.",
+      "For Arabic, use clear Modern Standard Arabic and right-to-left natural phrasing."
       glossary ? "Apply this preferred YOUJIU industry glossary consistently:\n" + glossary : "",
       "Return only a valid JSON object. Do not include Markdown fences, explanations or additional keys."
     ].join("\n");
