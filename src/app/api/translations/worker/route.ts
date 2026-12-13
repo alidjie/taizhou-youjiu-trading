@@ -54,8 +54,8 @@ async function processItem(item:any) {
     await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"skipped",last_error:"Protected human-edited translation.",locked_at:null,finished_at:new Date().toISOString()})});
     return "skipped";
   }
-  const glossary = "";
-  const instruction = "You are the senior YOUJIU localization editor. Translate all reader-facing values into "+names[item.locale]+". Preserve JSON keys, object structure, array order and length. Preserve all numbers, URLs, email addresses, model codes, SKUs, product names, units and trade abbreviations exactly. Use professional B2B electric mobility and export trade terminology. For Arabic use Modern Standard Arabic. Return only a valid JSON object.";
+  const glossary = getTranslationGlossary(item.locale);
+  const instruction = "You are the senior YOUJIU localization editor. Translate all reader-facing values into "+names[item.locale]+". Preserve JSON keys, object structure, array order and length. Preserve all numbers, URLs, email addresses, model codes, SKUs, product names, units and trade abbreviations exactly. Use professional B2B electric mobility and export trade terminology. For Arabic use Modern Standard Arabic. "+(glossary ? "Apply this YOUJIU glossary consistently: "+glossary : "")+" Return only a valid JSON object.";
   const apiKey=process.env.GEMINI_API_KEY;
   if(!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
   async function ask(payload:unknown, mode:string) {
