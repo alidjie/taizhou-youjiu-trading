@@ -164,7 +164,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       const response=await fetch(`${API}/rest/v1/site_translations?on_conflict=entity_type,entity_id,locale`,{
         method:"POST",
         headers:{apikey:KEY,Authorization:`Bearer ${accessToken}`,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
-        body:JSON.stringify({entity_type:entityType,entity_id:entityId,locale,source_content:sourceObject,translated_content:translatedObject,status:publish?"published":"draft",is_human_edited:true,human_edited_at:new Date().toISOString(),published_at:publish?new Date().toISOString():null,updated_at:new Date().toISOString()})
+        body:JSON.stringify({entity_type:entityType,entity_id:entityId,locale,source_content:sourceObject,translated_content:translatedObject,status:publish?"published":"draft",is_human_edited:true,translation_origin:"human",human_edited_at:new Date().toISOString(),published_at:publish?new Date().toISOString():null,updated_at:new Date().toISOString()})
       });
       if(!response.ok) throw new Error(await response.text());
       setStatus(publish?"published":"draft");
@@ -292,7 +292,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
             const saveResponse=await fetch(`${API}/rest/v1/site_translations?on_conflict=entity_type,entity_id,locale`,{
               method:"POST",
               headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
-              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:review.translated,status:expectedStatus,is_human_edited:false,human_edited_at:null,published_at:expectedStatus==="published"?new Date().toISOString():null,updated_at:new Date().toISOString()})
+              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:review.translated,status:expectedStatus,is_human_edited:false,translation_origin:"ai",human_edited_at:null,published_at:expectedStatus==="published"?new Date().toISOString():null,updated_at:new Date().toISOString()})
             });
             if(!saveResponse.ok) throw new Error(await saveResponse.text());
             if(expectedStatus==="published") published++; else drafts++; existingMap.set(key,{entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,status:expectedStatus});
