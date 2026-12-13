@@ -30,7 +30,7 @@ function collectProtectedTokens(value: unknown, output = new Set<string>()): Set
 }
 
 function compareProtectedFields(source: unknown, translated: unknown, path = "$", field = ""): string[] {
-  const immutableFields = new Set(["id", "slug", "model_code", "category", "type", "image", "hero_image", "gallery", "button_url", "video_url", "image_url", "url"]);
+  const immutableFields = new Set(["id", "slug", "model_code", "category", "product_categories", "type", "image", "hero_image", "gallery", "button_url", "video_url", "image_url", "url"]);
   if (immutableFields.has(field) && JSON.stringify(source) !== JSON.stringify(translated)) return [path + ": protected identifier or asset path changed"];
   if (Array.isArray(source)) {
     if (!Array.isArray(translated)) return [];
