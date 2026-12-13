@@ -48,7 +48,7 @@ English remains the unprefixed canonical route. Other supported locales use shor
 
 ## Implemented in this change set
 
-- Register zh consistently in middleware, locale configuration, language selector, translation targets and Gemini translation endpoint.
+- Register the six requested target locales consistently in middleware, locale configuration, language selector, translation targets and Gemini translation endpoint.
 - Preserve query strings and fragments when switching languages; use hreflang alternates when available.
 - Localize shared Header and Footer copy for the eight current locales.
 - Add preferred YOUJIU glossary terms for product and export terminology in all current target languages.
