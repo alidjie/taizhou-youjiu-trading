@@ -89,7 +89,7 @@ async function handleWorker(request:NextRequest) {
   try {
     // Recover expired worker leases, so an interrupted invocation can resume safely.
     await db("crm_translation_job_items?status=eq.processing&locked_at=lt."+encodeURIComponent(new Date(Date.now()-5*60000).toISOString()),{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"retry",locked_at:null,available_at:new Date().toISOString(),last_error:"Worker lease expired; item returned to retry queue."})});
-    for(let i=0;i<5;i++) {
+    for(let i=0;i<2;i++) {
       const claimed=await db("rpc/claim_translation_job_item",{method:"POST",body:JSON.stringify({p_job_id:null})});
       const item=Array.isArray(claimed)?claimed[0]:claimed;
       if(!item?.id) break;
