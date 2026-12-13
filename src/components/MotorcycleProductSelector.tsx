@@ -135,7 +135,7 @@ export default function MotorcycleProductSelector({ products, copy = {} }: { pro
                 <input aria-label="Maximum target price in USD" type="number" min="0" value={priceMax} onChange={event => setPriceMax(event.target.value)} placeholder={t("maxPrice","Max USD")} className="min-w-0 rounded-md border border-slate-200 bg-[#f8faf9] px-3 py-3 text-sm font-semibold text-[#101923] outline-none focus:border-[#a3e635]"/>
               </div>
             </div>
-            <Filter label="{t("loadingQuantity","40HQ loading quantity")}" value={container} onChange={setContainer} items={options.container} placeholder={t("anyLoadingQuantity","Any loading quantity")}/>
+            <Filter label={t("loadingQuantity","40HQ loading quantity")} value={container} onChange={setContainer} items={options.container} placeholder={t("anyLoadingQuantity","Any loading quantity")}/>
           </div>
           <div className="mt-6 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">{t("specificationNote","Results are matched against specifications of products currently published from the YOUJIU CRM catalogue.")}</div>
         </div>
@@ -146,7 +146,7 @@ export default function MotorcycleProductSelector({ products, copy = {} }: { pro
             <div className="text-6xl font-black leading-none tracking-tight text-[#a3e635]">{filtered.length.toString().padStart(2, "0")}</div>
             <div className="pb-1 text-xs font-bold uppercase tracking-widest text-slate-300">{t("modelsFound","models found")}</div>
           </div>
-          <p className="mt-3 text-sm leading-6 text-slate-400">{filtered.length ? "{t("matchingDescription","Models matching your current requirements.")}" : models.length ? "{t("noExactMatch","No exact match yet. Adjust your requirements or reset the filters.")}" : "{t("noModels","New electric motorcycle models will appear here when published in the CRM.")}"}</p>
+          <p className="mt-3 text-sm leading-6 text-slate-400">{filtered.length ? t("matchingDescription","Models matching your current requirements.") : models.length ? t("noExactMatch","No exact match yet. Adjust your requirements or reset the filters.") : t("noModels","New electric motorcycle models will appear here when published in the CRM.")}</p>
           <div className="my-5 h-px bg-white/10"/>
           {preview.length > 0 ? <div className="space-y-3">
             {preview.map((product, index) => <Link key={product.id} href={`/products/${product.category}/${product.slug}`} className="group flex items-center gap-3 rounded-lg border border-white/10 bg-white/[.04] p-3 transition hover:border-[#a3e635]/60 hover:bg-white/[.08]">
