@@ -236,7 +236,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         core.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
       }
       if(batchGroupsSelected.includes("faq")) {
-        faqs.forEach(item=>sources.push({entity_type:"faq",entity_id:item.id,label:`FAQ · ${item.question}`,source:item}));
+        faqs.forEach(item=>sources.push({entity_type:"faq",entity_id:item.id,label:`FAQ · ${item.question}`,source:{slug:item.slug,question:item.question,answer:item.answer,category:item.category,product_categories:item.product_categories,keywords:item.keywords,sources:item.sources}}));
       }
       const uniqueSources=Array.from(new Map(sources.map(item=>[`${item.entity_type}:${item.entity_id}`,item])).values());
       if(!uniqueSources.length) throw new Error("所选范围没有找到已发布英文内容。请检查网站内容是否已发布，或调整内容范围。");
