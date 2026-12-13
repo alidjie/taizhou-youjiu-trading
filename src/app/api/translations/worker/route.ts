@@ -43,12 +43,12 @@ async function db(path:string, init:RequestInit={}) {
   if(!response.ok) throw new Error(text || "Supabase request failed");
   return text ? JSON.parse(text) : null;
 }
-async function failItem(item: any, message: string) {
+type TranslationJobItem = { id:string; job_id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; should_publish:boolean; attempts:number; max_attempts:number };\nasync function failItem(item: TranslationJobItem, message: string) {
   const terminal=item.attempts>=item.max_attempts;
   const delay=Math.min(60, Math.pow(2,item.attempts)*2);
   await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:terminal?"failed":"retry",last_error:message.slice(0,3000),available_at:new Date(Date.now()+delay*60000).toISOString(),locked_at:null,updated_at:new Date().toISOString(),...(terminal?{finished_at:new Date().toISOString()}:{})})});
 }
-async function processItem(item:any) {
+async function processItem(item: TranslationJobItem) {
   const prior=await db("site_translations?select=id,is_human_edited,status&entity_type=eq."+encodeURIComponent(item.entity_type)+"&entity_id=eq."+encodeURIComponent(item.entity_id)+"&locale=eq."+item.locale+"&limit=1");
   if(prior?.[0]?.is_human_edited) {
     await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"skipped",last_error:"Protected human-edited translation.",locked_at:null,finished_at:new Date().toISOString()})});
@@ -60,9 +60,9 @@ async function processItem(item:any) {
   if(!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
   async function ask(payload:unknown, mode:string) {
     const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:instruction+" Mode: "+mode}]},contents:[{role:"user",parts:[{text:JSON.stringify(payload)}]}],generationConfig:{responseMimeType:"application/json",temperature:0.1}}),cache:"no-store"});
-    const data=await response.json() as any;
+    const data=await response.json() as { error?:{message?:string}; candidates?:Array<{content?:{parts?:Array<{text?:string}>}}> };
     if(!response.ok) throw new Error(data.error?.message||"Gemini request failed.");
-    const raw=data.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();
+    const raw=data.candidates?.[0]?.content?.parts?.map(part=>part.text||"").join("").trim();
     if(!raw) throw new Error("Gemini returned empty output.");
     const parsed=JSON.parse(raw);
     if(!parsed || typeof parsed!=="object" || Array.isArray(parsed)) throw new Error("Gemini output is not a JSON object.");
