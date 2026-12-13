@@ -97,12 +97,12 @@ export default async function Home() {
         <div className="grid gap-8 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
           <div>
             <div className="mb-3 flex items-center gap-3 text-[10px] font-black tracking-[.2em] text-[#a3e635]"><span className="h-px w-8 bg-[#a3e635]"/> {homeCopy.brandEyebrow}</div>
-            <h2 className="max-w-3xl text-4xl font-black leading-[1.02] tracking-tight md:text-6xl">{homeCopy.brandHeadline.split("\\n").map((line,index)=><span key={index} className={index===1?"text-[#a3e635]":""}>{index>0&&<br/>}{line}</span>)}</h2>
+            <h2 className="max-w-3xl text-4xl font-black leading-[1.02] tracking-tight md:text-6xl">{homeCopy.brandHeadline.split("\n").map((line,index)=><span key={index} className={index===1?"text-[#a3e635]":""}>{index>0&&<br/>}{line}</span>)}</h2>
             <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-300 md:text-base">{homeCopy.brandBody}</p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-[#101e30]/80 p-6 md:p-7">
             <div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">{homeCopy.promiseEyebrow}</div>
-            <div className="mt-3 text-2xl font-black italic md:text-3xl">{homeCopy.promiseHeadline.split("\\n").map((line,index)=><span key={index}>{index>0&&<br/>}{line}</span>)}</div>
+            <div className="mt-3 text-2xl font-black italic md:text-3xl">{homeCopy.promiseHeadline.split("\n").map((line,index)=><span key={index}>{index>0&&<br/>}{line}</span>)}</div>
             <p className="mt-4 text-sm leading-6 text-slate-300">{homeCopy.promiseBody}</p>
             <Link href="/about" className="mt-5 inline-flex items-center gap-2 text-xs font-extrabold tracking-widest text-[#a3e635] hover:text-white">{homeCopy.storyLink} <span>↗</span></Link>
           </div>
