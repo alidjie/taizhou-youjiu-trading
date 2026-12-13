@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { productCategories } from "../../data/company";
 import { homeStaticCopy } from "../../lib/home-copy";
 import { productStaticCopy } from "../../lib/product-copy";
@@ -59,7 +59,6 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
   const [batchProgress,setBatchProgress]=useState({done:0,total:0,current:""});
   const [batchResults,setBatchResults]=useState<BatchResult[]>([]);
   const [batchMessage,setBatchMessage]=useState("");
-  const batchStopRef=useRef(false);
 
   const load=useCallback(async(access:string)=>{
     const headers={apikey:KEY,Authorization:`Bearer ${access}`};
@@ -186,7 +185,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
   async function runBatch() {
     if (!accessToken) { setError("CRM 登录凭证不可用，请重新登录。"); return; }
     if (!batchGroupsSelected.length || !batchLocales.length) { setError("请至少选择一个内容范围和一种目标语言。"); return; }
-    setBatchRunning(true); batchStopRef.current=false; setBatchResults([]); setBatchMessage(""); setError("");
+    setBatchRunning(true); setBatchResults([]); setBatchMessage(""); setError("");
     try {
       const headers={apikey:KEY,Authorization:`Bearer ${accessToken}`};
       const [siteResponse,productMetaResponse,productContentResponse,blogResponse,faqResponse]=await Promise.all([
@@ -295,7 +294,6 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         <div className="mt-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-2">{languages.filter(language=>language.enabled).map(language=>{const languageRows=rows.filter(row=>row.locale===language.id);const live=languageRows.filter(row=>row.status==="published").length;const drafts=languageRows.filter(row=>row.status!=="published").length;return <div key={language.id} className="border border-slate-200 px-3 py-2"><div className="text-[10px] font-black">{language.id.toUpperCase()}</div><div className="text-[10px] text-emerald-700 mt-1">已发布 {live}</div><div className="text-[10px] text-amber-700">草稿 {drafts}</div></div>;})}</div>
         <div className="flex flex-wrap items-center gap-3 mt-5">
           <button type="button" disabled={batchRunning||!batchLocales.length||!batchGroupsSelected.length} onClick={()=>void runBatch()} className="bg-[#A3E635] text-[#07111F] px-5 py-3 text-xs font-black disabled:opacity-40">{batchRunning?"批量翻译处理中…":"AI 翻译 + AI 检查 + 自动保存发布"}</button>
-          {batchRunning&&<button type="button" onClick={()=>{batchStopRef.current=true;setBatchMessage("服务端任务已提交；请在任务管理中取消或暂停。");}} className="border border-slate-300 px-5 py-3 text-xs font-bold">停止任务</button>}
           <span className="text-xs text-slate-500">失败记录不会覆盖原有已发布版本；修正原因后再次运行即可重试。</span>
         </div>
         {(batchRunning||batchProgress.total>0)&&<div className="mt-5">
