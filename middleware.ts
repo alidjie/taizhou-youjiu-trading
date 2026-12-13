@@ -4,7 +4,17 @@ const locales = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
 type Locale = typeof locales[number];
 const localePattern = /^\/(en|zh|fr|de|es|ar|ru|pt)(?=\/|$)/i;
 
-function detectLocale(request: NextRequest): Locale {
+const countryLocale: Record<string, Locale> = {
+  CN: "zh",
+  FR: "fr", BE: "fr", LU: "fr",
+  DE: "de", AT: "de", CH: "de",
+  ES: "es", MX: "es", AR: "es", CL: "es", CO: "es", PE: "es", VE: "es", UY: "es", EC: "es", BO: "es", PY: "es", CR: "es", PA: "es", GT: "es", HN: "es", SV: "es", NI: "es", DO: "es",
+  AE: "ar", SA: "ar", QA: "ar", KW: "ar", BH: "ar", OM: "ar", JO: "ar", IQ: "ar", EG: "ar", MA: "ar", DZ: "ar", TN: "ar", LY: "ar",
+  RU: "ru", BY: "ru", KZ: "ru", KG: "ru", UZ: "ru", TJ: "ru", TM: "ru",
+  PT: "pt", BR: "pt", AO: "pt", MZ: "pt"
+};
+
+function detectAcceptLanguage(request: NextRequest): Locale {
   const accepted = request.headers.get("accept-language") || "";
   for (const language of accepted.split(",").map(value => value.trim().split(";")[0].toLowerCase())) {
     const match = locales.find(locale => language === locale || language.startsWith(locale + "-"));
@@ -13,9 +23,30 @@ function detectLocale(request: NextRequest): Locale {
   return "en";
 }
 
+function detectIpLocale(request: NextRequest): Locale | null {
+  const country = (
+    request.headers.get("x-vercel-ip-country") ||
+    request.headers.get("cf-ipcountry") ||
+    ""
+  ).trim().toUpperCase();
+  return countryLocale[country] || null;
+}
+
 function isInfrastructurePath(pathname: string) {
   return pathname.startsWith("/admin") || pathname.startsWith("/api") ||
     pathname.startsWith("/_next") || pathname === "/favicon.ico" || /\.[^/]+$/.test(pathname);
+}
+
+function isRscRequest(request: NextRequest) {
+  return request.headers.get("RSC") === "1" ||
+    request.headers.has("Next-Router-Prefetch") ||
+    request.headers.has("Next-Router-State-Tree");
+}
+
+function withLocaleHeaders(request: NextRequest, locale: Locale) {
+  const headers = new Headers(request.headers);
+  headers.set("x-youjiu-locale", locale);
+  return headers;
 }
 
 export function middleware(request: NextRequest) {
@@ -35,49 +66,51 @@ export function middleware(request: NextRequest) {
 
   if (isInfrastructurePath(pathname)) return NextResponse.next();
 
+  // Explicit locale URLs always take precedence over saved preference and IP.
   const match = pathname.match(localePattern);
   if (match) {
     const locale = match[1].toLowerCase() as Locale;
-    const rewrittenPath = pathname.replace(localePattern, "") || "/";
     const destination = request.nextUrl.clone();
-    destination.pathname = rewrittenPath;
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set("x-youjiu-locale", locale);
-    const response = NextResponse.rewrite(destination, { request: { headers: requestHeaders } });
+    destination.pathname = pathname.replace(localePattern, "") || "/";
+    const response = NextResponse.rewrite(destination, {
+      request: { headers: withLocaleHeaders(request, locale) }
+    });
     response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
     response.headers.set("Content-Language", locale);
+    response.headers.append("Vary", "Cookie");
     return response;
   }
 
   const saved = request.cookies.get("youjiu-locale")?.value;
-  const locale = saved && locales.includes(saved as Locale) ? saved as Locale : detectLocale(request);
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-youjiu-locale", locale);
+  const validSaved = saved && locales.includes(saved as Locale) ? saved as Locale : null;
+  const locale = validSaved || detectIpLocale(request) || detectAcceptLanguage(request);
+  const requestHeaders = withLocaleHeaders(request, locale);
 
-  if (locale !== "en") {
-    // Next.js App Router sends RSC requests for client-side <Link> navigation.
-    // Redirecting those internal data requests can desynchronize the router and
-    // produce a 404 even though browser back restores the rendered page.
-    // Rewrite RSC requests in place; use a canonical locale URL for document requests.
-    const isRscRequest = request.headers.get("RSC") === "1" ||
-      request.headers.has("Next-Router-Prefetch") ||
-      request.headers.has("Next-Router-State-Tree");
-    if (isRscRequest) {
-      // Keep the URL and App Router's Flight request on the same route.
-      // The locale is passed only through request headers; rewriting an RSC
-      // request to the same pathname can make the client router reconcile a
-      // different middleware route state and surface a transient 404.
-      const response = NextResponse.next({ request: { headers: requestHeaders } });
-      response.headers.set("Content-Language", locale);
-      return response;
-    }
+  // Flight and prefetch requests must not be redirected to a different URL.
+  // The locale is carried in a request header so the server renders the
+  // selected language without desynchronizing the App Router state.
+  if (isRscRequest(request)) {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    if (!validSaved) response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
+    response.headers.set("Content-Language", locale);
+    response.headers.append("Vary", "Cookie");
+    return response;
+  }
+
+  // Only first-time visitors are redirected based on IP/Accept-Language.
+  // A saved manual choice is stable and is not repeatedly redirected.
+  if (!validSaved && locale !== "en") {
     const destination = request.nextUrl.clone();
     destination.pathname = "/" + locale + (pathname === "/" ? "" : pathname);
-    return NextResponse.redirect(destination);
+    const response = NextResponse.redirect(destination);
+    response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
+    return response;
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.headers.set("Content-Language", "en");
+  if (!validSaved) response.cookies.set("youjiu-locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
+  response.headers.set("Content-Language", locale);
+  response.headers.append("Vary", "Cookie");
   return response;
 }
 
