@@ -7,6 +7,7 @@ import { productStaticCopy } from "../../lib/product-copy";
 import { blogStaticCopy } from "../../lib/blog-copy";
 import { faqStaticCopy } from "../../lib/faq-copy";
 import { contactStaticCopy } from "../../lib/contact-copy";
+import { inquiryStaticCopy } from "../../lib/inquiry-copy";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -205,6 +206,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       }
       if(batchGroupsSelected.includes("navigation")) {
         sources.push({entity_type:"site_content",entity_id:"contact.static.ui",label:"Contact · 固定界面文案",source:contactStaticCopy});
+        sources.push({entity_type:"site_content",entity_id:"inquiry.static.ui",label:"Inquiry · 表单及弹窗固定文案",source:inquiryStaticCopy});
         siteRows.filter(row=>/navigation|header|footer|global|menu/i.test(`${row.page} ${row.key}`) && !/home|homepage/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`全局文案 · ${row.label||row.key}`,source:row.content||{}}));
         sources.push({entity_type:"site_content",entity_id:"global.navigation",label:"导航 · Header / Main navigation",source:{nav:{"/":"Home","/products":"Products","/blog":"Blog","/faq":"FAQ","/about":"Track Order","/contact":"Contact","/inquiry":"Get a Quote"},quote:"Request a Quote",mainNav:"Main navigation",open:"Open navigation menu",close:"Close navigation menu"}});
         sources.push({entity_type:"site_content",entity_id:"global.footer",label:"Footer · 页脚文案",source:{description:"We connect global buyers with dependable electric mobility and industrial component manufacturing resources.",products:"PRODUCTS",contact:"GET IN TOUCH",sales:"International Sales",inquiry:"For OEM, wholesale and distribution enquiries.",tagline:"ENGINEERED FOR GLOBAL MOBILITY.",rights:"All rights reserved.",categories:{"electric-motorcycles":"Electric Motorcycles","electric-bicycles":"Electric Bicycles","electric-motors":"Electric Motors","suspension-systems":"Suspension Systems"}}});
