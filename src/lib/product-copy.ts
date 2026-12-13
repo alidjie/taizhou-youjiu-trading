@@ -11,5 +11,8 @@ export const productStaticCopy = {
   enquiryEyebrow: "OEM & WHOLESALE ENQUIRIES",
   enquiryTitle: "Request a model-specific quotation",
   enquiryBody: "Send your destination market, required configuration and estimated quantity. Our sales team will follow up with model availability and export details.",
-  requestQuote: "Request a Quote"
+  requestQuote: "Request a Quote",
+  contactUs: "Contact us",
+  videoNotAvailable: "Video link not available.",
+  productDetailAlt: "Product detail"
 } as const;
