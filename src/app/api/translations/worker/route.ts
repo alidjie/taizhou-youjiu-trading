@@ -6,7 +6,7 @@ export const maxDuration = 60;
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const MODEL = process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-flash-lite";
-const names: Record<string,string> = { fr:"French", de:"German", es:"Spanish", ar:"Arabic", ru:"Russian", pt:"Portuguese" };
+const names: Record<string,string> = { fr:"French", de:"German", es:"Spanish", ar:"Arabic", ru:"Russian", pt:"Portuguese" };\nimport { getTranslationGlossary } from "../../../../lib/translation-glossary";
 
 function structureIssues(source: unknown, target: unknown, path="$"): string[] {
   if (Array.isArray(source)) {
@@ -62,7 +62,7 @@ async function processItem(item:any) {
   return item.should_publish?"published":"draft";
 }
 
-export async function POST(request:NextRequest) {
+async function handleWorker(request:NextRequest) {
   const secret=process.env.TRANSLATION_WORKER_SECRET;
   const auth=request.headers.get("authorization")||"";
   if(!secret || auth!=="Bearer "+secret) return NextResponse.json({error:"Unauthorized"},{status:401});
@@ -91,3 +91,4 @@ export async function POST(request:NextRequest) {
     return NextResponse.json({error:error instanceof Error?error.message:"Worker failed.",processed,failed,skipped},{status:500});
   }
 }
+\nexport async function POST(request:NextRequest) { return handleWorker(request); }\nexport async function GET(request:NextRequest) { return handleWorker(request); }\n
