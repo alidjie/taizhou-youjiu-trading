@@ -3,30 +3,31 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Header from "../../../components/Header";
 import Footer from "../../../components/Footer";
-import { getPublishedFAQ, getPublishedFAQTranslationGroup } from "../../../lib/cms";
-import { getLocale } from "../../../lib/i18n";
+import { getPublishedFAQ } from "../../../lib/cms";
+import { applyTranslation, getLocale, getPublishedTranslationLocales } from "../../../lib/i18n";
 
 const siteUrl = "https://www.almcp.com";
 type Props = { params: Promise<{ slug: string }> };
 
 function plainText(value: string) {
-  return value.replace(/!\[([^\]]*)\]\(https?:\/\/[^\s)]+\)/g, "$1").replace(/\s+/g, " ").trim();
+  return value.replace(/!\\[([^\\]]*)\\]\\(https?:\\/\\/[^\\s)]+\\)/g, "$1").replace(/\\s+/g, " ").trim();
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const locale = await getLocale();
-  const item = await getPublishedFAQ(slug, locale);
-  const fallback = !item && locale !== "en" ? await getPublishedFAQ(slug, "en") : null;
-  const content = item || fallback;
-  if (!content) return { title: "FAQ not found", robots: { index:false, follow:false } };
-  const isFallback = !item;
-  const description = plainText(content.answer).slice(0,155);
-  const title = `${content.question} | YOUJIU Buyer FAQ`;
-  const canonicalPath = isFallback || locale === "en" ? `/faq/${content.slug}` : `/${locale}/faq/${content.slug}`;
-  const languages: Record<string,string> = { en:`${siteUrl}/faq/${content.slug}` };
-  const group = await getPublishedFAQTranslationGroup(content.translation_of || content.id);
-  for (const translation of group) if (translation.locale !== "en") languages[translation.locale] = `${siteUrl}/${translation.locale}/faq/${translation.slug}`;
+  const source = await getPublishedFAQ(slug, "en");
+  if (!source) return { title: "FAQ not found", robots: { index:false, follow:false } };
+  const [item, availableLocales] = await Promise.all([
+    applyTranslation(locale, "faq", source.id, source),
+    getPublishedTranslationLocales("faq", source.id)
+  ]);
+  const isFallback = locale !== "en" && !availableLocales.includes(locale);
+  const description = plainText(item.answer).slice(0,155);
+  const title = `${item.question} | YOUJIU Buyer FAQ`;
+  const canonicalPath = isFallback || locale === "en" ? `/faq/${source.slug}` : `/${locale}/faq/${source.slug}`;
+  const languages: Record<string,string> = { en:`${siteUrl}/faq/${source.slug}`, "x-default":`${siteUrl}/faq/${source.slug}` };
+  for (const code of availableLocales) if (code !== "en") languages[code] = `${siteUrl}/${code}/faq/${source.slug}`;
   return {
     title,
     description,
@@ -40,11 +41,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function FAQDetailPage({ params }: Props) {
   const { slug } = await params;
   const locale = await getLocale();
-  const localized = await getPublishedFAQ(slug,locale);
-  const fallback = !localized && locale !== "en" ? await getPublishedFAQ(slug,"en") : null;
-  const item = localized || fallback;
-  if (!item) notFound();
-  const isFallback = !localized;
+  const source = await getPublishedFAQ(slug, "en");
+  if (!source) notFound();
+  const [item, availableLocales] = await Promise.all([
+    applyTranslation(locale, "faq", source.id, source),
+    getPublishedTranslationLocales("faq", source.id)
+  ]);
+  const isFallback = locale !== "en" && !availableLocales.includes(locale);
   const schema = {
     "@context":"https://schema.org",
     "@type":"FAQPage",
