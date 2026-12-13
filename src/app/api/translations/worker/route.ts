@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const MODEL = process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-flash-lite";
+const names: Record<string,string> = { fr:"French", de:"German", es:"Spanish", ar:"Arabic", ru:"Russian", pt:"Portuguese" };
+
+function structureIssues(source: unknown, target: unknown, path="$"): string[] {
+  if (Array.isArray(source)) {
+    if (!Array.isArray(target) || source.length !== target.length) return [path + ": array shape changed"];
+    return source.flatMap((v,i)=>structureIssues(v,target[i],path+"["+i+"]"));
+  }
+  if (source && typeof source === "object") {
+    if (!target || typeof target !== "object" || Array.isArray(target)) return [path + ": object shape changed"];
+    const a=Object.keys(source as object).sort(), b=Object.keys(target as object).sort();
+    if (a.join("|")!==b.join("|")) return [path + ": JSON keys changed"];
+    return a.flatMap(k=>structureIssues((source as Record<string,unknown>)[k],(target as Record<string,unknown>)[k],path+"."+k));
+  }
+  if (typeof source!==typeof target || (typeof source==="number" && source!==target) || (typeof source==="boolean" && source!==target) || (source===null && target!==null)) return [path+": protected value changed"];
+  return [];
+}
+async function db(path:string, init:RequestInit={}) {
+  const response=await fetch(URL+"/rest/v1/"+path,{...init,headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json",...(init.headers||{})},cache:"no-store"});
+  const text=await response.text();
+  if(!response.ok) throw new Error(text || "Supabase request failed");
+  return text ? JSON.parse(text) : null;
+}
+async function failItem(item: any, message: string) {
+  const terminal=item.attempts>=item.max_attempts;
+  const delay=Math.min(60, Math.pow(2,item.attempts)*2);
+  await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:terminal?"failed":"retry",last_error:message.slice(0,3000),available_at:new Date(Date.now()+delay*60000).toISOString(),locked_at:null,updated_at:new Date().toISOString(),...(terminal?{finished_at:new Date().toISOString()}:{})})});
+}
+async function processItem(item:any) {
+  const prior=await db("site_translations?select=id,is_human_edited,status&entity_type=eq."+encodeURIComponent(item.entity_type)+"&entity_id=eq."+encodeURIComponent(item.entity_id)+"&locale=eq."+item.locale+"&limit=1");
+  if(prior?.[0]?.is_human_edited) {
+    await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"skipped",last_error:"Protected human-edited translation.",locked_at:null,finished_at:new Date().toISOString()})});
+    return "skipped";
+  }
+  const glossary = "";
+  const instruction = "You are the senior YOUJIU localization editor. Translate all reader-facing values into "+names[item.locale]+". Preserve JSON keys, object structure, array order and length. Preserve all numbers, URLs, email addresses, model codes, SKUs, product names, units and trade abbreviations exactly. Use professional B2B electric mobility and export trade terminology. For Arabic use Modern Standard Arabic. Return only a valid JSON object.";
+  const apiKey=process.env.GEMINI_API_KEY;
+  if(!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  async function ask(payload:unknown, mode:string) {
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:instruction+" Mode: "+mode}]},contents:[{role:"user",parts:[{text:JSON.stringify(payload)}]}],generationConfig:{responseMimeType:"application/json",temperature:0.1}}),cache:"no-store"});
+    const data=await response.json() as any;
+    if(!response.ok) throw new Error(data.error?.message||"Gemini request failed.");
+    const raw=data.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();
+    if(!raw) throw new Error("Gemini returned empty output.");
+    const parsed=JSON.parse(raw);
+    if(!parsed || typeof parsed!=="object" || Array.isArray(parsed)) throw new Error("Gemini output is not a JSON object.");
+    return parsed;
+  }
+  const first=await ask(item.source_content,"Initial translation");
+  const reviewed=await ask({english_source:item.source_content,existing_translation:first},"Second-pass quality review and correction");
+  const issues=structureIssues(item.source_content,reviewed);
+  if(issues.length) throw new Error("Structure validation failed: "+issues.slice(0,8).join("; "));
+  const save=await db("site_translations?on_conflict=entity_type,entity_id,locale",{method:"POST",headers:{"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:item.locale,source_content:item.source_content,translated_content:reviewed,status:item.should_publish?"published":"draft",is_human_edited:false,translation_origin:"ai",human_edited_at:null,published_at:item.should_publish?new Date().toISOString():null,updated_at:new Date().toISOString()})});
+  await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:item.should_publish?"published":"draft",last_error:null,locked_at:null,finished_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
+  return item.should_publish?"published":"draft";
+}
+
+export async function POST(request:NextRequest) {
+  const secret=process.env.TRANSLATION_WORKER_SECRET;
+  const auth=request.headers.get("authorization")||"";
+  if(!secret || auth!=="Bearer "+secret) return NextResponse.json({error:"Unauthorized"},{status:401});
+  if(!KEY || !process.env.GEMINI_API_KEY) return NextResponse.json({error:"Worker environment is incomplete."},{status:503});
+  let processed=0,failed=0,skipped=0;
+  try {
+    // Recover expired worker leases, so an interrupted invocation can resume safely.
+    await db("crm_translation_job_items?status=eq.processing&locked_at=lt."+encodeURIComponent(new Date(Date.now()-5*60000).toISOString()),{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"retry",locked_at:null,available_at:new Date().toISOString(),last_error:"Worker lease expired; item returned to retry queue."})});
+    for(let i=0;i<5;i++) {
+      const claimed=await db("rpc/claim_translation_job_item",{method:"POST",body:JSON.stringify({p_job_id:null})});
+      const item=Array.isArray(claimed)?claimed[0]:claimed;
+      if(!item?.id) break;
+      try {
+        const outcome=await processItem(item);
+        if(outcome==="skipped") skipped++; else processed++;
+      } catch(error) {
+        failed++;
+        await failItem(item,error instanceof Error?error.message:"Translation failed.");
+      }
+      await db("crm_translation_jobs?id=eq."+item.job_id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({updated_at:new Date().toISOString()})});
+    }
+    // Recompute aggregate counters and close finished jobs.
+    await db("rpc/refresh_translation_job_totals",{method:"POST",body:"{}"});
+    return NextResponse.json({ok:true,processed,failed,skipped});
+  } catch(error) {
+    return NextResponse.json({error:error instanceof Error?error.message:"Worker failed.",processed,failed,skipped},{status:500});
+  }
+}
