@@ -132,7 +132,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       if(!response.ok) throw new Error(result.error||"自动翻译失败");
       setTranslated(JSON.stringify(result.translated,null,2));
       setStatus("draft");
-      setMessage("AI 翻译已生成并通过结构及关键参数校验。可先发布机器翻译版本，后续再逐步人工润色；建议重点抽查专业术语、型号和技术参数。");
+      setMessage("AI 翻译已生成并通过结构及关键参数校验。可以进行人工修改、保存草稿或发布。");
     } catch(e) {setError(e instanceof Error?e.message:"翻译失败");}
     finally {setBusy(false);}
   }
@@ -281,11 +281,18 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
               body:JSON.stringify({locale:targetLocale,source:item.source})
             });
             const translation=await translationResponse.json();
-            if(!translationResponse.ok) throw new Error(translation.error||"AI 翻译失败");
+            if(!translationResponse.ok) throw new Error(translation.error||"AI 初译失败");
+            // Run a second localization QA/edit pass before persisting this language version.
+            const reviewResponse=await fetch("/api/translations/translate",{
+              method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
+              body:JSON.stringify({locale:targetLocale,source:item.source,translated:translation.translated,mode:"review"})
+            });
+            const review=await reviewResponse.json();
+            if(!reviewResponse.ok) throw new Error(review.error||"AI 翻译质量检查失败；该条内容未发布");
             const saveResponse=await fetch(`${API}/rest/v1/site_translations?on_conflict=entity_type,entity_id,locale`,{
               method:"POST",
               headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
-              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:translation.translated,status:expectedStatus,published_at:expectedStatus==="published"?new Date().toISOString():null,updated_at:new Date().toISOString()})
+              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:review.translated,status:expectedStatus,published_at:expectedStatus==="published"?new Date().toISOString():null,updated_at:new Date().toISOString()})
             });
             if(!saveResponse.ok) throw new Error(await saveResponse.text());
             if(expectedStatus==="published") published++; else drafts++; existingMap.set(key,{entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,status:expectedStatus});
@@ -318,7 +325,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
     <section className="max-w-7xl mx-auto px-5 pt-7">
       <div className="bg-white border border-slate-200 p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><div className="text-[10px] tracking-widest text-[#7ca51c] font-black">BATCH AI LOCALIZATION</div><h2 className="text-xl font-black mt-1">批量 AI 翻译任务</h2><p className="text-xs text-slate-500 mt-2">自动读取网站已发布英文内容，逐条翻译、校验并保存发布；每条记录独立管理。中断后再次运行会跳过原文未变化的已发布记录。</p></div>
+          <div><div className="text-[10px] tracking-widest text-[#7ca51c] font-black">BATCH AI LOCALIZATION</div><h2 className="text-xl font-black mt-1">批量 AI 翻译任务</h2><p className="text-xs text-slate-500 mt-2">以英文原文为唯一基准，逐条执行 AI 初译与第二轮 AI 质量检查/修订，通过结构和技术参数校验后自动保存并发布对应语言版本。每条记录独立管理；中断后再次运行可续做。</p></div>
           <span className="text-[11px] px-3 py-2 bg-[#f3f7e9] text-[#526d1b]">Gemini · 逐条持久化 · 可续跑</span>
         </div>
         <div className="grid lg:grid-cols-2 gap-6 mt-5">
@@ -327,7 +334,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         </div>
         <div className="mt-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-2">{languages.filter(language=>language.enabled).map(language=>{const languageRows=rows.filter(row=>row.locale===language.id);const live=languageRows.filter(row=>row.status==="published").length;const drafts=languageRows.filter(row=>row.status!=="published").length;return <div key={language.id} className="border border-slate-200 px-3 py-2"><div className="text-[10px] font-black">{language.id.toUpperCase()}</div><div className="text-[10px] text-emerald-700 mt-1">已发布 {live}</div><div className="text-[10px] text-amber-700">草稿 {drafts}</div></div>;})}</div>
         <div className="flex flex-wrap items-center gap-3 mt-5">
-          <button type="button" disabled={batchRunning||!batchLocales.length||!batchGroupsSelected.length} onClick={()=>void runBatch()} className="bg-[#A3E635] text-[#07111F] px-5 py-3 text-xs font-black disabled:opacity-40">{batchRunning?"批量翻译处理中…":"开始批量翻译并发布"}</button>
+          <button type="button" disabled={batchRunning||!batchLocales.length||!batchGroupsSelected.length} onClick={()=>void runBatch()} className="bg-[#A3E635] text-[#07111F] px-5 py-3 text-xs font-black disabled:opacity-40">{batchRunning?"批量翻译处理中…":"AI 翻译 + AI 检查 + 自动保存发布"}</button>
           {batchRunning&&<button type="button" onClick={()=>{batchStopRef.current=true;setBatchMessage("正在完成当前单条翻译后停止…");}} className="border border-slate-300 px-5 py-3 text-xs font-bold">停止任务</button>}
           <span className="text-xs text-slate-500">失败记录不会覆盖原有已发布版本；修正原因后再次运行即可重试。</span>
         </div>
