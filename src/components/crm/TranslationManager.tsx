@@ -5,6 +5,7 @@ import { productCategories } from "../../data/company";
 import { homeStaticCopy } from "../../lib/home-copy";
 import { productStaticCopy } from "../../lib/product-copy";
 import { blogStaticCopy } from "../../lib/blog-copy";
+import { faqStaticCopy } from "../../lib/faq-copy";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -236,6 +237,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         core.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
       }
       if(batchGroupsSelected.includes("faq")) {
+        sources.push({entity_type:"site_content",entity_id:"faq.static.ui",label:"FAQ · 固定界面文案",source:faqStaticCopy});
         faqs.forEach(item=>sources.push({entity_type:"faq",entity_id:item.id,label:`FAQ · ${item.question}`,source:{slug:item.slug,question:item.question,answer:item.answer,category:item.category,product_categories:item.product_categories,keywords:item.keywords,sources:item.sources}}));
       }
       const uniqueSources=Array.from(new Map(sources.map(item=>[`${item.entity_type}:${item.entity_id}`,item])).values());
