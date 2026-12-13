@@ -89,7 +89,7 @@ export default async function Home() {
         </div>
       </div>
     </section>
-    <MotorcycleProductSelector products={products.filter(p => p.category === "electric-motorcycles")} />
+    <MotorcycleProductSelector products={products.filter(p => p.category === "electric-motorcycles")} copy={homeCopy.selector} />
     <section className="home-snap-section bg-[#e9edef] py-24"><div className="container grid md:grid-cols-2 gap-14 items-center"><div><div className="eyebrow mb-4">{homeCopy.whyEyebrow}</div><h2 className="section-title whitespace-pre-line">{homeCopy.whyTitle}</h2><p className="text-slate-600 leading-8 mt-6 max-w-lg whitespace-pre-line">{homeCopy.whyBody}</p><Link href="/about" className="btn-primary mt-8">{homeCopy.discover} ↗</Link></div><div className="grid sm:grid-cols-2 gap-7">{highlights.map(h=><div key={h[0]} className="border-t-2 border-[#b8ed36] pt-5"><div className="text-xs text-slate-400 font-bold">{h[0]}</div><h3 className="font-extrabold text-lg mt-4">{homeCopy.highlights[Number(h[0])-1][1]}</h3><p className="text-sm leading-6 text-slate-500 mt-3">{homeCopy.highlights[Number(h[0])-1][2]}</p></div>)}</div></div></section>
     <section className="home-snap-section relative isolate overflow-hidden bg-[#07111f] py-12 text-white md:py-14">
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_82%_18%,rgba(163,230,53,.14),transparent_35%),radial-gradient(ellipse_at_15%_85%,rgba(37,99,235,.17),transparent_42%)]"/>
