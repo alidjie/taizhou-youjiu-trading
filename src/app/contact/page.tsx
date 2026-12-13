@@ -12,13 +12,15 @@ export default async function Contact() {
   const locale = await getLocale();
   const t = publicCopy(locale);
   const [heroBlock, introBlock] = await Promise.all([getCmsBlock("contact.hero"), getCmsBlock("contact.intro")]);
-  const [heroContent, introContent, uiCopy] = await Promise.all([
+  const [heroContent, introContent, uiCopy, publicUi] = await Promise.all([
     applyTranslation(locale, "site_content", "contact.hero", heroBlock?.content || {}),
     applyTranslation(locale, "site_content", "contact.intro", introBlock?.content || {}),
-    applyTranslation(locale, "site_content", "contact.static.ui", contactStaticCopy)
+    applyTranslation(locale, "site_content", "contact.static.ui", contactStaticCopy),
+    applyTranslation(locale, "site_content", "global.public.copy", publicCopy("en"))
   ]);
-  const hero = { eyebrow: t.contactTitle, headline: t.contactHeadline, body: t.contactBody, ...heroContent };
-  const intro = { eyebrow: t.contactSales.toUpperCase(), headline: t.contactSales, body: t.contactDescription, primary_label: t.openInquiry, primary_href: "/inquiry", secondary_headline: t.sendRequirements, secondary_body: t.inquiryGuidance, ...introContent };
+  const localizedPublicCopy = { ...t, ...publicUi };
+  const hero = { eyebrow: localizedPublicCopy.contactTitle, headline: localizedPublicCopy.contactHeadline, body: localizedPublicCopy.contactBody, ...heroContent };
+  const intro = { eyebrow: localizedPublicCopy.contactSales.toUpperCase(), headline: localizedPublicCopy.contactSales, body: localizedPublicCopy.contactDescription, primary_label: localizedPublicCopy.openInquiry, primary_href: "/inquiry", secondary_headline: localizedPublicCopy.sendRequirements, secondary_body: localizedPublicCopy.inquiryGuidance, ...introContent };
   return <><Header/><main>
     <section className="bg-[#101923] text-white py-20"><div className="container"><div className="eyebrow !text-[#b8ed36] mb-4">{hero.eyebrow}</div><h1 className="text-5xl font-black whitespace-pre-line">{hero.headline}</h1><p className="text-slate-400 mt-5 whitespace-pre-line">{hero.body}</p></div></section>
     <section className="container py-20 grid md:grid-cols-2 gap-12">
