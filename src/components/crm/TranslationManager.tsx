@@ -9,6 +9,7 @@ import { faqStaticCopy } from "../../lib/faq-copy";
 import { contactStaticCopy } from "../../lib/contact-copy";
 import { inquiryStaticCopy } from "../../lib/inquiry-copy";
 import { categoryStaticCopy } from "../../lib/category-copy";
+import { publicCopy } from "../../lib/public-copy";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -206,6 +207,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         siteRows.filter(row=>/home|homepage|landing/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`首页 · ${row.label||row.key}`,source:row.content||{}}));
       }
       if(batchGroupsSelected.includes("navigation")) {
+        sources.push({entity_type:"site_content",entity_id:"global.public.copy",label:"全站 · 通用界面文案（表单、筛选、按钮及提示）",source:publicCopy("en")});
         sources.push({entity_type:"site_content",entity_id:"contact.static.ui",label:"Contact · 固定界面文案",source:contactStaticCopy});
         sources.push({entity_type:"site_content",entity_id:"inquiry.static.ui",label:"Inquiry · 表单及弹窗固定文案",source:inquiryStaticCopy});
         siteRows.filter(row=>/navigation|header|footer|global|menu/i.test(`${row.page} ${row.key}`) && !/home|homepage/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`全局文案 · ${row.label||row.key}`,source:row.content||{}}));
