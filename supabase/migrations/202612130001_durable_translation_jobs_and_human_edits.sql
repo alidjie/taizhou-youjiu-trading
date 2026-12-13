@@ -20,6 +20,13 @@ set is_human_edited = true,
     human_edited_at = coalesce(human_edited_at, updated_at, now())
 where is_human_edited = false;
 
+-- Permit all content types that the CRM batch translator can enqueue.
+alter table public.site_translations
+  drop constraint if exists site_translations_entity_type_check;
+alter table public.site_translations
+  add constraint site_translations_entity_type_check
+  check (entity_type in ('site_content', 'product', 'category', 'blog', 'faq', 'blog_category'));
+
 -- Only the six requested target languages are supported; English remains the source.
 alter table public.site_translations
   drop constraint if exists site_translations_locale_check;
