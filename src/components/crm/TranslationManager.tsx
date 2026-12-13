@@ -58,7 +58,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
   const [batchRunning,setBatchRunning]=useState(false);
   const [batchProgress,setBatchProgress]=useState({done:0,total:0,current:""});
   const [batchResults,setBatchResults]=useState<BatchResult[]>([]);
-  const [batchMessage,setBatchMessage]=useState("");
+  const [batchMessage,setBatchMessage]=useState("");\n  const [activeJobId,setActiveJobId]=useState("");\n  const [activeJob,setActiveJob]=useState<any>(null);
 
   const load=useCallback(async(access:string)=>{
     const headers={apikey:KEY,Authorization:`Bearer ${access}`};
@@ -78,6 +78,28 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
   },[]);
 
   useEffect(()=>{let alive=true;if(accessToken){void load(accessToken).catch(e=>{if(alive)setError(e instanceof Error?e.message:"读取翻译记录失败。");});}else{setError("CRM 登录凭证不可用，请重新登录。");}return()=>{alive=false;};},[accessToken,load]);
+
+  useEffect(()=>{
+    if(!activeJobId || !accessToken) return;
+    let alive=true;
+    const refresh=async()=>{
+      try {
+        const response=await fetch("/api/translations/jobs?id="+encodeURIComponent(activeJobId),{headers:{Authorization:`Bearer ${accessToken}`},cache:"no-store"});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error||"读取服务端任务状态失败");
+        if(!alive || !data.job) return;
+        setActiveJob(data);
+        const job=data.job;
+        setBatchProgress({done:job.completed_items||0,total:job.total_items||0,current:job.status});
+        if(["completed","completed_with_errors","failed","cancelled"].includes(job.status)) setActiveJobId("");
+      } catch(e) {
+        if(alive) setBatchMessage(e instanceof Error?e.message:"暂时无法读取任务状态；服务端任务仍会继续执行。");
+      }
+    };
+    void refresh();
+    const timer=window.setInterval(()=>void refresh(),5000);
+    return ()=>{alive=false;window.clearInterval(timer);};
+  },[activeJobId,accessToken]);
 
   async function loadSource() {
     setBusy(true); setError(""); setMessage("");
@@ -263,7 +285,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       });
       const result=await response.json();
       if(!response.ok) throw new Error(result.error||"服务端任务创建失败");
-      setBatchProgress({done:0,total:result.total_items,current:"任务已进入服务端队列"});
+      setActiveJobId(result.job_id);\n      setActiveJob({job:{id:result.job_id,status:"queued",total_items:result.total_items,completed_items:0,failed_items:0,skipped_items:0},items:[]});\n      setBatchProgress({done:0,total:result.total_items,current:"任务已进入服务端队列"});
       setBatchMessage(`任务已提交至服务端：${result.total_items} 条翻译，任务编号 ${result.job_id}。现在可以关闭 CRM 页面；服务端会独立处理，失败项目会自动重试。人工修改过的译文会被保护，不会被自动覆盖。`);
       setBatchResults([{key:result.job_id,label:"服务端翻译任务",locale:"ALL",status:"skipped",message:"已排队，关闭浏览器不影响执行"}]);
     } catch(e) {
@@ -300,7 +322,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
           <div className="flex justify-between text-xs mb-2"><span className="font-bold">{batchProgress.current||"任务进度"}</span><span className="tabular-nums">{batchProgress.done}/{batchProgress.total}</span></div>
           <div className="h-2 bg-slate-100 overflow-hidden"><div className="h-full bg-[#A3E635] transition-all" style={{width:`${batchProgress.total?Math.round(batchProgress.done/batchProgress.total*100):0}%`}}/></div>
         </div>}
-        {batchMessage&&<p role="status" className="mt-4 p-3 bg-emerald-50 text-emerald-800 text-sm">{batchMessage}</p>}
+        {batchMessage&&<p role="status" className="mt-4 p-3 bg-emerald-50 text-emerald-800 text-sm">{batchMessage}</p>}\n        {activeJob?.job&&<div className="mt-4 border border-slate-200 p-3 text-xs"><div className="font-bold">服务端任务状态：{activeJob.job.status}</div><div className="mt-1 text-slate-600">任务编号：{activeJob.job.id}</div><div className="mt-1 text-slate-600">已完成 {activeJob.job.completed_items||0} / {activeJob.job.total_items||0} · 失败 {activeJob.job.failed_items||0} · 跳过 {activeJob.job.skipped_items||0}</div></div>}
         {batchResults.length>0&&<div className="mt-4 border border-slate-200 max-h-64 overflow-auto"><div className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 bg-slate-50 text-[10px] font-bold sticky top-0"><span>内容</span><span>语言</span><span>状态</span></div>{batchResults.slice().reverse().map((result,index)=><div key={result.key+index} className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 border-t border-slate-100 text-[11px]"><span className="truncate" title={result.message}>{result.label}{result.message&&<span className="block text-red-600 whitespace-normal">{result.message}</span>}</span><span>{result.locale.toUpperCase()}</span><span className={result.status==="published"?"text-emerald-700":result.status==="draft"?"text-amber-700":result.status==="failed"?"text-red-600":"text-slate-500"}>{result.status==="published"?"已发布":result.status==="draft"?"草稿":result.status==="failed"?"失败":"跳过"}</span></div>)}</div>}
       </div>
     </section>
