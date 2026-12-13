@@ -9,6 +9,12 @@ const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const MODEL = process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-flash-lite";
 const names: Record<string,string> = { fr:"French", de:"German", es:"Spanish", ar:"Arabic", ru:"Russian", pt:"Portuguese" };
 
+function schemaShape(value: unknown): unknown {
+  if (Array.isArray(value)) return value.length ? [schemaShape(value[0])] : [];
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => [key, schemaShape(child)]));
+  if (value === null) return "null";
+  return typeof value;
+}
 function structureIssues(source: unknown, target: unknown, path="$"): string[] {
   if (Array.isArray(source)) {
     if (!Array.isArray(target) || source.length !== target.length) return [path + ": array shape changed"];
@@ -56,7 +62,8 @@ async function processItem(item: TranslationJobItem) {
     return "skipped";
   }
   const glossary = getTranslationGlossary(item.locale);
-  const instruction = "You are the senior YOUJIU localization editor. Translate all reader-facing values into "+names[item.locale]+". Preserve JSON keys, object structure, array order and length. Preserve all numbers, URLs, email addresses, model codes, SKUs, product names, units and trade abbreviations exactly. Use professional B2B electric mobility and export trade terminology. For Arabic use Modern Standard Arabic. "+(glossary ? "Apply this YOUJIU glossary consistently: "+glossary : "")+" Return only a valid JSON object.";
+  const exactSchema = JSON.stringify(schemaShape(item.source_content));
+  const instruction = "You are the senior YOUJIU localization editor. Translate only reader-facing STRING VALUES into "+names[item.locale]+". JSON property names are machine identifiers, not prose: NEVER translate, rename, omit, add, reorder, or change any JSON key. The output must match this exact JSON schema, including every key and nesting level: "+exactSchema+". Preserve object structure, array order and length. Preserve all numbers, booleans, nulls, URLs, email addresses, model codes, SKUs, product names, units and trade abbreviations exactly. Do not add wrapper keys, explanations, or markdown fences. Use professional B2B electric mobility and export trade terminology. For Arabic use Modern Standard Arabic. "+(glossary ? "Apply this YOUJIU glossary consistently: "+glossary : "")+" Return only a valid JSON object.";
   const apiKey: string = String(process.env.GEMINI_API_KEY ?? "").trim();
   if (apiKey.length === 0) throw new Error("GEMINI_API_KEY is not configured.");
   async function ask(payload:unknown, mode:string) {
@@ -75,7 +82,11 @@ async function processItem(item: TranslationJobItem) {
   const translatedText=JSON.stringify(reviewed);
   const missingTokens=[...collectProtectedTokens(item.source_content)].filter(token=>!translatedText.includes(token));
   if(issues.length || missingTokens.length) throw new Error("Translation quality validation failed: "+[...issues,...missingTokens.map(token=>"Protected token changed or omitted: "+token)].slice(0,12).join("; "));
-  const save=await db("site_translations?on_conflict=entity_type,entity_id,locale",{method:"POST",headers:{"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:item.locale,source_content:item.source_content,translated_content:reviewed,status:item.should_publish?"published":"draft",is_human_edited:false,translation_origin:"ai",human_edited_at:null,published_at:item.should_publish?new Date().toISOString():null,updated_at:new Date().toISOString()})});
+  const saved=await db("rpc/save_ai_site_translation",{method:"POST",body:JSON.stringify({p_entity_type:item.entity_type,p_entity_id:item.entity_id,p_locale:item.locale,p_source_content:item.source_content,p_translated_content:reviewed,p_should_publish:item.should_publish})});
+  if (saved !== true) {
+    await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"skipped",last_error:"AI result not saved because a human-edited translation is protected.",locked_at:null,finished_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
+    return "skipped";
+  }
   await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:item.should_publish?"published":"draft",last_error:null,locked_at:null,finished_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
   return item.should_publish?"published":"draft";
 }
@@ -89,7 +100,7 @@ async function handleWorker(request:NextRequest) {
   try {
     // Recover expired worker leases, so an interrupted invocation can resume safely.
     await db("crm_translation_job_items?status=eq.processing&locked_at=lt."+encodeURIComponent(new Date(Date.now()-5*60000).toISOString()),{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:"retry",locked_at:null,available_at:new Date().toISOString(),last_error:"Worker lease expired; item returned to retry queue."})});
-    for(let i=0;i<2;i++) {
+    for(let i=0;i<3;i++) {
       const claimed=await db("rpc/claim_translation_job_item",{method:"POST",body:JSON.stringify({p_job_id:null})});
       const item=Array.isArray(claimed)?claimed[0]:claimed;
       if(!item?.id) break;
