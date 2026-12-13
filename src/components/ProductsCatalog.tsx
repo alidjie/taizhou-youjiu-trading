@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { publicCopy, readPublicLocale } from "../lib/public-copy";
 
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
+
 type Product = {
   id: string;
   slug: string;
@@ -78,8 +81,10 @@ function SelectFilter({ label, type, value, onChange, options, placeholder }: {
 
 export default function ProductsCatalog({ products, categories }: { products: Product[]; categories: Category[] }) {
   const [locale, setLocale] = useState("en");
-  const t = publicCopy(locale);
+  const [aiCopy, setAiCopy] = useState<Record<string,string>>({});
+  const t = { ...publicCopy(locale), ...aiCopy };
   useEffect(() => setLocale(readPublicLocale()), []);
+  useEffect(() => { let active = true; if (locale === "en") { setAiCopy({}); return () => { active = false; }; } const query = new URLSearchParams({ select:"translated_content", entity_type:"eq.site_content", entity_id:"eq.global.public.copy", locale:`eq.${locale}`, status:"eq.published", limit:"1" }); void fetch(`${SUPABASE_URL}/rest/v1/site_translations?${query}`, { headers:{apikey:SUPABASE_KEY}, cache:"no-store" }).then(response=>response.ok?response.json():[]).then(rows=>{ if(active&&rows?.[0]?.translated_content) setAiCopy(rows[0].translated_content); }).catch(()=>{}); return()=>{active=false;}; },[locale]);
   const [category, setCategory] = useState("all");
   const [power, setPower] = useState("all");
   const [battery, setBattery] = useState("all");
