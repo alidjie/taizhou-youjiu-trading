@@ -259,7 +259,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       setBatchProgress({done:0,total,current:"正在读取已有翻译状态"});
       const existingResponse=await fetch(`${API}/rest/v1/site_translations?select=entity_type,entity_id,locale,source_content,status,is_human_edited&limit=10000`,{headers,cache:"no-store"});
       if(!existingResponse.ok) throw new Error(await existingResponse.text());
-      const existing=await existingResponse.json() as Array<{entity_type:string;entity_id:string;locale:string;source_content:Record<string,unknown>;status:string}>;
+      const existing=await existingResponse.json() as Array<{entity_type:string;entity_id:string;locale:string;source_content:Record<string,unknown>;status:string;is_human_edited?:boolean}>;
       const existingMap=new Map(existing.map(row=>[`${row.entity_type}:${row.entity_id}:${row.locale}`,row]));
       let done=0, published=0, drafts=0, skipped=0, failed=0;
       for(const targetLocale of batchLocales) {
