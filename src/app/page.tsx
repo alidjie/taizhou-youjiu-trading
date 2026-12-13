@@ -53,7 +53,7 @@ export default async function Home() {
   ]);
   const hero = { ...fallbackHero, ...heroContent };
   const homeCopy = { ...homeStaticCopy, ...staticCopy, selector: { ...homeStaticCopy.selector, ...(staticCopy.selector || {}) }, whyEyebrow: whyContent.eyebrow || staticCopy.whyEyebrow || homeStaticCopy.whyEyebrow, whyTitle: whyContent.headline || staticCopy.whyTitle || homeStaticCopy.whyTitle, whyBody: whyContent.body || staticCopy.whyBody || homeStaticCopy.whyBody };
-  const cta = { eyebrow: "{homeCopy.ctaEyebrow}", headline: homeCopy.ctaHeadline, primary_label: homeCopy.ctaButton, primary_href: "/inquiry", ...ctaContent };
+  const cta = { eyebrow: homeCopy.ctaEyebrow, headline: homeCopy.ctaHeadline, primary_label: homeCopy.ctaButton, primary_href: "/inquiry", ...ctaContent };
   return <><Header/><main className="home-scroll-main">
     <section className="home-snap-section home-intro-section">
     <section className="hero"><Image src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=2200&q=85" alt="" fill priority quality={75} sizes="100vw" className="hero-media object-cover object-[center_55%]" /><div className="container hero-grid"><div className="max-w-[650px] py-20">
@@ -114,7 +114,7 @@ export default async function Home() {
           <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">{homeCopy.principles[3][0]}</div><p className="mt-2 text-sm leading-5 text-slate-300">{homeCopy.principles[3][1]}</p></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-6 rounded-xl border border-[#a3e635]/25 bg-[#a3e635]/[.06] p-5 md:px-7">
-          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">LET&apos;S BUILD YOUR MARKET</div><h3 className="mt-2 text-2xl font-black md:text-3xl">{homeCopy.ctaHeadline}</h3><p className="mt-2 text-sm text-slate-300">{homeCopy.ctaBody}</p></div>
+          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">{homeCopy.ctaEyebrow}</div><h3 className="mt-2 text-2xl font-black md:text-3xl">{homeCopy.ctaHeadline}</h3><p className="mt-2 text-sm text-slate-300">{homeCopy.ctaBody}</p></div>
           <Link href={cta.primary_href||"/inquiry"} className="btn-primary shrink-0">{homeCopy.ctaButton} ↗</Link>
         </div>
       </div>
