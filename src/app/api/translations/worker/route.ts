@@ -23,7 +23,7 @@ function structureIssues(source: unknown, target: unknown, path="$"): string[] {
   if (typeof source!==typeof target || (typeof source==="number" && source!==target) || (typeof source==="boolean" && source!==target) || (source===null && target!==null)) return [path+": protected value changed"];
   return [];
 }
-const protectedTokenPattern = /https?:\\/\\/[^\\s"'<>]+|[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}|\\b\\d+(?:[.,]\\d+)?\\b|\\b(?:CKD|SKD|OEM|ODM|BLDC|BMS|VIN|HS\\s?Code|FOB|CIF|EXW|FCA|CFR|CPT|CIP|DAP|DPU|DDP|MOQ|TT|L\\/C|UN38\\.3|MSDS|IEC|ISO\\s?\\d{4,5})\\b|\\b[A-Z]{2,}[A-Z0-9-]*\\d+[A-Z0-9-]*\\b/gi;
+const protectedTokenPattern = /https?:\/\/[^\s"'<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b\d+(?:[.,]\d+)?\b|\b(?:CKD|SKD|OEM|ODM|BLDC|BMS|VIN|HS\s?Code|FOB|CIF|EXW|FCA|CFR|CPT|CIP|DAP|DPU|DDP|MOQ|TT|L\/C|UN38\.3|MSDS|IEC|ISO\s?\d{4,5})\b|\b[A-Z]{2,}[A-Z0-9-]*\d+[A-Z0-9-]*\b/gi;
 function collectProtectedTokens(value:unknown, out=new Set<string>()):Set<string>{
   if(typeof value==="string"){for(const match of value.matchAll(protectedTokenPattern))out.add(match[0]);}
   else if(Array.isArray(value))value.forEach(item=>collectProtectedTokens(item,out));
