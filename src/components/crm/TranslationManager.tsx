@@ -128,6 +128,25 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
     finally {setBusy(false);}
   }
 
+  async function reviewTranslation() {
+    setBusy(true);setError("");setMessage("");
+    try {
+      const sourceObject=JSON.parse(source);
+      const translatedObject=JSON.parse(translated);
+      if(!accessToken) throw new Error("CRM 登录凭证不可用，请重新登录。");
+      const response=await fetch("/api/translations/translate",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
+        body:JSON.stringify({locale,source:sourceObject,translated:translatedObject,mode:"review"})
+      });
+      const result=await response.json();
+      if(!response.ok) throw new Error(result.error||"AI 质量检查失败");
+      setTranslated(JSON.stringify(result.translated,null,2));
+      setMessage("AI 已完成译文质量检查与修订。请检查修改结果，再保存草稿或发布。");
+    } catch(e) {setError(e instanceof Error?e.message:"AI 质量检查失败");}
+    finally {setBusy(false);}
+  }
+
   async function save(publish:boolean) {
     setBusy(true);setError("");setMessage("");
     try {
@@ -312,6 +331,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         </div>
         <div className="flex flex-wrap gap-3 mt-5">
           <button disabled={busy||!accessToken} onClick={translate} className="bg-[#101923] text-white px-5 py-3 text-xs font-bold disabled:opacity-40">{busy?"处理中...":"AI 自动翻译"}</button>
+          <button disabled={busy||!translated||!accessToken} onClick={reviewTranslation} className="border border-[#789b1e] text-[#526d1b] px-5 py-3 text-xs font-bold disabled:opacity-40">AI 检查并修订</button>
           <button disabled={busy||!translated||!accessToken} onClick={()=>save(false)} className="border border-slate-300 px-5 py-3 text-xs font-bold disabled:opacity-40">保存为草稿</button>
           <button disabled={busy||!translated||!accessToken} onClick={()=>save(true)} className="bg-[#b8ed36] text-[#101923] px-5 py-3 text-xs font-black disabled:opacity-40">发布 AI 翻译版本</button>
           <span className="self-center text-xs text-slate-500">当前状态：{status==="published"?"已发布":"草稿"}</span>
