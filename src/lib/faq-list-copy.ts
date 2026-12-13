@@ -9,5 +9,6 @@ export const faqListStaticCopy = {
   empty: "FAQ articles are being prepared",
   emptyBody: "Contact our team for product specifications, sourcing requirements and export documentation questions.",
   contact: "CONTACT SALES",
-  fallback: "This FAQ content is currently available in English. The localized version is being prepared."
+  fallback: "This FAQ content is currently available in English. The localized version is being prepared.",
+  regulatoryNote: "Regulatory and certification information is general guidance, not legal advice or a certification statement. Requirements depend on the destination country, vehicle classification, product configuration and shipment date. Confirm current rules with the relevant authority and qualified local specialists before importing."
 } as const;
