@@ -6,6 +6,7 @@ import Footer from "../../../components/Footer";
 import BlogContent from "../../../components/BlogContent";
 import { getPublishedBlogPost } from "../../../lib/cms";
 import { applyTranslation, getLocale, getPublishedTranslationLocales } from "../../../lib/i18n";
+import { blogStaticCopy } from "../../../lib/blog-copy";
 
 const siteUrl = "https://www.almcp.com";
 type Props={params:Promise<{slug:string}>};
@@ -47,7 +48,7 @@ export default async function BlogArticle({params}:Props){
   const post=await getPublishedBlogPost(slug);
   if(!post)notFound();
   const locale=await getLocale();
-  const article=await applyTranslation(locale,"blog",post.id,post);
+  const [article,uiCopy]=await Promise.all([applyTranslation(locale,"blog",post.id,post),applyTranslation(locale,"site_content","blog.static.ui",blogStaticCopy)]);
   const publishedDate=article.published_at||article.date;
   const availableLocales = await getPublishedTranslationLocales("blog", post.id);
   const isFallback = locale !== "en" && !availableLocales.includes(locale);
@@ -60,15 +61,15 @@ export default async function BlogArticle({params}:Props){
     "image":article.cover_image||article.image||undefined,
     "datePublished":publishedDate||undefined,
     "dateModified":article.updated_at||publishedDate||undefined,
-    "author":{"@type":"Organization","name":article.author||"YOUJIU Editorial Team"},
+    "author":{"@type":"Organization","name":article.author||uiCopy.editorialTeam},
     "publisher":{"@type":"Organization","name":"YOUJIU","url":siteUrl},
     "mainEntityOfPage":{"@type":"WebPage","@id":`${siteUrl}${canonicalPath}`},
     "inLanguage":isFallback?"en":locale,
     "keywords":article.tags?.join(", ")
   };
   return <><Header/><main className="min-h-screen"><article className="container max-w-4xl py-14 md:py-20">
-    <Link href="/blog" className="text-xs font-bold tracking-widest text-slate-500 hover:text-[#789b1e]">← BACK TO BLOG</Link>
-    {isFallback&&<p lang="en" className="mt-6 border-l-2 border-[#a3e635] pl-4 text-sm text-slate-500">This article is currently available in English. The localized version is being prepared.</p>}
+    <Link href="/blog" className="text-xs font-bold tracking-widest text-slate-500 hover:text-[#789b1e]">← {uiCopy.backToBlog}</Link>
+    {isFallback&&<p lang="en" className="mt-6 border-l-2 border-[#a3e635] pl-4 text-sm text-slate-500">{uiCopy.fallbackNotice}</p>}
     <div className="mt-9 text-[10px] font-black tracking-widest uppercase text-[#789b1e]">{article.category}</div>
     <h1 className="text-4xl md:text-6xl font-black tracking-tight leading-tight mt-4">{article.title}</h1>
     <p className="text-lg text-slate-500 leading-8 mt-6">{article.excerpt}</p>
