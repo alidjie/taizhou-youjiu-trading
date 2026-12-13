@@ -20,7 +20,7 @@ const batchGroups = [
   {id:"navigation",label:"导航 / Header / Footer"},
   {id:"category",label:"产品分类"},
   {id:"product",label:"产品详情（已发布 / 草稿）"},
-  {id:"blog",label:"核心 Blog（精选及最新文章）"},
+  {id:"blog",label:"全部已发布 Blog（含历史文章）"},
   {id:"faq",label:"FAQ 问答（英文源内容）"}
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
@@ -240,10 +240,9 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       }
       if(batchGroupsSelected.includes("blog")) {
         sources.push({entity_type:"site_content",entity_id:"blog.static.ui",label:"Blog · 固定界面文案",source:blogStaticCopy});
-        const featured=blogs.filter(post=>post.featured);
-        const core=[...featured];
-        for(const post of blogs){if(core.length>=10)break;if(!core.some(item=>item.id===post.id))core.push(post);}
-        core.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
+        // Translate every published English article, not only the previous 10-post sample.
+        // This ensures older evergreen articles are not silently left in English.
+        blogs.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
         Array.from(new Set(blogs.map(post=>String(post.category||"").trim()).filter(Boolean))).forEach(category=>sources.push({entity_type:"blog_category",entity_id:category,label:`Blog分类 · ${category}`,source:{name:category}}));
       }
       if(batchGroupsSelected.includes("faq")) {
