@@ -70,8 +70,10 @@ async function processItem(item:any) {
   }
   const first=await ask(item.source_content,"Initial translation");
   const reviewed=await ask({english_source:item.source_content,existing_translation:first},"Second-pass quality review and correction");
-  const issues=structureIssues(item.source_content,reviewed);
-  if(issues.length) throw new Error("Structure validation failed: "+issues.slice(0,8).join("; "));
+  const issues=[...structureIssues(item.source_content,reviewed),...protectedFieldIssues(item.source_content,reviewed)];
+  const translatedText=JSON.stringify(reviewed);
+  const missingTokens=[...collectProtectedTokens(item.source_content)].filter(token=>!translatedText.includes(token));
+  if(issues.length || missingTokens.length) throw new Error("Translation quality validation failed: "+[...issues,...missingTokens.map(token=>"Protected token changed or omitted: "+token)].slice(0,12).join("; "));
   const save=await db("site_translations?on_conflict=entity_type,entity_id,locale",{method:"POST",headers:{"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:item.locale,source_content:item.source_content,translated_content:reviewed,status:item.should_publish?"published":"draft",is_human_edited:false,translation_origin:"ai",human_edited_at:null,published_at:item.should_publish?new Date().toISOString():null,updated_at:new Date().toISOString()})});
   await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:item.should_publish?"published":"draft",last_error:null,locked_at:null,finished_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
   return item.should_publish?"published":"draft";
