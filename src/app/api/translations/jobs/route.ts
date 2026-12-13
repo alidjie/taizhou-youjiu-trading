@@ -58,6 +58,7 @@ export async function GET(request: NextRequest) {
     const profileResponse = await fetch(`${SUPABASE_URL}/rest/v1/crm_user_profiles?select=role,is_active&user_id=eq.${encodeURIComponent(user.id || "")}&limit=1`, { headers: { apikey: PUBLIC_KEY, Authorization: `Bearer ${token}` }, cache: "no-store" });
     const profiles = await profileResponse.json() as Array<{ role: string; is_active: boolean }>;
     if (!profileResponse.ok || profiles[0]?.role !== "admin" || !profiles[0]?.is_active) return NextResponse.json({ error: "Active CRM admin permission required." }, { status: 403 });
+    if (!SERVICE_KEY) return NextResponse.json({ error: "Server service role key is not configured." }, { status: 503 });
     const serviceHeaders = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
     const id = new URL(request.url).searchParams.get("id");
     const filter = id ? `&id=eq.${encodeURIComponent(id)}` : "";
