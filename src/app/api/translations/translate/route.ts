@@ -65,7 +65,7 @@ function compareStructure(source: unknown, translated: unknown, path = "$"): str
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json() as { locale?: string; source?: unknown; accessToken?: string };
+    const body = await request.json() as { locale?: string; source?: unknown; translated?: unknown; mode?: "translate" | "review"; accessToken?: string };
     const authorization = request.headers.get("authorization") || "";
     const match = authorization.match(/^Bearer\s+(.+)$/i);
     const token = match?.[1]?.trim() || body.accessToken?.trim();
@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
     const locale = body.locale || "";
     if (!localeNames[locale]) return NextResponse.json({ error: "Unsupported target language." }, { status: 400 });
     if (!body.source || typeof body.source !== "object" || Array.isArray(body.source)) return NextResponse.json({ error: "Source content must be a JSON object." }, { status: 400 });
+    if (body.mode === "review" && (!body.translated || typeof body.translated !== "object" || Array.isArray(body.translated))) return NextResponse.json({ error: "An existing translation JSON object is required for AI review." }, { status: 400 });
     const sourceJson = JSON.stringify(body.source);
     if (sourceJson.length > MAX_SOURCE_CHARS) return NextResponse.json({ error: `Source content exceeds the ${MAX_SOURCE_CHARS.toLocaleString()} character limit. Split long articles into sections before translating.` }, { status: 413 });
 
@@ -100,7 +101,7 @@ export async function POST(request: NextRequest) {
     const glossary = getTranslationGlossary(locale);
     const instruction = [
       "You are the senior localization editor for YOUJIU, a B2B electric mobility vehicle and industrial components exporter.",
-      `Translate all reader-facing text into ${localeNames[locale]} for professional importers, distributors, assemblers and OEM buyers.`,
+      body.mode === "review" ? `Review and professionally edit the supplied existing ${localeNames[locale]} translation against the English source for professional importers, distributors, assemblers and OEM buyers. Correct mistranslations, omissions, awkward wording and inconsistent terminology while preserving meaning.` : `Translate all reader-facing text into ${localeNames[locale]} for professional importers, distributors, assemblers and OEM buyers.`,
       "Use natural, market-appropriate business language; do not translate word-for-word when that would sound unnatural.",
       "Preserve every JSON key, object structure, array order and array length. Translate only human-readable string values.",
       "Preserve every number, decimal value, URL, email address, SKU, model code, product name, brand name, slug, identifier, measurement, technical unit, HTML tag, Markdown link destination and template placeholder exactly.",
@@ -118,7 +119,7 @@ export async function POST(request: NextRequest) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: instruction }] },
-        contents: [{ role: "user", parts: [{ text: sourceJson }] }],
+        contents: [{ role: "user", parts: [{ text: body.mode === "review" ? JSON.stringify({ english_source: body.source, existing_translation: body.translated }) : sourceJson }] }],
         generationConfig: { responseMimeType: "application/json", temperature: 0.1 }
       }),
       cache: "no-store"
@@ -142,7 +143,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Translation quality check failed: one or more technical/commercial tokens were changed or omitted.", quality_issues: missingTokens.slice(0, 30) }, { status: 422 });
     }
 
-    return NextResponse.json({ translated, provider: "Google Gemini", model: TRANSLATION_MODEL, quality: { structure_valid: true, protected_tokens_valid: true, publish_allowed: true, human_review_recommended: true } }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ translated, provider: "Google Gemini", model: TRANSLATION_MODEL, mode: body.mode || "translate", quality: { structure_valid: true, protected_tokens_valid: true, publish_allowed: true, human_review_recommended: true } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Translation failed." }, { status: 500 });
   }
