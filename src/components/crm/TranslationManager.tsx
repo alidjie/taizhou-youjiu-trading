@@ -25,8 +25,8 @@ const batchGroups = [
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
 type BatchResult = {key:string;label:string;locale:string;status:"published"|"draft"|"skipped"|"failed";message?:string};
-type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>;publish?:boolean};\ntype TranslationJobView = {job:{id:string;status:string;total_items:number;completed_items:number;failed_items:number;skipped_items:number};items:Array<{id:string;status:string;locale:string;label:string;last_error:string|null}>};
-function stableStringify(value:unknown):string { if(Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`; if(value&&typeof value==="object") return `{${Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>`${JSON.stringify(key)}:${stableStringify(item)}`).join(",")}}`; return JSON.stringify(value); }
+type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>;publish?:boolean};
+type TranslationJobView = {job:{id:string;status:string;total_items:number;completed_items:number;failed_items:number;skipped_items:number};items:Array<{id:string;status:string;locale:string;label:string;last_error:string|null}>};
 
 type Row = { id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; translated_content:Record<string,unknown>; status:string; is_human_edited?:boolean; updated_at:string };
 type ProductOption = { id:string; name:string; model_code:string|null; slug:string };
