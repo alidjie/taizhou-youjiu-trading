@@ -63,7 +63,7 @@ export default async function FAQDetailPage({ params }: Props) {
       {isFallback&&<p lang="en" className="mt-8 border-l-2 border-[#a3e635] pl-4 text-sm text-slate-600">{uiCopy.fallbackNotice}</p>}
       <div className="mt-10 text-[10px] font-black tracking-widest uppercase text-[#789b1e]">{item.category}</div>
       <h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight mt-4">{item.question}</h1>
-      <p className="text-xs text-slate-500 mt-5">{uiCopy.knowledgeCentre} · {uiCopy.updated} {item.updated_at?new Date(item.updated_at).toLocaleDateString(locale==="zh"?"zh-CN":locale):uiCopy.asReviewed}</p>
+      <p className="text-xs text-slate-500 mt-5">{uiCopy.knowledgeCentre} · {uiCopy.updated} {item.updated_at?new Date(item.updated_at).toLocaleDateString(locale):uiCopy.asReviewed}</p>
       <div className="mt-10 bg-white border border-slate-200 p-6 md:p-10 text-sm md:text-base leading-8 text-slate-700 whitespace-pre-line">{item.answer}</div>
       {!!item.keywords?.length&&<div className="flex flex-wrap gap-2 mt-7">{item.keywords.map(keyword=><span key={keyword} className="bg-slate-100 text-slate-600 px-3 py-2 text-xs">{keyword}</span>)}</div>}
       {!!item.sources?.length&&<section className="mt-9 border-t border-slate-200 pt-6"><h2 className="text-xs font-black tracking-widest text-slate-500">{uiCopy.references}</h2><ul className="mt-3 space-y-2">{item.sources.map((source,index)=><li key={index}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-sm text-[#557b10] underline underline-offset-2">{source.title}{source.publisher? ` — ${source.publisher}`:""}</a>{source.verified_on&&<span className="ml-2 text-xs text-slate-400">{uiCopy.verified} {source.verified_on}</span>}</li>)}</ul></section>}
