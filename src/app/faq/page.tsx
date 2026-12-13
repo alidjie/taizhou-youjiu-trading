@@ -4,6 +4,7 @@ import Footer from "../../components/Footer";
 import FAQContent from "../../components/FAQContent";
 import { getPublishedFAQs } from "../../lib/cms";
 import { applyTranslation, getLocale, getPublishedTranslationLocales, SUPPORTED_LOCALES } from "../../lib/i18n";
+import { faqListStaticCopy } from "../../lib/faq-list-copy";
 
 const siteUrl = "https://www.almcp.com";
 const copy: Record<string, {title:string;description:string;eyebrow:string;heading:string;intro:string;support:string;subheading:string;empty:string;emptyBody:string;contact:string;fallback:string}> = {
@@ -19,7 +20,8 @@ const copy: Record<string, {title:string;description:string;eyebrow:string;headi
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
-  const text = copy[locale] || copy.en;
+  const [baseText, uiText] = await Promise.all([Promise.resolve(copy[locale] || copy.en), applyTranslation(locale, "site_content", "faq.list.ui", faqListStaticCopy)]);
+  const text = { ...baseText, ...uiText };
   const englishItems = await getPublishedFAQs("en");
   const availability = await Promise.all(englishItems.map(async item => ({
     id: item.id,
@@ -42,7 +44,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function FAQPage() {
   const locale = await getLocale();
-  const text = copy[locale] || copy.en;
+  const [baseText, uiText] = await Promise.all([Promise.resolve(copy[locale] || copy.en), applyTranslation(locale, "site_content", "faq.list.ui", faqListStaticCopy)]);
+  const text = { ...baseText, ...uiText };
   const englishItems = await getPublishedFAQs("en");
   const localizedRows = await Promise.all(englishItems.map(async item => {
     const [translated, availableLocales] = await Promise.all([
