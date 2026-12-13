@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const locales = ["en", "zh", "fr", "de", "es", "ar", "ru", "pt"] as const;
+const locales = ["en", "fr", "de", "es", "ar", "ru", "pt"] as const;
 type Locale = typeof locales[number];
-const localePattern = /^\/(en|zh|fr|de|es|ar|ru|pt)(?=\/|$)/i;
+const localePattern = /^\/(en|fr|de|es|ar|ru|pt)(?=\/|$)/i;
 
 const countryLocale: Record<string, Locale> = {
-  CN: "zh",
   FR: "fr", BE: "fr", LU: "fr",
   DE: "de", AT: "de", CH: "de",
   ES: "es", MX: "es", AR: "es", CL: "es", CO: "es", PE: "es", VE: "es", UY: "es", EC: "es", BO: "es", PY: "es", CR: "es", PA: "es", GT: "es", HN: "es", SV: "es", NI: "es", DO: "es",
