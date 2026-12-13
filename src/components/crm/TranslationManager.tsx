@@ -195,6 +195,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       const blogs=await blogResponse.json() as Array<Record<string,unknown>&{id:string;title:string;slug:string;featured?:boolean}>;
       const sources:BatchSource[]=[];
       if(batchGroupsSelected.includes("home")) {
+        sources.push({entity_type:"site_content",entity_id:"home.static",label:"首页 · 固定界面文案与电摩选型器",source:homeStaticCopy});
         siteRows.filter(row=>/home|homepage|landing/i.test(`${row.page} ${row.key}`)).forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`首页 · ${row.label||row.key}`,source:row.content||{}}));
       }
       if(batchGroupsSelected.includes("navigation")) {
@@ -207,6 +208,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         siteRows.filter(row=>row.page==="products").forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`产品页面文案 · ${row.label||row.key}`,source:row.content||{}}));
       }
       if(batchGroupsSelected.includes("product")) {
+        sources.push({entity_type:"site_content",entity_id:"product.detail.ui",label:"产品详情 · 固定界面文案",source:productStaticCopy});
         const productMetaMap=new Map(productMeta.map(product=>[product.id,product]));
         productContent.forEach(record=>{
           const product=productMetaMap.get(record.product_id);
@@ -224,6 +226,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         });
       }
       if(batchGroupsSelected.includes("blog")) {
+        sources.push({entity_type:"site_content",entity_id:"blog.static.ui",label:"Blog · 固定界面文案",source:blogStaticCopy});
         const featured=blogs.filter(post=>post.featured);
         const core=[...featured];
         for(const post of blogs){if(core.length>=10)break;if(!core.some(item=>item.id===post.id))core.push(post);}
