@@ -38,7 +38,8 @@ export default async function ProductDetailPage({ params }: PageProps) {
   const locale = await getLocale();
   const [rawProduct, rawCategoryInfo, uiCopy] = await Promise.all([
     getPublishedProduct(category, slug),
-    Promise.resolve(productCategories.find(item => item.id === category))
+    Promise.resolve(productCategories.find(item => item.id === category)),
+    applyTranslation(locale, "site_content", "product.detail.ui", productStaticCopy)
   ]);
   const product = rawProduct ? await applyTranslation(locale, "product", rawProduct.id, rawProduct) : null;
   const categoryInfo = rawCategoryInfo ? await applyTranslation(locale, "category", rawCategoryInfo.id, rawCategoryInfo) : null;
