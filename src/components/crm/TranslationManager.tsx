@@ -8,6 +8,7 @@ import { blogStaticCopy } from "../../lib/blog-copy";
 import { faqStaticCopy } from "../../lib/faq-copy";
 import { contactStaticCopy } from "../../lib/contact-copy";
 import { inquiryStaticCopy } from "../../lib/inquiry-copy";
+import { categoryStaticCopy } from "../../lib/category-copy";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -212,6 +213,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         sources.push({entity_type:"site_content",entity_id:"global.footer",label:"Footer · 页脚文案",source:{description:"We connect global buyers with dependable electric mobility and industrial component manufacturing resources.",products:"PRODUCTS",contact:"GET IN TOUCH",sales:"International Sales",inquiry:"For OEM, wholesale and distribution enquiries.",tagline:"ENGINEERED FOR GLOBAL MOBILITY.",rights:"All rights reserved.",categories:{"electric-motorcycles":"Electric Motorcycles","electric-bicycles":"Electric Bicycles","electric-motors":"Electric Motors","suspension-systems":"Suspension Systems"}}});
       }
       if(batchGroupsSelected.includes("category")) {
+        sources.push({entity_type:"site_content",entity_id:"category.static.ui",label:"产品分类 · 固定界面文案",source:categoryStaticCopy});
         productCategories.forEach(category=>sources.push({entity_type:"category",entity_id:category.id,label:`分类 · ${category.name}`,source:{name:category.name,description:category.description,image:category.image}}));
         siteRows.filter(row=>row.page==="products").forEach(row=>sources.push({entity_type:"site_content",entity_id:row.key,label:`产品页面文案 · ${row.label||row.key}`,source:row.content||{}}));
       }
