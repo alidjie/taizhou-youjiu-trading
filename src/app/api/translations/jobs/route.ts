@@ -46,3 +46,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to create translation job." }, { status: 500 });
   }
 }
+
+
+export async function GET(request: NextRequest) {
+  try {
+    const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+    if (!token) return NextResponse.json({ error: "CRM session required." }, { status: 401 });
+    const userResponse = await fetch(`${URL}/auth/v1/user`, { headers: { apikey: PUBLIC_KEY, Authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (!userResponse.ok) return NextResponse.json({ error: "CRM session expired." }, { status: 401 });
+    const user = await userResponse.json() as { id?: string };
+    const profileResponse = await fetch(`${URL}/rest/v1/crm_user_profiles?select=role,is_active&user_id=eq.${encodeURIComponent(user.id || "")}&limit=1`, { headers: { apikey: PUBLIC_KEY, Authorization: `Bearer ${token}` }, cache: "no-store" });
+    const profiles = await profileResponse.json() as Array<{ role: string; is_active: boolean }>;
+    if (!profileResponse.ok || profiles[0]?.role !== "admin" || !profiles[0]?.is_active) return NextResponse.json({ error: "Active CRM admin permission required." }, { status: 403 });
+    const serviceHeaders = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
+    const id = new URL(request.url).searchParams.get("id");
+    const filter = id ? `&id=eq.${encodeURIComponent(id)}` : "";
+    const jobsResponse = await fetch(`${URL}/rest/v1/crm_translation_jobs?select=*&created_by=eq.${encodeURIComponent(user.id || "")}${filter}&order=created_at.desc&limit=10`, { headers: serviceHeaders, cache: "no-store" });
+    if (!jobsResponse.ok) throw new Error(await jobsResponse.text());
+    const jobs = await jobsResponse.json();
+    if (!id) return NextResponse.json({ jobs });
+    const itemsResponse = await fetch(`${URL}/rest/v1/crm_translation_job_items?select=id,entity_type,entity_id,label,locale,status,attempts,max_attempts,last_error,updated_at&job_id=eq.${encodeURIComponent(id)}&order=updated_at.desc&limit=1000`, { headers: serviceHeaders, cache: "no-store" });
+    if (!itemsResponse.ok) throw new Error(await itemsResponse.text());
+    return NextResponse.json({ job: jobs[0] || null, items: await itemsResponse.json() });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to read translation jobs." }, { status: 500 });
+  }
+}
