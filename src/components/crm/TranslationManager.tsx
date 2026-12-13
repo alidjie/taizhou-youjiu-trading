@@ -244,6 +244,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         const core=[...featured];
         for(const post of blogs){if(core.length>=10)break;if(!core.some(item=>item.id===post.id))core.push(post);}
         core.forEach(post=>sources.push({entity_type:"blog",entity_id:post.id,label:`Blog · ${post.title}`,source:{title:post.title,slug:post.slug,excerpt:post.excerpt,content:post.content,category:post.category,tags:post.tags,author:post.author,seo_title:post.seo_title,seo_description:post.seo_description}}));
+        Array.from(new Set(blogs.map(post=>String(post.category||"").trim()).filter(Boolean))).forEach(category=>sources.push({entity_type:"blog_category",entity_id:category,label:`Blog分类 · ${category}`,source:{name:category}}));
       }
       if(batchGroupsSelected.includes("faq")) {
         sources.push({entity_type:"site_content",entity_id:"faq.static.ui",label:"FAQ详情 · 固定界面文案",source:faqStaticCopy});
