@@ -7,7 +7,7 @@ export const maxDuration = 60;
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const MODEL = process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-flash-lite";
-const names: Record<string,string> = { fr:"French", de:"German", es:"Spanish", ar:"Arabic", ru:"Russian", pt:"Portuguese" };\nimport { getTranslationGlossary } from "../../../../lib/translation-glossary";
+const names: Record<string,string> = { fr:"French", de:"German", es:"Spanish", ar:"Arabic", ru:"Russian", pt:"Portuguese" };
 
 function structureIssues(source: unknown, target: unknown, path="$"): string[] {
   if (Array.isArray(source)) {
