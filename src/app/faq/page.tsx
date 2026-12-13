@@ -73,7 +73,7 @@ export default async function FAQPage() {
     <section className="max-w-6xl mx-auto px-5 md:px-8 py-14 md:py-20">
       <div className="flex flex-wrap justify-between items-end gap-4 mb-10"><div><div className="text-[10px] tracking-widest text-[#7ca51c] font-black">{text.support}</div><h2 className="text-2xl md:text-3xl font-black mt-2">{text.subheading}</h2></div><p className="text-xs text-slate-500">{items.length}</p></div>
       {items.length?<FAQContent items={items}/>:<div className="bg-white border border-slate-200 p-10 text-center"><h2 className="font-black text-xl">{text.empty}</h2><p className="text-sm text-slate-500 mt-3">{text.emptyBody}</p><a href="/inquiry" className="inline-flex mt-6 bg-[#101923] text-white px-6 py-3 text-xs font-bold">{text.contact}</a></div>}
-      <p className="max-w-4xl mx-auto text-[11px] text-slate-400 leading-6 mt-10" lang="en">Regulatory and certification information is general guidance, not legal advice or a certification statement. Requirements depend on the destination country, vehicle classification, product configuration and shipment date. Confirm current rules with the relevant authority and qualified local specialists before importing.</p>
+      <p className="max-w-4xl mx-auto text-[11px] text-slate-400 leading-6 mt-10" lang="en">{text.regulatoryNote}</p>
     </section>
   </main><Footer/></>;
 }
