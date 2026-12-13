@@ -158,14 +158,14 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
           <button type="button" onClick={clearFilters} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#a3e635]">{t.reset}</button>
         </div>
         <div className="space-y-5">
-          <SelectFilter label="Product category" type="category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder={t.allCategories} />
-          <SelectFilter label="Power" type="power" value={power} onChange={setPower} options={options.power} placeholder={t.anyPower} />
-          <SelectFilter label="Battery" type="battery" value={battery} onChange={setBattery} options={options.battery} placeholder={t.anyBattery} />
-          <SelectFilter label="Tire size" type="tire" value={tire} onChange={setTire} options={options.tire} placeholder={t.anyTire} />
-          <SelectFilter label="Max speed" type="speed" value={speed} onChange={setSpeed} options={options.speed} placeholder={t.anySpeed} />
-          <SelectFilter label="Range" type="range" value={range} onChange={setRange} options={options.range} placeholder={t.anyRange} />
+          <SelectFilter label={t.category} type="category" value={category} onChange={setCategory} options={categories.map(item => ({ value: item.id, label: item.name }))} placeholder={t.allCategories} />
+          <SelectFilter label={t.power} type="power" value={power} onChange={setPower} options={options.power} placeholder={t.anyPower} />
+          <SelectFilter label={t.battery} type="battery" value={battery} onChange={setBattery} options={options.battery} placeholder={t.anyBattery} />
+          <SelectFilter label={t.tireSize} type="tire" value={tire} onChange={setTire} options={options.tire} placeholder={t.anyTire} />
+          <SelectFilter label={t.maxSpeed} type="speed" value={speed} onChange={setSpeed} options={options.speed} placeholder={t.anySpeed} />
+          <SelectFilter label={t.range} type="range" value={range} onChange={setRange} options={options.range} placeholder={t.anyRange} />
         </div>
-        <div className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-500">Filter values are generated from the technical specifications of published CRM products.</div>
+        <div className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-500">{t.filterNote}</div>
 
         <div className="mt-6 border-t border-white/10 pt-5">
           <div className="mb-3 flex items-center justify-between gap-2">
