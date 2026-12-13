@@ -256,57 +256,17 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       const willPublish=uniqueSources.filter(item=>item.publish!==false).length*batchLocales.length;
       const willDraft=total-willPublish;
       if(!window.confirm(`本次任务将处理 ${uniqueSources.length} 项英文内容 × ${batchLocales.length} 种语言，共 ${total} 条翻译。通过校验的普通网站内容将直接发布；未发布的产品内容将保存为草稿（预计发布 ${willPublish} 条、保存草稿 ${willDraft} 条）。AI 调用可能产生模型费用。是否继续？`)) return;
-      setBatchProgress({done:0,total,current:"正在读取已有翻译状态"});
-      const existingResponse=await fetch(`${API}/rest/v1/site_translations?select=entity_type,entity_id,locale,source_content,status,is_human_edited&limit=10000`,{headers,cache:"no-store"});
-      if(!existingResponse.ok) throw new Error(await existingResponse.text());
-      const existing=await existingResponse.json() as Array<{entity_type:string;entity_id:string;locale:string;source_content:Record<string,unknown>;status:string;is_human_edited?:boolean}>;
-      const existingMap=new Map(existing.map(row=>[`${row.entity_type}:${row.entity_id}:${row.locale}`,row]));
-      let done=0, published=0, drafts=0, skipped=0, failed=0;
-      for(const targetLocale of batchLocales) {
-        for(const item of uniqueSources) {
-          if(batchStopRef.current) break;
-          const key=`${item.entity_type}:${item.entity_id}:${targetLocale}`;
-          const old=existingMap.get(key);
-          const expectedStatus=item.publish===false?"draft":"published";
-          if(old?.is_human_edited || (old?.status===expectedStatus && stableStringify(old.source_content)===stableStringify(item.source))) {
-            done++; skipped++;
-            setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}（已发布，跳过）`});
-            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"skipped",message:old?.is_human_edited?"人工修改版本已锁定，自动任务不会覆盖":"原文未变化，保留现有翻译状态"}]);
-            continue;
-          }
-          setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}`});
-          try {
-            const translationResponse=await fetch("/api/translations/translate",{
-              method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
-              body:JSON.stringify({locale:targetLocale,source:item.source})
-            });
-            const translation=await translationResponse.json();
-            if(!translationResponse.ok) throw new Error(translation.error||"AI 初译失败");
-            // Run a second localization QA/edit pass before persisting this language version.
-            const reviewResponse=await fetch("/api/translations/translate",{
-              method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
-              body:JSON.stringify({locale:targetLocale,source:item.source,translated:translation.translated,mode:"review"})
-            });
-            const review=await reviewResponse.json();
-            if(!reviewResponse.ok) throw new Error(review.error||"AI 翻译质量检查失败；该条内容未发布");
-            const saveResponse=await fetch(`${API}/rest/v1/site_translations?on_conflict=entity_type,entity_id,locale`,{
-              method:"POST",
-              headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
-              body:JSON.stringify({entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,translated_content:review.translated,status:expectedStatus,is_human_edited:false,translation_origin:"ai",human_edited_at:null,published_at:expectedStatus==="published"?new Date().toISOString():null,updated_at:new Date().toISOString()})
-            });
-            if(!saveResponse.ok) throw new Error(await saveResponse.text());
-            if(expectedStatus==="published") published++; else drafts++; existingMap.set(key,{entity_type:item.entity_type,entity_id:item.entity_id,locale:targetLocale,source_content:item.source,status:expectedStatus});
-            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:expectedStatus}]);
-          } catch(e) {
-            failed++;
-            setBatchResults(current=>[...current,{key,label:item.label,locale:targetLocale,status:"failed",message:e instanceof Error?e.message:"翻译失败"}]);
-          }
-          done++; setBatchProgress({done,total,current:`${item.label} · ${targetLocale.toUpperCase()}`});
-        }
-        if(batchStopRef.current) break;
-      }
-      await load(accessToken);
-      setBatchMessage(`批量任务结束：发布 ${published} 条，保存草稿 ${drafts} 条，跳过已完成 ${skipped} 条，失败 ${failed} 条。${batchGroupsSelected.includes("product")&&productContent.length===0?" 当前产品内容库没有可翻译记录。":""}${batchStopRef.current?" 已按要求停止，可再次运行续做。":""}`);
+      setBatchProgress({done:0,total,current:"正在将任务写入服务端队列"});
+      const response=await fetch("/api/translations/jobs",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
+        body:JSON.stringify({locales:batchLocales,items:uniqueSources.map(item=>({entity_type:item.entity_type,entity_id:item.entity_id,label:item.label,source_content:item.source,should_publish:item.publish!==false}))})
+      });
+      const result=await response.json();
+      if(!response.ok) throw new Error(result.error||"服务端任务创建失败");
+      setBatchProgress({done:0,total:result.total_items,current:"任务已进入服务端队列"});
+      setBatchMessage(`任务已提交至服务端：${result.total_items} 条翻译，任务编号 ${result.job_id}。现在可以关闭 CRM 页面；服务端会独立处理，失败项目会自动重试。人工修改过的译文会被保护，不会被自动覆盖。`);
+      setBatchResults([{key:result.job_id,label:"服务端翻译任务",locale:"ALL",status:"skipped",message:"已排队，关闭浏览器不影响执行"}]);
     } catch(e) {
       setError(e instanceof Error?e.message:"批量翻译任务失败。");
     } finally {
@@ -325,8 +285,8 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
     <section className="max-w-7xl mx-auto px-5 pt-7">
       <div className="bg-white border border-slate-200 p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><div className="text-[10px] tracking-widest text-[#7ca51c] font-black">BATCH AI LOCALIZATION</div><h2 className="text-xl font-black mt-1">批量 AI 翻译任务</h2><p className="text-xs text-slate-500 mt-2">以英文原文为唯一基准，逐条执行 AI 初译与第二轮 AI 质量检查/修订，通过结构和技术参数校验后自动保存并发布对应语言版本。每条记录独立管理；中断后再次运行可续做。</p></div>
-          <span className="text-[11px] px-3 py-2 bg-[#f3f7e9] text-[#526d1b]">Gemini · 逐条持久化 · 可续跑</span>
+          <div><div className="text-[10px] tracking-widest text-[#7ca51c] font-black">BATCH AI LOCALIZATION</div><h2 className="text-xl font-black mt-1">批量 AI 翻译任务</h2><p className="text-xs text-slate-500 mt-2">以英文原文为唯一基准，逐条执行 AI 初译与第二轮 AI 质量检查/修订，通过结构和技术参数校验后自动保存并发布对应语言版本。每条记录独立管理；提交后由服务端独立执行；浏览器关闭不会中断任务。</p></div>
+          <span className="text-[11px] px-3 py-2 bg-[#f3f7e9] text-[#526d1b]">服务端队列 · 自动重试 · 关闭页面不中断</span>
         </div>
         <div className="grid lg:grid-cols-2 gap-6 mt-5">
           <div><div className="text-xs font-bold mb-3">翻译内容范围</div><div className="grid sm:grid-cols-2 gap-2">{batchGroups.map(group=><label key={group.id} className="flex items-center gap-2 border border-slate-200 p-3 text-xs"><input type="checkbox" checked={batchGroupsSelected.includes(group.id)} disabled={batchRunning} onChange={()=>toggleBatchGroup(group.id)}/>{group.label}</label>)}</div></div>
@@ -335,7 +295,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         <div className="mt-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-2">{languages.filter(language=>language.enabled).map(language=>{const languageRows=rows.filter(row=>row.locale===language.id);const live=languageRows.filter(row=>row.status==="published").length;const drafts=languageRows.filter(row=>row.status!=="published").length;return <div key={language.id} className="border border-slate-200 px-3 py-2"><div className="text-[10px] font-black">{language.id.toUpperCase()}</div><div className="text-[10px] text-emerald-700 mt-1">已发布 {live}</div><div className="text-[10px] text-amber-700">草稿 {drafts}</div></div>;})}</div>
         <div className="flex flex-wrap items-center gap-3 mt-5">
           <button type="button" disabled={batchRunning||!batchLocales.length||!batchGroupsSelected.length} onClick={()=>void runBatch()} className="bg-[#A3E635] text-[#07111F] px-5 py-3 text-xs font-black disabled:opacity-40">{batchRunning?"批量翻译处理中…":"AI 翻译 + AI 检查 + 自动保存发布"}</button>
-          {batchRunning&&<button type="button" onClick={()=>{batchStopRef.current=true;setBatchMessage("正在完成当前单条翻译后停止…");}} className="border border-slate-300 px-5 py-3 text-xs font-bold">停止任务</button>}
+          {batchRunning&&<button type="button" onClick={()=>{batchStopRef.current=true;setBatchMessage("服务端任务已提交；请在任务管理中取消或暂停。");}} className="border border-slate-300 px-5 py-3 text-xs font-bold">停止任务</button>}
           <span className="text-xs text-slate-500">失败记录不会覆盖原有已发布版本；修正原因后再次运行即可重试。</span>
         </div>
         {(batchRunning||batchProgress.total>0)&&<div className="mt-5">
