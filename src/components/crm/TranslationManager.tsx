@@ -24,7 +24,7 @@ const batchGroups = [
   {id:"faq",label:"FAQ 问答（英文源内容）"}
 ] as const;
 type BatchGroup = typeof batchGroups[number]["id"];
-type BatchResult = {key:string;label:string;locale:string;status:"published"|"draft"|"skipped"|"failed";message?:string};
+type BatchResult = {key:string;label:string;locale:string;status:"published"|"draft"|"queued"|"skipped"|"failed";message?:string};
 type BatchSource = {entity_type:string;entity_id:string;label:string;source:Record<string,unknown>;publish?:boolean};
 type TranslationJobView = {job:{id:string;status:string;total_items:number;completed_items:number;failed_items:number;skipped_items:number};items:Array<{id:string;status:string;locale:string;label:string;last_error:string|null}>};
 
@@ -291,7 +291,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
       setActiveJob({job:{id:result.job_id,status:"queued",total_items:result.total_items,completed_items:0,failed_items:0,skipped_items:0},items:[]});
       setBatchProgress({done:0,total:result.total_items,current:"任务已进入服务端队列"});
       setBatchMessage(`任务已提交至服务端：${result.total_items} 条翻译，任务编号 ${result.job_id}。现在可以关闭 CRM 页面；服务端会独立处理，失败项目会自动重试。人工修改过的译文会被保护，不会被自动覆盖。`);
-      setBatchResults([{key:result.job_id,label:"服务端翻译任务",locale:"ALL",status:"skipped",message:"已排队，关闭浏览器不影响执行"}]);
+      setBatchResults([{key:result.job_id,label:"服务端翻译任务",locale:"ALL",status:"queued",message:"任务已排队，等待服务端 Worker 执行；关闭浏览器不影响执行"}]);
     } catch(e) {
       setError(e instanceof Error?e.message:"批量翻译任务失败。");
     } finally {
@@ -328,7 +328,7 @@ export default function TranslationManager({accessToken}:{accessToken:string}) {
         </div>}
         {batchMessage&&<p role="status" className="mt-4 p-3 bg-emerald-50 text-emerald-800 text-sm">{batchMessage}</p>}
         {activeJob?.job&&<div className="mt-4 border border-slate-200 p-3 text-xs"><div className="font-bold">服务端任务状态：{activeJob.job.status}</div><div className="mt-1 text-slate-600">任务编号：{activeJob.job.id}</div><div className="mt-1 text-slate-600">已完成 {activeJob.job.completed_items||0} / {activeJob.job.total_items||0} · 失败 {activeJob.job.failed_items||0} · 跳过 {activeJob.job.skipped_items||0}</div></div>}
-        {batchResults.length>0&&<div className="mt-4 border border-slate-200 max-h-64 overflow-auto"><div className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 bg-slate-50 text-[10px] font-bold sticky top-0"><span>内容</span><span>语言</span><span>状态</span></div>{batchResults.slice().reverse().map((result,index)=><div key={result.key+index} className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 border-t border-slate-100 text-[11px]"><span className="truncate" title={result.message}>{result.label}{result.message&&<span className="block text-red-600 whitespace-normal">{result.message}</span>}</span><span>{result.locale.toUpperCase()}</span><span className={result.status==="published"?"text-emerald-700":result.status==="draft"?"text-amber-700":result.status==="failed"?"text-red-600":"text-slate-500"}>{result.status==="published"?"已发布":result.status==="draft"?"草稿":result.status==="failed"?"失败":"跳过"}</span></div>)}</div>}
+        {batchResults.length>0&&<div className="mt-4 border border-slate-200 max-h-64 overflow-auto"><div className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 bg-slate-50 text-[10px] font-bold sticky top-0"><span>内容</span><span>语言</span><span>状态</span></div>{batchResults.slice().reverse().map((result,index)=><div key={result.key+index} className="grid grid-cols-[minmax(0,1fr)_65px_70px] gap-2 px-3 py-2 border-t border-slate-100 text-[11px]"><span className="truncate" title={result.message}>{result.label}{result.message&&<span className="block text-red-600 whitespace-normal">{result.message}</span>}</span><span>{result.locale.toUpperCase()}</span><span className={result.status==="published"?"text-emerald-700":result.status==="draft"?"text-amber-700":result.status==="failed"?"text-red-600":"text-slate-500"}>{result.status==="published"?"已发布":result.status==="draft"?"草稿":result.status==="failed"?"失败":result.status==="queued"?"排队中":"跳过"}</span></div>)}</div>}
       </div>
     </section>
     <div className="max-w-7xl mx-auto px-5 py-8 grid xl:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
