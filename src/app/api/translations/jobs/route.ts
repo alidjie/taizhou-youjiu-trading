@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+    const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     if (!token) return NextResponse.json({ error: "CRM session required." }, { status: 401 });
     const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: PUBLIC_KEY, Authorization: `Bearer ${token}` }, cache: "no-store" });
     if (!userResponse.ok) return NextResponse.json({ error: "CRM session expired." }, { status: 401 });
