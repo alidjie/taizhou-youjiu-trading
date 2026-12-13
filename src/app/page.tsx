@@ -70,7 +70,7 @@ export default async function Home() {
       <div className="container relative grid min-h-full items-center gap-8 lg:grid-cols-[minmax(230px,.85fr)_minmax(0,3.15fr)]">
         <div className="max-w-md">
           <div className="mb-4 flex items-center gap-3 text-[10px] font-black tracking-[.2em] text-[#a3e635]"><span className="h-px w-8 bg-[#a3e635]"/> {homeCopy.supplyEyebrow}</div>
-          <h2 id="supply-heading" className="text-3xl font-black italic leading-[1.04] tracking-tight md:text-[42px]">{homeCopy.supplyHeadline.split("\\n").map((line,index)=><span key={index}>{index>0&&<br/>}{line}</span>)}</h2>
+          <h2 id="supply-heading" className="text-3xl font-black italic leading-[1.04] tracking-tight md:text-[42px]">{homeCopy.supplyHeadline.split("\n").map((line,index)=><span key={index}>{index>0&&<br/>}{line}</span>)}</h2>
           <p className="mt-5 text-sm leading-7 text-slate-300">{homeCopy.supplyBody}</p>
           <Link href="/products" className="mt-6 inline-flex items-center gap-3 rounded-full border border-slate-400/60 px-5 py-3 text-[11px] font-bold text-white transition hover:border-[#a3e635] hover:bg-[#a3e635] hover:text-[#07111f]">{homeCopy.exploreAllProducts} <span className="text-base">→</span></Link>
           <div className="mt-8 border-t border-white/15 pt-5">
