@@ -45,9 +45,10 @@ export default async function FAQDetailPage({ params }: Props) {
   const locale = await getLocale();
   const source = await getPublishedFAQ(slug, "en");
   if (!source) notFound();
-  const [item, availableLocales] = await Promise.all([
+  const [item, availableLocales, uiCopy] = await Promise.all([
     applyTranslation(locale, "faq", source.id, source),
-    getPublishedTranslationLocales("faq", source.id)
+    getPublishedTranslationLocales("faq", source.id),
+    applyTranslation(locale, "site_content", "faq.static.ui", faqStaticCopy)
   ]);
   const isFallback = locale !== "en" && !availableLocales.includes(locale);
   const schema = {
