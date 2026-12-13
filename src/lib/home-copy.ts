@@ -24,7 +24,7 @@ export const homeStaticCopy = {
     range: "Range per charge",
     anyRange: "Any range",
     batteryType: "Battery type",
-    anyBattery: "Any battery type",
+    anyBatteryType: "Any battery type",
     tireSize: "Tire size",
     anyTireSize: "Any tire size",
     targetPrice: "Target price range (USD)",
@@ -61,5 +61,15 @@ export const homeStaticCopy = {
   promiseBody: "We bring together electric mobility products, essential components and export coordination to help our partners move forward with confidence.",
   ctaEyebrow: "LET'S BUILD YOUR MARKET",
   ctaHeadline: "Looking for a reliable mobility supply partner?",
+  promiseBody: "We bring together electric mobility products, essential components and export coordination to help partners develop their markets with confidence.",
+  storyLink: "DISCOVER OUR STORY",
+  principles: [
+    ["01 / CUSTOMER FIRST", "Solutions shaped around local markets and real buyer requirements."],
+    ["02 / ENGINEERED MOBILITY", "Vehicles, motors and components considered as one ecosystem."],
+    ["03 / BUILT TO LAST", "A focus on dependable products and long-term working relationships."],
+    ["04 / GLOBAL PARTNERSHIP", "Practical OEM, sourcing and export support for international buyers."]
+  ],
+  ctaBody: "Tell us your target market, product range and sourcing requirements.",
+  quickInquiry: "Quick Inquiry",
   ctaButton: "Send Your Inquiry"
 } as const;
