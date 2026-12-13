@@ -52,8 +52,8 @@ export default async function Home() {
     Promise.all(productCategories.map(category => applyTranslation(locale, "category", category.id, category)))
   ]);
   const hero = { ...fallbackHero, ...heroContent };
-  const homeCopy = { ...homeStaticCopy, ...staticCopy, selector: { ...homeStaticCopy.selector, ...(staticCopy.selector || {}) }, ...whyContent };
-  const cta = { eyebrow: "LET&apos;S BUILD YOUR MARKET", headline: homeCopy.ctaHeadline, primary_label: homeCopy.ctaButton, primary_href: "/inquiry", ...ctaContent };
+  const homeCopy = { ...homeStaticCopy, ...staticCopy, selector: { ...homeStaticCopy.selector, ...(staticCopy.selector || {}) }, whyEyebrow: whyContent.eyebrow || staticCopy.whyEyebrow || homeStaticCopy.whyEyebrow, whyTitle: whyContent.headline || staticCopy.whyTitle || homeStaticCopy.whyTitle, whyBody: whyContent.body || staticCopy.whyBody || homeStaticCopy.whyBody };
+  const cta = { eyebrow: "{homeCopy.ctaEyebrow}", headline: homeCopy.ctaHeadline, primary_label: homeCopy.ctaButton, primary_href: "/inquiry", ...ctaContent };
   return <><Header/><main className="home-scroll-main">
     <section className="home-snap-section home-intro-section">
     <section className="hero"><Image src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=2200&q=85" alt="" fill priority quality={75} sizes="100vw" className="hero-media object-cover object-[center_55%]" /><div className="container hero-grid"><div className="max-w-[650px] py-20">
@@ -103,22 +103,22 @@ export default async function Home() {
           <div className="rounded-2xl border border-white/10 bg-[#101e30]/80 p-6 md:p-7">
             <div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">{homeCopy.promiseEyebrow}</div>
             <div className="mt-3 text-2xl font-black italic md:text-3xl">{homeCopy.promiseHeadline.split("\\n").map((line,index)=><span key={index}>{index>0&&<br/>}{line}</span>)}</div>
-            <p className="mt-4 text-sm leading-6 text-slate-300">We bring together electric mobility products, essential components and export coordination to help partners develop their markets with confidence.</p>
-            <Link href="/about" className="mt-5 inline-flex items-center gap-2 text-xs font-extrabold tracking-widest text-[#a3e635] hover:text-white">DISCOVER OUR STORY <span>↗</span></Link>
+            <p className="mt-4 text-sm leading-6 text-slate-300">{homeCopy.promiseBody}</p>
+            <Link href="/about" className="mt-5 inline-flex items-center gap-2 text-xs font-extrabold tracking-widest text-[#a3e635] hover:text-white">{homeCopy.storyLink} <span>↗</span></Link>
           </div>
         </div>
         <div className="grid gap-4 border-y border-white/10 py-5 sm:grid-cols-2 lg:grid-cols-4">
-          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">01 / CUSTOMER FIRST</div><p className="mt-2 text-sm leading-5 text-slate-300">Solutions shaped around local markets and real buyer requirements.</p></div>
-          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">02 / ENGINEERED MOBILITY</div><p className="mt-2 text-sm leading-5 text-slate-300">Vehicles, motors and components considered as one ecosystem.</p></div>
-          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">03 / BUILT TO LAST</div><p className="mt-2 text-sm leading-5 text-slate-300">A focus on dependable products and long-term working relationships.</p></div>
-          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">04 / GLOBAL PARTNERSHIP</div><p className="mt-2 text-sm leading-5 text-slate-300">Practical OEM, sourcing and export support for international buyers.</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">{homeCopy.principles[0][0]}</div><p className="mt-2 text-sm leading-5 text-slate-300">{homeCopy.principles[0][1]}</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">{homeCopy.principles[1][0]}</div><p className="mt-2 text-sm leading-5 text-slate-300">{homeCopy.principles[1][1]}</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">{homeCopy.principles[2][0]}</div><p className="mt-2 text-sm leading-5 text-slate-300">{homeCopy.principles[2][1]}</p></div>
+          <div><div className="text-[10px] font-black tracking-[.18em] text-[#a3e635]">{homeCopy.principles[3][0]}</div><p className="mt-2 text-sm leading-5 text-slate-300">{homeCopy.principles[3][1]}</p></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-6 rounded-xl border border-[#a3e635]/25 bg-[#a3e635]/[.06] p-5 md:px-7">
-          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">LET&apos;S BUILD YOUR MARKET</div><h3 className="mt-2 text-2xl font-black md:text-3xl">Looking for a reliable mobility supply partner?</h3><p className="mt-2 text-sm text-slate-300">Tell us your target market, product range and sourcing requirements.</p></div>
-          <Link href={cta.primary_href||"/inquiry"} className="btn-primary shrink-0">{cta.primary_label||"Send Your Inquiry"} ↗</Link>
+          <div><div className="text-[10px] font-black tracking-[.2em] text-[#a3e635]">LET&apos;S BUILD YOUR MARKET</div><h3 className="mt-2 text-2xl font-black md:text-3xl">{homeCopy.ctaHeadline}</h3><p className="mt-2 text-sm text-slate-300">{homeCopy.ctaBody}</p></div>
+          <Link href={cta.primary_href||"/inquiry"} className="btn-primary shrink-0">{homeCopy.ctaButton} ↗</Link>
         </div>
       </div>
     </section>
     <section className="home-snap-section home-footer-section"><Footer/></section>
-  </main><Link href="/inquiry" className="floating-quote btn-primary">Quick Inquiry ↗</Link></>;
+  </main><Link href="/inquiry" className="floating-quote btn-primary">{homeCopy.quickInquiry} ↗</Link></>;
 }
