@@ -1,0 +1,43 @@
+name: Translation Worker CI
+
+on:
+  push:
+    branches:
+      - feat/full-site-multilingual-ai
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/app/api/translations/**"
+      - "src/components/crm/TranslationManager.tsx"
+      - "src/lib/i18n.ts"
+      - "supabase/migrations/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/translation-worker-ci.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+      GEMINI_API_KEY: ci-placeholder
+      RESEND_API_KEY: re_ci_placeholder
+      RESEND_FROM_EMAIL: YOUJIU CI <ci@example.com>
+      TRACK_ORDER_SESSION_SECRET: ci-placeholder-session-secret
+      TRACK_ORDER_TOKEN_SECRET: ci-placeholder-token-secret
+      TRANSLATION_WORKER_SECRET: ci-placeholder-worker-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: TypeScript validation
+        run: npx tsc --noEmit
+      - name: Production build validation
+        run: npm run build
