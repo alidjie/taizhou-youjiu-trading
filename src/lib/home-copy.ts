@@ -61,7 +61,6 @@ export const homeStaticCopy = {
   promiseBody: "We bring together electric mobility products, essential components and export coordination to help our partners move forward with confidence.",
   ctaEyebrow: "LET'S BUILD YOUR MARKET",
   ctaHeadline: "Looking for a reliable mobility supply partner?",
-  promiseBody: "We bring together electric mobility products, essential components and export coordination to help partners develop their markets with confidence.",
   storyLink: "DISCOVER OUR STORY",
   principles: [
     ["01 / CUSTOMER FIRST", "Solutions shaped around local markets and real buyer requirements."],
