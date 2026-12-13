@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getTranslationGlossary } from "../../../../lib/translation-glossary";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
