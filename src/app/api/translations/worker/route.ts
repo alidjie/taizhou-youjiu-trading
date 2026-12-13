@@ -92,4 +92,6 @@ async function handleWorker(request:NextRequest) {
     return NextResponse.json({error:error instanceof Error?error.message:"Worker failed.",processed,failed,skipped},{status:500});
   }
 }
-\nexport async function POST(request:NextRequest) { return handleWorker(request); }\nexport async function GET(request:NextRequest) { return handleWorker(request); }\n
+
+export async function POST(request:NextRequest) { return handleWorker(request); }
+export async function GET(request:NextRequest) { return handleWorker(request); }
