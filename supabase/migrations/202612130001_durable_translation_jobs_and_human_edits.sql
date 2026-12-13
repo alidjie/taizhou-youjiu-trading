@@ -115,3 +115,42 @@ $$;
 
 revoke all on function public.claim_translation_job_item(uuid) from public, anon, authenticated;
 grant execute on function public.claim_translation_job_item(uuid) to service_role;
+
+
+-- Recompute durable job counters from item rows; called by each worker batch.
+create or replace function public.refresh_translation_job_totals()
+returns void
+language sql
+security invoker
+set search_path = public
+as $$
+  with totals as (
+    select
+      job_id,
+      count(*)::integer as total_items,
+      count(*) filter (where status in ('published','draft','skipped','failed'))::integer as completed_items,
+      count(*) filter (where status = 'failed')::integer as failed_items,
+      count(*) filter (where status = 'skipped')::integer as skipped_items,
+      count(*) filter (where status in ('queued','retry','processing'))::integer as pending_items
+    from public.crm_translation_job_items
+    group by job_id
+  )
+  update public.crm_translation_jobs j
+  set total_items = t.total_items,
+      completed_items = t.completed_items,
+      failed_items = t.failed_items,
+      skipped_items = t.skipped_items,
+      status = case
+        when t.pending_items > 0 then 'processing'
+        when t.failed_items > 0 then 'completed_with_errors'
+        else 'completed'
+      end,
+      started_at = coalesce(j.started_at, now()),
+      finished_at = case when t.pending_items = 0 then now() else null end,
+      updated_at = now()
+  from totals t
+  where j.id = t.job_id;
+$$;
+
+revoke all on function public.refresh_translation_job_totals() from public, anon, authenticated;
+grant execute on function public.refresh_translation_job_totals() to service_role;
