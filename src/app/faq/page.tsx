@@ -3,7 +3,7 @@ import Header from "../../components/Header";
 import Footer from "../../components/Footer";
 import FAQContent from "../../components/FAQContent";
 import { getPublishedFAQs } from "../../lib/cms";
-import { getLocale, SUPPORTED_LOCALES } from "../../lib/i18n";
+import { applyTranslation, getLocale, getPublishedTranslationLocales, SUPPORTED_LOCALES } from "../../lib/i18n";
 
 const siteUrl = "https://www.almcp.com";
 const copy: Record<string, {title:string;description:string;eyebrow:string;heading:string;intro:string;support:string;subheading:string;empty:string;emptyBody:string;contact:string;fallback:string}> = {
@@ -20,12 +20,17 @@ const copy: Record<string, {title:string;description:string;eyebrow:string;headi
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const text = copy[locale] || copy.en;
-  const localized = await getPublishedFAQs(locale);
-  const isFallback = locale !== "en" && localized.length === 0;
+  const englishItems = await getPublishedFAQs("en");
+  const availability = await Promise.all(englishItems.map(async item => ({
+    id: item.id,
+    locales: await getPublishedTranslationLocales("faq", item.id)
+  })));
+  const isFallback = locale !== "en" && availability.some(item => !item.locales.includes(locale));
   const path = locale === "en" || isFallback ? "/faq" : `/${locale}/faq`;
-  const languages: Record<string,string> = { en: `${siteUrl}/faq` };
-  const availability = await Promise.all(SUPPORTED_LOCALES.filter(code=>code!=="en").map(async code=>({code,items:await getPublishedFAQs(code)})));
-  for (const item of availability) if (item.items.length) languages[item.code] = `${siteUrl}/${item.code}/faq`;
+  const languages: Record<string,string> = { en: `${siteUrl}/faq`, "x-default": `${siteUrl}/faq` };
+  for (const code of SUPPORTED_LOCALES.filter(value => value !== "en")) {
+    if (availability.length && availability.every(item => item.locales.includes(code))) languages[code] = `${siteUrl}/${code}/faq`;
+  }
   return {
     title: text.title,
     description: text.description,
@@ -38,9 +43,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function FAQPage() {
   const locale = await getLocale();
   const text = copy[locale] || copy.en;
-  const localizedItems = await getPublishedFAQs(locale);
-  const isFallback = locale !== "en" && localizedItems.length === 0;
-  const items = isFallback ? await getPublishedFAQs("en") : localizedItems;
+  const englishItems = await getPublishedFAQs("en");
+  const localizedRows = await Promise.all(englishItems.map(async item => {
+    const [translated, availableLocales] = await Promise.all([
+      applyTranslation(locale, "faq", item.id, item),
+      getPublishedTranslationLocales("faq", item.id)
+    ]);
+    return { item: translated, isFallback: locale !== "en" && !availableLocales.includes(locale) };
+  }));
+  const items = localizedRows.map(row => row.item);
+  const isFallback = localizedRows.some(row => row.isFallback);
   const faqSchema = {
     "@context":"https://schema.org",
     "@type":"FAQPage",
