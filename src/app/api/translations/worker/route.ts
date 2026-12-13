@@ -57,8 +57,9 @@ async function processItem(item: TranslationJobItem) {
   }
   const glossary = getTranslationGlossary(item.locale);
   const instruction = "You are the senior YOUJIU localization editor. Translate all reader-facing values into "+names[item.locale]+". Preserve JSON keys, object structure, array order and length. Preserve all numbers, URLs, email addresses, model codes, SKUs, product names, units and trade abbreviations exactly. Use professional B2B electric mobility and export trade terminology. For Arabic use Modern Standard Arabic. "+(glossary ? "Apply this YOUJIU glossary consistently: "+glossary : "")+" Return only a valid JSON object.";
-  const apiKey=process.env.GEMINI_API_KEY;
-  if(!apiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  const configuredApiKey=process.env.GEMINI_API_KEY;
+  if(!configuredApiKey) throw new Error("GEMINI_API_KEY is not configured.");
+  const apiKey:string=configuredApiKey;
   async function ask(payload:unknown, mode:string) {
     const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:instruction+" Mode: "+mode}]},contents:[{role:"user",parts:[{text:JSON.stringify(payload)}]}],generationConfig:{responseMimeType:"application/json",temperature:0.1}}),cache:"no-store"});
     const data=await response.json() as { error?:{message?:string}; candidates?:Array<{content?:{parts?:Array<{text?:string}>}}> };
