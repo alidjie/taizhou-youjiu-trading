@@ -31,13 +31,13 @@ function structureIssues(source: unknown, target: unknown, path="$"): string[] {
 }
 const protectedTokenPattern = /https?:\/\/[^\s"'<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b\d+(?:[.,]\d+)?\b|\b(?:CKD|SKD|OEM|ODM|BLDC|BMS|VIN|HS\s?Code|FOB|CIF|EXW|FCA|CFR|CPT|CIP|DAP|DPU|DDP|MOQ|TT|L\/C|UN38\.3|MSDS|IEC|ISO\s?\d{4,5})\b|\b[A-Z]{2,}[A-Z0-9-]*\d+[A-Z0-9-]*\b/gi;
 function collectProtectedTokens(value:unknown, out=new Set<string>()):Set<string>{
-  if(typeof value==="string"){for(const match of value.matchAll(protectedTokenPattern))out.add(match[0]);}
+  if(typeof value==="string"){for(const match of value.matchAll(protectedTokenPattern)){const token=match[0].replace(/[.,;:!?)}\\]]+$/g,"");if(token)out.add(token);}}
   else if(Array.isArray(value))value.forEach(item=>collectProtectedTokens(item,out));
   else if(value&&typeof value==="object")Object.values(value as Record<string,unknown>).forEach(item=>collectProtectedTokens(item,out));
   return out;
 }
 function protectedFieldIssues(source:unknown,target:unknown,path="$",field=""):string[]{
-  const immutable=new Set(["id","slug","model_code","category","product_categories","type","image","hero_image","gallery","button_url","video_url","image_url","url"]);
+  const immutable=new Set(["id","slug","model_code","product_categories","type","image","hero_image","gallery","button_url","video_url","image_url","url"]);
   if(immutable.has(field)&&JSON.stringify(source)!==JSON.stringify(target))return [path+": immutable field changed"];
   if(Array.isArray(source)&&Array.isArray(target))return source.flatMap((v,i)=>protectedFieldIssues(v,target[i],path+"["+i+"]",field));
   if(source&&typeof source==="object"&&target&&typeof target==="object"&&!Array.isArray(target))return Object.keys(source as object).flatMap(k=>protectedFieldIssues((source as Record<string,unknown>)[k],(target as Record<string,unknown>)[k],path+"."+k,k));
