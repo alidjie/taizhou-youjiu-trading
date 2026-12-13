@@ -43,7 +43,8 @@ async function db(path:string, init:RequestInit={}) {
   if(!response.ok) throw new Error(text || "Supabase request failed");
   return text ? JSON.parse(text) : null;
 }
-type TranslationJobItem = { id:string; job_id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; should_publish:boolean; attempts:number; max_attempts:number };\nasync function failItem(item: TranslationJobItem, message: string) {
+type TranslationJobItem = { id:string; job_id:string; entity_type:string; entity_id:string; locale:string; source_content:Record<string,unknown>; should_publish:boolean; attempts:number; max_attempts:number };
+async function failItem(item: TranslationJobItem, message: string) {
   const terminal=item.attempts>=item.max_attempts;
   const delay=Math.min(60, Math.pow(2,item.attempts)*2);
   await db("crm_translation_job_items?id=eq."+item.id,{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({status:terminal?"failed":"retry",last_error:message.slice(0,3000),available_at:new Date(Date.now()+delay*60000).toISOString(),locked_at:null,updated_at:new Date().toISOString(),...(terminal?{finished_at:new Date().toISOString()}:{})})});
