@@ -63,6 +63,6 @@ export default async function ProductDetailPage({ params }: PageProps) {
       {certifications.length > 0 && <div className="mt-8"><h3 className="font-black text-lg mb-3">{uiCopy.documents}</h3><div className="flex flex-wrap gap-2">{certifications.map((cert,index)=><span key={index} className="text-xs border border-slate-300 px-3 py-2">{cert}</span>)}</div></div>}
       <div className="bg-[#101923] text-white p-7 mt-10"><div className="eyebrow !text-[#b8ed36] mb-3">{uiCopy.enquiryEyebrow}</div><h3 className="text-2xl font-black">{uiCopy.enquiryTitle}</h3><p className="text-sm text-slate-300 leading-6 mt-3">{uiCopy.enquiryBody}</p><Link href={`/inquiry?category=${category}&product=${encodeURIComponent(product.name)}`} className="btn-primary mt-6">{uiCopy.requestQuote} ↗</Link></div>
     </div></section>
-    <ProductMarketingSections blocks={product.marketing_blocks}/>
+    <ProductMarketingSections blocks={product.marketing_blocks} copy={uiCopy}/>
   </main><Footer/></>;
 }
