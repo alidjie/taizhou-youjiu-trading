@@ -12,6 +12,14 @@ alter table public.site_translations
   add constraint site_translations_translation_origin_check
   check (translation_origin in ('ai', 'human'));
 
+-- Preserve every pre-existing translation during rollout; historical authorship cannot be
+-- reliably inferred, so legacy rows are treated as protected from automatic replacement.
+update public.site_translations
+set is_human_edited = true,
+    translation_origin = 'human',
+    human_edited_at = coalesce(human_edited_at, updated_at, now())
+where is_human_edited = false;
+
 -- Only the six requested target languages are supported; English remains the source.
 alter table public.site_translations
   drop constraint if exists site_translations_locale_check;
