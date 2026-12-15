@@ -11,7 +11,6 @@ const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_pub
 
 const labels: Record<string, {nav:Record<string,string>;quote:string;mainNav:string;open:string;close:string}> = {
   en:{nav:{"/":"Home","/products":"Products","/blog":"Blog","/faq":"FAQ","/about":"Track Order","/contact":"Contact","/inquiry":"Get a Quote"},quote:"Request a Quote",mainNav:"Main navigation",open:"Open navigation menu",close:"Close navigation menu"},
-  zh:{nav:{"/":"首页","/products":"产品","/blog":"行业资讯","/faq":"常见问题","/about":"订单查询","/contact":"联系我们","/inquiry":"获取报价"},quote:"立即询价",mainNav:"主导航",open:"打开导航菜单",close:"关闭导航菜单"},
   fr:{nav:{"/":"Accueil","/products":"Produits","/blog":"Actualités","/faq":"FAQ","/about":"Suivi de commande","/contact":"Contact","/inquiry":"Demander un devis"},quote:"Demander un devis",mainNav:"Navigation principale",open:"Ouvrir le menu",close:"Fermer le menu"},
   de:{nav:{"/":"Startseite","/products":"Produkte","/blog":"Branchenwissen","/faq":"FAQ","/about":"Bestellung verfolgen","/contact":"Kontakt","/inquiry":"Angebot anfordern"},quote:"Angebot anfordern",mainNav:"Hauptnavigation",open:"Menü öffnen",close:"Menü schließen"},
   es:{nav:{"/":"Inicio","/products":"Productos","/blog":"Blog","/faq":"Preguntas frecuentes","/about":"Seguimiento del pedido","/contact":"Contacto","/inquiry":"Solicitar cotización"},quote:"Solicitar cotización",mainNav:"Navegación principal",open:"Abrir menú",close:"Cerrar menú"},
