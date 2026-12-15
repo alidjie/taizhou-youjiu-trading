@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { companyInfo, productCategories } from "../data/company";
+import SocialLinks from "./SocialLinks";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -30,7 +31,7 @@ export default function Footer() {
   const text = {...baseText,...aiCopy,categories:{...baseText.categories,...(aiCopy?.categories||{})}};
   return <footer className="bg-[#101923] text-white pt-16 pb-8" dir={locale==="ar"?"rtl":"ltr"}>
     <div className="container grid md:grid-cols-4 gap-10 pb-14">
-      <div className="md:col-span-2"><div className="text-2xl font-black tracking-[.16em]">YOUJIU</div><p className="text-slate-400 text-sm leading-7 max-w-md mt-5">{text.description}</p><p className="text-slate-500 text-xs mt-6">{companyInfo.address}</p></div>
+      <div className="md:col-span-2"><div className="text-2xl font-black tracking-[.16em]">YOUJIU</div><p className="text-slate-400 text-sm leading-7 max-w-md mt-5">{text.description}</p><p className="text-slate-500 text-xs mt-6">{companyInfo.address}</p><SocialLinks variant="footer" /></div>
       <div><h3 className="text-xs tracking-[.18em] font-bold mb-5">{text.products}</h3><ul className="space-y-3">{productCategories.map(c=><li key={c.id}><Link className="text-sm text-slate-400 hover:text-[#b8ed36]" href={`/products/${c.id}`}>{text.categories[c.id]||c.name}</Link></li>)}</ul></div>
       <div><h3 className="text-xs tracking-[.18em] font-bold mb-5">{text.contact}</h3><p className="text-sm text-slate-400 mb-3">{text.sales}</p><a className="text-sm text-[#b8ed36]" href={`mailto:${companyInfo.email}`}>{companyInfo.email}</a><p className="text-xs text-slate-500 mt-5">{text.inquiry}</p></div>
     </div>
