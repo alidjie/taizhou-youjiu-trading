@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 // Chinese (zh) and Urdu (ur, Pakistan) are intentionally not offered.
 const options = [["en","EN"],["fr","FR"],["de","DE"],["es","ES"],["ar","AR"],["ru","RU"],["pt","PT"]];
 const supportedLocales = new Set(options.map(([value]) => value));
-const localeRegex = /^\\/(en|fr|de|es|ar|ru|pt)(?=\\/|$)/i;
+const localeRegex = /^\/(en|fr|de|es|ar|ru|pt)(?=\/|$)/i;
 
 export default function LanguageSwitcher() {
   const pathname = usePathname() || "/";
