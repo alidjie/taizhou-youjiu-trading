@@ -54,7 +54,7 @@ function validate(payload: Payload): string[] {
   if (typeof payload.excerpt !== "string" || payload.excerpt.trim().length < 70) errors.push("excerpt must be at least 70 characters");
   const content = typeof payload.content === "string" ? payload.content : "";
   if (wordCount(content) < 250) errors.push("content must contain at least 250 English words");
-  if ((content.match(/^##\\s+.+$/gm) || []).length < 2) errors.push("content must contain at least two H2 headings");
+  if ((content.match(/^##\s+.+$/gm) || []).length < 2) errors.push("content must contain at least two H2 headings");
   if (typeof payload.seo_title !== "string" || payload.seo_title.trim().length < 10 || payload.seo_title.trim().length > 70) errors.push("seo_title must be 10-70 characters");
   if (typeof payload.seo_description !== "string" || payload.seo_description.trim().length < 70 || payload.seo_description.trim().length > 170) errors.push("seo_description must be 70-170 characters");
   if (typeof payload.image_alt !== "string" || !payload.image_alt.trim()) errors.push("image_alt is required");
