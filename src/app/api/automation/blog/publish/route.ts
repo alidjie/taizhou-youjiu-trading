@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
     const imageCheck = await fetch(publicUrl, { method: "HEAD", cache: "no-store" });
     if (!imageCheck.ok) throw new Error("Uploaded image public URL failed verification (HTTP " + imageCheck.status + ").");
 
-    const mediaResponse = await supabaseRest("crm_media_assets?select=id", {
+    const mediaResponse = await supabaseRest("crm_media_assets?select=id,object_key,public_url,alt_text,image_title,caption,description,seo_keywords,tags,file_size,collection,image_role,optimization_status,seo_review_status", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
@@ -229,15 +229,48 @@ export async function POST(request: NextRequest) {
       }),
     });
     if (!mediaResponse.ok) throw new Error("Media asset registration failed: " + (await mediaResponse.text()).slice(0, 350));
-    const mediaRows = await mediaResponse.json() as Array<{ id: string }>;
-    assetId = mediaRows[0]?.id || null;
-    if (!assetId) throw new Error("Media asset registration returned no ID.");
+    const mediaRows = await mediaResponse.json() as Array<{
+      id: string;
+      object_key: string;
+      public_url: string;
+      alt_text: string | null;
+      image_title: string | null;
+      caption: string | null;
+      description: string | null;
+      seo_keywords: string[];
+      tags: string[];
+      file_size: number;
+      collection: string;
+      image_role: string;
+      optimization_status: string;
+      seo_review_status: string;
+    }>;
+    const media = mediaRows[0];
+    assetId = media?.id || null;
+    if (
+      !assetId ||
+      media.object_key !== objectKey ||
+      media.public_url !== publicUrl ||
+      media.alt_text !== payload.image_alt.trim().slice(0, 300) ||
+      media.image_title !== (payload.image_title || payload.title).trim().slice(0, 160) ||
+      media.caption !== (payload.image_caption || payload.excerpt).trim().slice(0, 300) ||
+      media.description !== (payload.image_description || payload.excerpt).trim().slice(0, 1000) ||
+      JSON.stringify(media.seo_keywords) !== JSON.stringify(payload.seo_keywords || payload.tags || []) ||
+      JSON.stringify(media.tags) !== JSON.stringify(payload.tags || []) ||
+      media.file_size !== image.length ||
+      media.collection !== "content" ||
+      media.image_role !== "blog-cover" ||
+      media.optimization_status !== "optimized" ||
+      media.seo_review_status !== "needs_review"
+    ) {
+      throw new Error("Media asset write verification did not match the submitted metadata.");
+    }
 
     const now = new Date().toISOString();
     const status = payload.publish === true ? "published" : "draft";
     const newBlogId = randomUUID();
     blogId = newBlogId;
-    const blogResponse = await supabaseRest("blog_posts?select=id,slug,status,published_at,image,cover_image", {
+    const blogResponse = await supabaseRest("blog_posts?select=id,slug,title,excerpt,content,status,published_at,image,cover_image,seo_title,seo_description", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
@@ -264,10 +297,35 @@ export async function POST(request: NextRequest) {
       }),
     });
     if (!blogResponse.ok) throw new Error("Blog database write failed: " + (await blogResponse.text()).slice(0, 500));
-    const rows = await blogResponse.json() as Array<{ id: string; slug: string; status: string; published_at: string | null; image: string; cover_image: string }>;
+    const rows = await blogResponse.json() as Array<{
+      id: string;
+      slug: string;
+      title: string;
+      excerpt: string;
+      content: string;
+      status: string;
+      published_at: string | null;
+      image: string;
+      cover_image: string;
+      seo_title: string;
+      seo_description: string;
+    }>;
     const post = rows[0];
-    if (!post?.id || post.status !== status || post.image !== publicUrl || post.cover_image !== publicUrl) {
-      throw new Error("Blog write verification did not match the submitted record.");
+    if (
+      !post?.id ||
+      post.slug !== payload.slug ||
+      post.title !== payload.title.trim() ||
+      post.excerpt !== payload.excerpt.trim() ||
+      post.content !== payload.content ||
+      post.status !== status ||
+      post.image !== publicUrl ||
+      post.cover_image !== publicUrl ||
+      post.seo_title !== payload.seo_title.trim() ||
+      post.seo_description !== payload.seo_description.trim() ||
+      (status === "published" && !post.published_at) ||
+      (status === "draft" && post.published_at !== null)
+    ) {
+      throw new Error("Blog write verification did not match the submitted article fields.");
     }
     if (status === "published") {
       auditAttempted = true;
