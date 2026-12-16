@@ -184,6 +184,7 @@ export async function POST(request: NextRequest) {
   let objectUploaded = false;
   let assetId: string | null = null;
   let blogId: string | null = null;
+  let auditAttempted = false;
   try {
     const uploaded = await r2Request("PUT", objectKey, image, "image/webp");
     if (!uploaded.ok) throw new Error("R2 upload failed with HTTP " + uploaded.status + ": " + (await uploaded.text()).slice(0, 250));
@@ -221,11 +222,13 @@ export async function POST(request: NextRequest) {
 
     const now = new Date().toISOString();
     const status = payload.publish === true ? "published" : "draft";
+    const newBlogId = randomUUID();
+    blogId = newBlogId;
     const blogResponse = await supabaseRest("blog_posts?select=id,slug,status,published_at,image,cover_image", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
-        id: randomUUID(),
+        id: newBlogId,
         slug: payload.slug,
         title: payload.title.trim(),
         excerpt: payload.excerpt.trim(),
@@ -253,9 +256,8 @@ export async function POST(request: NextRequest) {
     if (!post?.id || post.status !== status || post.image !== publicUrl || post.cover_image !== publicUrl) {
       throw new Error("Blog write verification did not match the submitted record.");
     }
-    blogId = post.id;
-
     if (status === "published") {
+      auditAttempted = true;
       const logResponse = await supabaseRest("cms_publication_logs", {
         method: "POST",
         body: JSON.stringify({
@@ -279,18 +281,51 @@ export async function POST(request: NextRequest) {
       publication: status,
     }, { status: 201 });
   } catch (error) {
+    let rollbackComplete = true;
+    const rollbackErrors: string[] = [];
+    if (auditAttempted && blogId) {
+      const response = await supabaseRest(
+        "cms_publication_logs?content_type=eq.blog&content_id=eq." + encodeURIComponent(blogId),
+        { method: "DELETE" },
+      ).catch(() => null);
+      if (!response?.ok) {
+        rollbackComplete = false;
+        rollbackErrors.push("publication log cleanup failed");
+      }
+    }
     if (blogId) {
-      await supabaseRest("blog_posts?id=eq." + encodeURIComponent(blogId), { method: "DELETE" }).catch(() => undefined);
+      const response = await supabaseRest(
+        "blog_posts?id=eq." + encodeURIComponent(blogId),
+        { method: "DELETE" },
+      ).catch(() => null);
+      if (!response?.ok) {
+        rollbackComplete = false;
+        rollbackErrors.push("Blog record cleanup failed");
+      }
     }
     if (assetId) {
-      await supabaseRest("crm_media_assets?id=eq." + encodeURIComponent(assetId), { method: "DELETE" }).catch(() => undefined);
+      const response = await supabaseRest(
+        "crm_media_assets?id=eq." + encodeURIComponent(assetId),
+        { method: "DELETE" },
+      ).catch(() => null);
+      if (!response?.ok) {
+        rollbackComplete = false;
+        rollbackErrors.push("media asset cleanup failed");
+      }
     }
     if (objectUploaded) {
-      await r2Request("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => undefined);
+      const response = await r2Request(
+        "DELETE", objectKey, Buffer.alloc(0), "application/octet-stream",
+      ).catch(() => null);
+      if (!response?.ok) {
+        rollbackComplete = false;
+        rollbackErrors.push("R2 object cleanup failed");
+      }
     }
     return NextResponse.json({
       error: error instanceof Error ? error.message : "Blog automation publish failed.",
-      rolled_back: true,
+      rolled_back: rollbackComplete,
+      rollback_errors: rollbackErrors,
     }, { status: 502 });
   }
 }
