@@ -95,19 +95,27 @@ function parseArticle(raw: string): Article {
 async function generateCover(prompt: string) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY is not configured.");
-  const response = await fetch("https://api.openai.com/v1/images/generations", {
-    method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: "1536x1024", quality: "medium", output_format: "webp", output_compression: 48, n: 1 }),
-    cache: "no-store", signal: AbortSignal.timeout(180000)
-  });
-  const data = await response.json() as { error?: { message?: string }; data?: Array<{ b64_json?: string }> };
-  if (!response.ok) throw new Error(data.error?.message || "OpenAI image generation failed.");
-  const encoded = data.data?.[0]?.b64_json;
-  if (!encoded) throw new Error("Image generation returned no image bytes.");
-  const image = Buffer.from(encoded, "base64");
-  if (image.length > MAX_IMAGE_BYTES) throw new Error("Generated WebP exceeds the 200 KB content-image limit (" + image.length + " bytes).");
-  if (image.length < 16 || image.toString("ascii", 8, 12) !== "WEBP") throw new Error("Generated cover is not a valid WebP image.");
-  return image;
+  const variants = [
+    { size: "1536x1024", compression: 35 },
+    { size: "1024x1024", compression: 10 }
+  ];
+  let lastSize = 0;
+  for (const variant of variants) {
+    const response = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: variant.size, quality: "medium", output_format: "webp", output_compression: variant.compression, n: 1 }),
+      cache: "no-store", signal: AbortSignal.timeout(180000)
+    });
+    const data = await response.json() as { error?: { message?: string }; data?: Array<{ b64_json?: string }> };
+    if (!response.ok) throw new Error(data.error?.message || "OpenAI image generation failed.");
+    const encoded = data.data?.[0]?.b64_json;
+    if (!encoded) throw new Error("Image generation returned no image bytes.");
+    const image = Buffer.from(encoded, "base64");
+    lastSize = image.length;
+    if (image.length < 16 || image.toString("ascii", 8, 12) !== "WEBP") throw new Error("Generated cover is not a valid WebP image.");
+    if (image.length <= MAX_IMAGE_BYTES) return image;
+  }
+  throw new Error("Generated WebP remains above the 200 KB content-image limit after compression (" + lastSize + " bytes).");
 }
 
 export async function POST(request: NextRequest) {
