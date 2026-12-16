@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
       media.caption !== (payload.image_caption || payload.excerpt).trim().slice(0, 300) ||
       media.description !== (payload.image_description || payload.excerpt).trim().slice(0, 1000) ||
       JSON.stringify(media.seo_keywords) !== JSON.stringify(payload.seo_keywords || payload.tags || []) ||
-      JSON.stringify(media.tags) !== JSON.stringify(payload.tags || []) ||
+      JSON.stringify(media.tags || []) !== JSON.stringify(payload.tags || []) ||
       media.file_size !== image.length ||
       media.collection !== "content" ||
       media.image_role !== "blog-cover" ||
