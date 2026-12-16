@@ -134,7 +134,11 @@ export async function POST(request: NextRequest) {
 
   let payload: Payload;
   try {
-    payload = await request.json() as Payload;
+    const rawBody = await request.text();
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Request body exceeds 2 MB." }, { status: 413 });
+    }
+    payload = JSON.parse(rawBody) as Payload;
   } catch {
     return NextResponse.json({ error: "Request must be valid JSON." }, { status: 400 });
   }
