@@ -1,0 +1,179 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const MAX_IMAGE_BYTES = 200 * 1024;
+const GEMINI_MODEL = process.env.BLOG_RESEARCH_MODEL || "gemini-2.5-flash";
+const IMAGE_MODEL = process.env.BLOG_IMAGE_MODEL || "gpt-image-2.5-flare";
+
+type Article = {
+  title: string; slug: string; excerpt: string; content: string;
+  seo_title: string; seo_description: string; category: string;
+  tags: string[]; image_prompt: string; image_alt: string;
+  image_title: string; image_caption: string; image_description: string;
+  seo_keywords: string[];
+};
+
+const sha256 = (v: Buffer | string) => createHash("sha256").update(v).digest("hex");
+const hmac = (k: Buffer | string, v: string) => createHmac("sha256", k).update(v).digest();
+const hex = (v: Buffer) => v.toString("hex");
+
+function matchesSecret(provided: string, expected: string) {
+  const a = Buffer.from(provided), b = Buffer.from(expected);
+  return a.length > 0 && a.length === b.length && timingSafeEqual(a, b);
+}
+function signingKey(secret: string, date: string) {
+  return hmac(hmac(hmac(hmac("AWS4" + secret, date), "auto"), "s3"), "aws4_request");
+}
+function signedHeaders(method: string, url: URL, body: Buffer, type: string, access: string, secret: string) {
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const date = amzDate.slice(0, 8), hash = sha256(body);
+  const canonicalHeaders = "content-type:" + type + "\n" + "host:" + url.host + "\n" +
+    "x-amz-content-sha256:" + hash + "\n" + "x-amz-date:" + amzDate + "\n";
+  const signed = "content-type;host;x-amz-content-sha256;x-amz-date";
+  const canonical = [method, url.pathname, url.searchParams.toString(), canonicalHeaders, signed, hash].join("\n");
+  const scope = date + "/auto/s3/aws4_request";
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(Buffer.from(canonical))].join("\n");
+  return {
+    Authorization: "AWS4-HMAC-SHA256 Credential=" + access + "/" + scope + ", SignedHeaders=" + signed + ", Signature=" + hex(hmac(signingKey(secret, date), stringToSign)),
+    "Content-Type": type, "x-amz-content-sha256": hash, "x-amz-date": amzDate
+  };
+}
+async function r2(method: "PUT" | "DELETE", key: string, body: Buffer, type: string) {
+  const account = process.env.R2_ACCOUNT_ID, bucket = process.env.R2_BUCKET_NAME || "youjiu-media";
+  const access = process.env.R2_ACCESS_KEY_ID, secret = process.env.R2_SECRET_ACCESS_KEY;
+  if (!account || !access || !secret) throw new Error("R2 credentials are not configured.");
+  const endpoint = (process.env.R2_ENDPOINT || "https://" + account + ".r2.cloudflarestorage.com").replace(/\/$/, "");
+  const url = new URL(endpoint + "/" + bucket + "/" + key.split("/").map(encodeURIComponent).join("/"));
+  return fetch(url, { method, headers: signedHeaders(method, url, body, type, access, secret), ...(method === "PUT" ? { body } : {}), cache: "no-store" });
+}
+async function db(path: string, init: RequestInit = {}) {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
+    ...init, headers: { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY, "Content-Type": "application/json", ...(init.headers || {}) }, cache: "no-store"
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error("Supabase request failed (" + response.status + "): " + body.slice(0, 500));
+  return body ? JSON.parse(body) : null;
+}
+async function gemini(prompt: string, useSearch = false) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("GEMINI_API_KEY is not configured.");
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent?key=" + encodeURIComponent(key), {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      ...(useSearch ? { tools: [{ google_search: {} }] } : {}),
+      ...(useSearch ? {} : { generationConfig: { responseMimeType: "application/json", temperature: 0.35 } })
+    }), cache: "no-store", signal: AbortSignal.timeout(110000)
+  });
+  const data = await response.json() as { error?: { message?: string }; candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } }> };
+  if (!response.ok) throw new Error(data.error?.message || "Gemini request failed.");
+  const candidate = data.candidates?.[0];
+  const text = candidate?.content?.parts?.map(p => p.text || "").join("").trim() || "";
+  if (!text) throw new Error("Gemini returned an empty response.");
+  return { text, sources: (candidate?.groundingMetadata?.groundingChunks || []).flatMap(x => x.web?.uri ? [{ title: x.web.title || x.web.uri, url: x.web.uri }] : []) };
+}
+function wordCount(text: string) { return (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length; }
+function parseArticle(raw: string): Article {
+  const value = JSON.parse(raw) as Article;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("AI article output is not a JSON object.");
+  const required: Array<keyof Article> = ["title","slug","excerpt","content","seo_title","seo_description","category","tags","image_prompt","image_alt","image_title","image_caption","image_description","seo_keywords"];
+  for (const field of required) if (value[field] === undefined || value[field] === null) throw new Error("AI article missing field: " + field);
+  value.slug = String(value.slug).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
+  if (value.title.length < 12 || !value.slug || value.excerpt.length < 70 || wordCount(value.content) < 250 ||
+      (value.content.match(/^##\s+.+$/gm) || []).length < 2 || value.seo_title.length < 10 || value.seo_title.length > 70 ||
+      value.seo_description.length < 70 || value.seo_description.length > 170 || !value.image_alt.trim() ||
+      !Array.isArray(value.tags) || value.tags.length > 12 || !Array.isArray(value.seo_keywords) || value.seo_keywords.length > 12) {
+    throw new Error("Generated article failed YOUJIU content/SEO validation.");
+  }
+  return value;
+}
+async function generateCover(prompt: string) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) throw new Error("OPENAI_API_KEY is not configured.");
+  const response = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: "1536x1024", quality: "medium", output_format: "webp", output_compression: 48, n: 1 }),
+    cache: "no-store", signal: AbortSignal.timeout(180000)
+  });
+  const data = await response.json() as { error?: { message?: string }; data?: Array<{ b64_json?: string }> };
+  if (!response.ok) throw new Error(data.error?.message || "OpenAI image generation failed.");
+  const encoded = data.data?.[0]?.b64_json;
+  if (!encoded) throw new Error("Image generation returned no image bytes.");
+  const image = Buffer.from(encoded, "base64");
+  if (image.length > MAX_IMAGE_BYTES) throw new Error("Generated WebP exceeds the 200 KB content-image limit (" + image.length + " bytes).");
+  if (image.length < 16 || image.toString("ascii", 8, 12) !== "WEBP") throw new Error("Generated cover is not a valid WebP image.");
+  return image;
+}
+
+export async function POST(request: NextRequest) {
+  const expected = process.env.BLOG_GENERATION_SECRET;
+  const authorization = request.headers.get("authorization") || "";
+  const supplied = authorization.replace(/^Bearer\s+/i, "").trim();
+  if (!expected || !matchesSecret(supplied, expected)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!SUPABASE_URL || !SERVICE_KEY || !process.env.GEMINI_API_KEY || !process.env.OPENAI_API_KEY) {
+    return NextResponse.json({ error: "Blog AI generation environment is incomplete." }, { status: 503 });
+  }
+
+  let objectKey = "", mediaId = "";
+  try {
+    const recent = await db("blog_posts?select=title,slug&order=created_at.desc&limit=12") as Array<{ title: string; slug: string }>;
+    const recentTitles = recent.map(x => x.title + " [" + x.slug + "]").join("\n");
+    const research = await gemini(
+      "Research current, verifiable developments relevant to YOUJIU's B2B export audience: electric motorcycles, electric scooters, e-motorcycle CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and import/compliance opportunities in Africa, Pakistan and selected export markets. Focus on developments from the last 90 days where possible. Return concise factual findings, dates, numeric evidence only when sourced, and source titles plus URLs. Avoid speculation. Recent published article titles to avoid duplicating: " + recentTitles,
+      true
+    );
+    const drafting = await gemini(
+      "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
+      "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
+      "\n\nRecently published titles to avoid:\n" + recentTitles +
+      "\n\nReturn ONLY valid JSON with keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with at least 250 English words, at least two H2 headings, useful practical detail, and a final Sources section containing 3-8 clickable markdown links chosen from supplied sources. Include a concise comparison/checklist table where it adds value. seo_title 10-70 chars; seo_description 70-170 chars; excerpt at least 70 chars; tags and seo_keywords arrays max 12. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
+    );
+    const article = parseArticle(drafting.text);
+    const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
+    if (duplicate.length) throw new Error("Generated slug already exists; duplicate article rejected.");
+
+    const image = await generateCover(article.image_prompt);
+    const date = new Date().toISOString().slice(0, 10);
+    objectKey = "content/blog/" + date + "/" + randomUUID() + ".webp";
+    const uploaded = await r2("PUT", objectKey, image, "image/webp");
+    if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
+    const publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
+    const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (!check.ok) throw new Error("R2 public image verification failed (" + check.status + ").");
+
+    const media = await db("crm_media_assets?select=id", {
+      method: "POST", headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        object_key: objectKey, public_url: publicUrl, original_name: article.slug + ".webp",
+        mime_type: "image/webp", file_size: image.length, collection: "content", source: "ai-generated",
+        uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
+        image_title: article.image_title, caption: article.image_caption, description: article.image_description,
+        seo_keywords: article.seo_keywords, image_role: "blog-cover", optimization_status: "optimized"
+      })
+    }) as Array<{ id: string }>;
+    mediaId = media?.[0]?.id || "";
+    if (!mediaId) throw new Error("R2 image uploaded but CRM media registration returned no ID.");
+
+    const postId = "blog-" + date.replace(/-/g, "") + "-" + randomUUID().slice(0, 8);
+    const saved = await db("blog_posts?select=id,slug,title,status,cover_image", {
+      method: "POST", headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        id: postId, slug: article.slug, title: article.title, excerpt: article.excerpt, content: article.content,
+        image: publicUrl, cover_image: publicUrl, author: "YOUJIU Editorial Team", date,
+        category: article.category, tags: article.tags, status: "draft", featured: false,
+        seo_title: article.seo_title, seo_description: article.seo_description
+      })
+    }) as Array<{ id: string; slug: string; title: string; status: string; cover_image: string }>;
+    if (!saved?.[0]) throw new Error("Blog draft insert returned no record.");
+    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId, image_bytes: image.length, research_sources: research.sources.length }, { status: 201 });
+  } catch (error) {
+    if (mediaId) await db("crm_media_assets?id=eq." + encodeURIComponent(mediaId), { method: "DELETE" }).catch(() => null);
+    if (objectKey) await r2("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => null);
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Blog generation failed." }, { status: 500 });
+  }
+}
