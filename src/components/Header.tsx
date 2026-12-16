@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { navigationMenu } from "../data/company";
 import LanguageSwitcher from "./LanguageSwitcher";
+import SocialLinks from "./SocialLinks";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -40,6 +41,7 @@ export default function Header() {
           {navigationMenu.map(item => <Link key={item.name} href={item.href}>{text.nav[item.href] || item.name}</Link>)}
         </nav>
         <div className="site-header-actions">
+          <SocialLinks variant="header" />
           <LanguageSwitcher />
           <Link href="/inquiry" className="header-quote-link">{text.quote} <span aria-hidden="true">↗</span></Link>
           <button type="button" className={`mobile-menu-toggle ${menuOpen ? "is-open" : ""}`} aria-label={menuOpen ? text.close : text.open} aria-expanded={menuOpen} aria-controls="mobile-primary-navigation" onClick={() => setMenuOpen(open => !open)}>
