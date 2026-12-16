@@ -7,7 +7,7 @@ export const maxDuration = 300;
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const MAX_IMAGE_BYTES = 200 * 1024;
-const GEMINI_MODEL = process.env.BLOG_RESEARCH_MODEL || process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-flash-lite";
+const TEXT_MODEL = process.env.BLOG_TEXT_MODEL || "gpt-6.3-astra";
 const IMAGE_MODEL = process.env.BLOG_IMAGE_MODEL || "gpt-image-2.5-flare";
 
 type Article = {
@@ -59,23 +59,61 @@ async function db(path: string, init: RequestInit = {}) {
   if (!response.ok) throw new Error("Supabase request failed (" + response.status + "): " + body.slice(0, 500));
   return body ? JSON.parse(body) : null;
 }
-async function gemini(prompt: string, useSearch = false) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY is not configured.");
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent?key=" + encodeURIComponent(key), {
-    method: "POST", headers: { "Content-Type": "application/json" },
+async function openaiText(prompt: string, useSearch = false, maxOutputTokens = 6000) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) throw new Error("OPENAI_API_KEY is not configured.");
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      ...(useSearch ? { tools: [{ google_search: {} }] } : {}),
-      ...(useSearch ? {} : { generationConfig: { responseMimeType: "application/json", temperature: 0.35 } })
-    }), cache: "no-store", signal: AbortSignal.timeout(110000)
+      model: TEXT_MODEL,
+      input: prompt,
+      max_output_tokens: maxOutputTokens,
+      ...(useSearch ? {
+        reasoning: { effort: "low" },
+        tools: [{ type: "web_search", search_context_size: "high" }],
+        tool_choice: "required",
+        include: ["web_search_call.action.sources"]
+      } : {})
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(150000)
   });
-  const data = await response.json() as { error?: { message?: string }; candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } }> };
-  if (!response.ok) throw new Error(data.error?.message || "Gemini request failed.");
-  const candidate = data.candidates?.[0];
-  const text = candidate?.content?.parts?.map(p => p.text || "").join("").trim() || "";
-  if (!text) throw new Error("Gemini returned an empty response.");
-  return { text, sources: (candidate?.groundingMetadata?.groundingChunks || []).flatMap(x => x.web?.uri ? [{ title: x.web.title || x.web.uri, url: x.web.uri }] : []) };
+  const data = await response.json() as {
+    error?: { message?: string };
+    output?: Array<{
+      type?: string;
+      content?: Array<{
+        type?: string; text?: string;
+        annotations?: Array<{ type?: string; url?: string; title?: string }>;
+      }>;
+      action?: { sources?: Array<{ url?: string; title?: string }> };
+    }>;
+  };
+  if (!response.ok) throw new Error(data.error?.message || "OpenAI Responses API request failed.");
+  const output = data.output || [];
+  const text = output
+    .filter(item => item.type === "message")
+    .flatMap(item => item.content || [])
+    .filter(part => part.type === "output_text")
+    .map(part => part.text || "")
+    .join("\n")
+    .trim();
+  if (!text) throw new Error("OpenAI returned an empty text response.");
+  const sources = new Map<string, { title: string; url: string }>();
+  for (const item of output) {
+    for (const source of item.action?.sources || []) {
+      if (source.url) sources.set(source.url, { title: source.title || source.url, url: source.url });
+    }
+    for (const part of item.content || []) {
+      for (const annotation of part.annotations || []) {
+        if (annotation.type === "url_citation" && annotation.url) {
+          sources.set(annotation.url, { title: annotation.title || annotation.url, url: annotation.url });
+        }
+      }
+    }
+  }
+  return { text, sources: Array.from(sources.values()) };
 }
 function wordCount(text: string) { return (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length; }
 function parseArticle(raw: string): Article {
@@ -131,11 +169,11 @@ export async function POST(request: NextRequest) {
   try {
     const recent = await db("blog_posts?select=title,slug&order=created_at.desc&limit=12") as Array<{ title: string; slug: string }>;
     const recentTitles = recent.map(x => x.title + " [" + x.slug + "]").join("\n");
-    const research = await gemini(
+    const research = await openaiText(
       "Research current, verifiable developments relevant to YOUJIU's B2B export audience: electric motorcycles, electric scooters, e-motorcycle CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and import/compliance opportunities in Africa, Pakistan and selected export markets. Focus on developments from the last 90 days where possible. Return concise factual findings, dates, numeric evidence only when sourced, and source titles plus URLs. Avoid speculation. Recent published article titles to avoid duplicating: " + recentTitles,
       true
     );
-    const drafting = await gemini(
+    const drafting = await openaiText(
       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
