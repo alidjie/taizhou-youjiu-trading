@@ -58,7 +58,7 @@ function validate(payload: Payload): string[] {
   if (typeof payload.seo_title !== "string" || payload.seo_title.trim().length < 10 || payload.seo_title.trim().length > 70) errors.push("seo_title must be 10-70 characters");
   if (typeof payload.seo_description !== "string" || payload.seo_description.trim().length < 70 || payload.seo_description.trim().length > 170) errors.push("seo_description must be 70-170 characters");
   if (typeof payload.image_alt !== "string" || !payload.image_alt.trim()) errors.push("image_alt is required");
-  if (!Array.isArray(payload.tags) || payload.tags.length > 12 || payload.tags.some(tag => typeof tag !== "string" || tag.length > 80)) errors.push("tags must be an array of at most 12 strings, each no longer than 80 characters");
+  if (payload.tags !== undefined && (!Array.isArray(payload.tags) || payload.tags.length > 12 || payload.tags.some(tag => typeof tag !== "string" || tag.length > 80))) errors.push("tags must be an array of at most 12 strings, each no longer than 80 characters");
   if (payload.category !== undefined && (typeof payload.category !== "string" || payload.category.length > 80)) errors.push("category must be a string of at most 80 characters");
   if (payload.author !== undefined && (typeof payload.author !== "string" || payload.author.length > 120)) errors.push("author must be a string of at most 120 characters");
   if (payload.publish !== undefined && typeof payload.publish !== "boolean") errors.push("publish must be a boolean");
