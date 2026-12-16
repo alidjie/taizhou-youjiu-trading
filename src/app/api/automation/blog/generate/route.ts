@@ -7,7 +7,7 @@ export const maxDuration = 300;
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const MAX_IMAGE_BYTES = 200 * 1024;
-const GEMINI_MODEL = process.env.BLOG_RESEARCH_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.BLOG_RESEARCH_MODEL || process.env.GEMINI_TRANSLATION_MODEL || "gemini-3.5-flash-lite";
 const IMAGE_MODEL = process.env.BLOG_IMAGE_MODEL || "gpt-image-2.5-flare";
 
 type Article = {
