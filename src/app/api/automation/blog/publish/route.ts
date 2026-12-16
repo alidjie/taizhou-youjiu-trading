@@ -48,18 +48,23 @@ function wordCount(value: string) {
 
 function validate(payload: Payload): string[] {
   const errors: string[] = [];
-  if (!payload.title?.trim() || payload.title.trim().length < 12) errors.push("title must be at least 12 characters");
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(payload.slug || "")) errors.push("slug format is invalid");
-  if ((payload.excerpt || "").trim().length < 70) errors.push("excerpt must be at least 70 characters");
-  if ((payload.content || "").trim().length === 0 || wordCount(payload.content) < 250) errors.push("content must contain at least 250 English words");
-  if ((payload.content.match(/^##\s+.+$/gm) || []).length < 2) errors.push("content must contain at least two H2 headings");
-  if ((payload.seo_title || "").trim().length < 10 || payload.seo_title.trim().length > 70) errors.push("seo_title must be 10-70 characters");
-  if ((payload.seo_description || "").trim().length < 70 || payload.seo_description.trim().length > 170) errors.push("seo_description must be 70-170 characters");
-  if (!payload.image_alt?.trim()) errors.push("image_alt is required");
-  if (!Array.isArray(payload.tags) || payload.tags.length > 12) errors.push("tags must be an array with at most 12 entries");
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return ["request body must be a JSON object"];
+  if (typeof payload.title !== "string" || payload.title.trim().length < 12) errors.push("title must be at least 12 characters");
+  if (typeof payload.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(payload.slug)) errors.push("slug format is invalid");
+  if (typeof payload.excerpt !== "string" || payload.excerpt.trim().length < 70) errors.push("excerpt must be at least 70 characters");
+  const content = typeof payload.content === "string" ? payload.content : "";
+  if (wordCount(content) < 250) errors.push("content must contain at least 250 English words");
+  if ((content.match(/^##\\s+.+$/gm) || []).length < 2) errors.push("content must contain at least two H2 headings");
+  if (typeof payload.seo_title !== "string" || payload.seo_title.trim().length < 10 || payload.seo_title.trim().length > 70) errors.push("seo_title must be 10-70 characters");
+  if (typeof payload.seo_description !== "string" || payload.seo_description.trim().length < 70 || payload.seo_description.trim().length > 170) errors.push("seo_description must be 70-170 characters");
+  if (typeof payload.image_alt !== "string" || !payload.image_alt.trim()) errors.push("image_alt is required");
+  if (!Array.isArray(payload.tags) || payload.tags.length > 12 || payload.tags.some(tag => typeof tag !== "string" || tag.length > 80)) errors.push("tags must be an array of at most 12 strings, each no longer than 80 characters");
+  if (payload.category !== undefined && (typeof payload.category !== "string" || payload.category.length > 80)) errors.push("category must be a string of at most 80 characters");
+  if (payload.author !== undefined && (typeof payload.author !== "string" || payload.author.length > 120)) errors.push("author must be a string of at most 120 characters");
+  if (payload.publish !== undefined && typeof payload.publish !== "boolean") errors.push("publish must be a boolean");
+  if (typeof payload.image_base64 !== "string" || payload.image_base64.length > 280000) errors.push("image_base64 is required and must fit the 200 KB image limit");
   return errors;
 }
-
 function signingKey(secret: string, date: string) {
   const dateKey = hmac("AWS4" + secret, date);
   const regionKey = hmac(dateKey, "auto");
@@ -134,10 +139,21 @@ export async function POST(request: NextRequest) {
 
   let payload: Payload;
   try {
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-      return NextResponse.json({ error: "Request body exceeds 2 MB." }, { status: 413 });
+    const reader = request.body?.getReader();
+    if (!reader) return NextResponse.json({ error: "Request body is required." }, { status: 400 });
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return NextResponse.json({ error: "Request body exceeds 2 MB." }, { status: 413 });
+      }
+      chunks.push(value);
     }
+    const rawBody = Buffer.concat(chunks.map(chunk => Buffer.from(chunk))).toString("utf8");
     payload = JSON.parse(rawBody) as Payload;
   } catch {
     return NextResponse.json({ error: "Request must be valid JSON." }, { status: 400 });
