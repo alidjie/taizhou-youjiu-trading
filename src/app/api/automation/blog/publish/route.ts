@@ -167,6 +167,7 @@ export async function POST(request: NextRequest) {
   const objectKey = "content/blog/" + new Date().toISOString().slice(0, 10) + "/" + randomUUID() + ".webp";
   let objectUploaded = false;
   let assetId: string | null = null;
+  let blogId: string | null = null;
   try {
     const uploaded = await r2Request("PUT", objectKey, image, "image/webp");
     if (!uploaded.ok) throw new Error("R2 upload failed with HTTP " + uploaded.status + ": " + (await uploaded.text()).slice(0, 250));
@@ -203,7 +204,7 @@ export async function POST(request: NextRequest) {
     if (!assetId) throw new Error("Media asset registration returned no ID.");
 
     const now = new Date().toISOString();
-    const status = payload.publish === false ? "draft" : "published";
+    const status = payload.publish === true ? "published" : "draft";
     const blogResponse = await supabaseRest("blog_posts?select=id,slug,status,published_at,image,cover_image", {
       method: "POST",
       headers: { Prefer: "return=representation" },
@@ -236,6 +237,23 @@ export async function POST(request: NextRequest) {
     if (!post?.id || post.status !== status || post.image !== publicUrl || post.cover_image !== publicUrl) {
       throw new Error("Blog write verification did not match the submitted record.");
     }
+    blogId = post.id;
+
+    if (status === "published") {
+      const logResponse = await supabaseRest("cms_publication_logs", {
+        method: "POST",
+        body: JSON.stringify({
+          content_type: "blog",
+          content_id: post.id,
+          content_title: payload.title.trim(),
+          scheduled_at: null,
+          result: "published",
+          attempt: 1,
+          error_message: null,
+        }),
+      });
+      if (!logResponse.ok) throw new Error("Blog publication audit log failed: " + (await logResponse.text()).slice(0, 350));
+    }
 
     return NextResponse.json({
       success: true,
@@ -245,6 +263,9 @@ export async function POST(request: NextRequest) {
       publication: status,
     }, { status: 201 });
   } catch (error) {
+    if (blogId) {
+      await supabaseRest("blog_posts?id=eq." + encodeURIComponent(blogId), { method: "DELETE" }).catch(() => undefined);
+    }
     if (assetId) {
       await supabaseRest("crm_media_assets?id=eq." + encodeURIComponent(assetId), { method: "DELETE" }).catch(() => undefined);
     }
