@@ -18,6 +18,10 @@ type Payload = {
   seo_description: string;
   category?: string;
   tags?: string[];
+  image_title?: string;
+  image_caption?: string;
+  image_description?: string;
+  seo_keywords?: string[];
   author?: string;
   image_base64: string;
   image_alt: string;
@@ -59,6 +63,11 @@ function validate(payload: Payload): string[] {
   if (typeof payload.seo_description !== "string" || payload.seo_description.trim().length < 70 || payload.seo_description.trim().length > 170) errors.push("seo_description must be 70-170 characters");
   if (typeof payload.image_alt !== "string" || !payload.image_alt.trim()) errors.push("image_alt is required");
   if (payload.tags !== undefined && (!Array.isArray(payload.tags) || payload.tags.length > 12 || payload.tags.some(tag => typeof tag !== "string" || tag.length > 80))) errors.push("tags must be an array of at most 12 strings, each no longer than 80 characters");
+  for (const [field, max] of [["image_title", 160], ["image_caption", 300], ["image_description", 1000]] as const) {
+    const value = payload[field];
+    if (value !== undefined && (typeof value !== "string" || value.length > max)) errors.push(field + " must be a string of at most " + max + " characters");
+  }
+  if (payload.seo_keywords !== undefined && (!Array.isArray(payload.seo_keywords) || payload.seo_keywords.length > 12 || payload.seo_keywords.some(keyword => typeof keyword !== "string" || keyword.length > 80))) errors.push("seo_keywords must be an array of at most 12 strings, each no longer than 80 characters");
   if (payload.category !== undefined && (typeof payload.category !== "string" || payload.category.length > 80)) errors.push("category must be a string of at most 80 characters");
   if (payload.author !== undefined && (typeof payload.author !== "string" || payload.author.length > 120)) errors.push("author must be a string of at most 120 characters");
   if (payload.publish !== undefined && typeof payload.publish !== "boolean") errors.push("publish must be a boolean");
@@ -204,6 +213,10 @@ export async function POST(request: NextRequest) {
         public_url: publicUrl,
         original_name: payload.slug + "-cover.webp",
         alt_text: payload.image_alt.trim().slice(0, 300),
+        image_title: (payload.image_title || payload.title).trim().slice(0, 160),
+        caption: (payload.image_caption || payload.excerpt).trim().slice(0, 300),
+        description: (payload.image_description || payload.excerpt).trim().slice(0, 1000),
+        seo_keywords: payload.seo_keywords || payload.tags || [],
         mime_type: "image/webp",
         file_size: image.length,
         collection: "content",
