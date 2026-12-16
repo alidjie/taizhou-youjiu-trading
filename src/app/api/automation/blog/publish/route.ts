@@ -369,20 +369,30 @@ export async function POST(request: NextRequest) {
         "blog_posts?id=eq." + encodeURIComponent(blogId),
         { method: "DELETE" },
       ).catch(() => null);
-      if (!response?.ok) {
+      const verify = await supabaseRest(
+        "blog_posts?select=id&id=eq." + encodeURIComponent(blogId) + "&limit=1",
+      ).catch(() => null);
+      const remaining = verify?.ok ? await verify.json().catch(() => null) : null;
+      if (!response?.ok || !Array.isArray(remaining) || remaining.length > 0) {
         rollbackComplete = false;
-        rollbackErrors.push("Blog record cleanup failed");
+        rollbackErrors.push("Blog record cleanup failed or could not be verified");
       }
     }
-    if (assetId) {
-      const response = await supabaseRest(
-        "crm_media_assets?id=eq." + encodeURIComponent(assetId),
-        { method: "DELETE" },
-      ).catch(() => null);
-      if (!response?.ok) {
-        rollbackComplete = false;
-        rollbackErrors.push("media asset cleanup failed");
-      }
+    // object_key is unique and remains available even if the INSERT response was lost.
+    const mediaFilter = assetId
+      ? "id=eq." + encodeURIComponent(assetId)
+      : "object_key=eq." + encodeURIComponent(objectKey);
+    const mediaDelete = await supabaseRest(
+      "crm_media_assets?" + mediaFilter,
+      { method: "DELETE" },
+    ).catch(() => null);
+    const mediaVerify = await supabaseRest(
+      "crm_media_assets?select=id&object_key=eq." + encodeURIComponent(objectKey) + "&limit=1",
+    ).catch(() => null);
+    const remainingMedia = mediaVerify?.ok ? await mediaVerify.json().catch(() => null) : null;
+    if (!mediaDelete?.ok || !Array.isArray(remainingMedia) || remainingMedia.length > 0) {
+      rollbackComplete = false;
+      rollbackErrors.push("media asset cleanup failed or could not be verified");
     }
     if (objectUploaded) {
       const response = await r2Request(
