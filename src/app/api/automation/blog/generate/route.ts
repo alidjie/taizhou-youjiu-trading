@@ -77,7 +77,7 @@ async function openaiText(prompt: string, useSearch = false, maxOutputTokens = 6
       } : {})
     }),
     cache: "no-store",
-    signal: AbortSignal.timeout(150000)
+    signal: AbortSignal.timeout(75000)
   });
   const data = await response.json() as {
     error?: { message?: string };
@@ -142,7 +142,7 @@ async function generateCover(prompt: string) {
     const response = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: variant.size, quality: "medium", output_format: "webp", output_compression: variant.compression, n: 1 }),
-      cache: "no-store", signal: AbortSignal.timeout(180000)
+      cache: "no-store", signal: AbortSignal.timeout(90000)
     });
     const data = await response.json() as { error?: { message?: string }; data?: Array<{ b64_json?: string }> };
     if (!response.ok) throw new Error(data.error?.message || "OpenAI image generation failed.");
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
   const authorization = request.headers.get("authorization") || "";
   const supplied = authorization.replace(/^Bearer\s+/i, "").trim();
   if (!expected || !matchesSecret(supplied, expected)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!SUPABASE_URL || !SERVICE_KEY || !process.env.GEMINI_API_KEY || !process.env.OPENAI_API_KEY) {
+  if (!SUPABASE_URL || !SERVICE_KEY || !process.env.OPENAI_API_KEY) {
     return NextResponse.json({ error: "Blog AI generation environment is incomplete." }, { status: 503 });
   }
 
