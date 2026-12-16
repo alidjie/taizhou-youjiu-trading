@@ -1,0 +1,255 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const MAX_IMAGE_BYTES = 200 * 1024;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+type Payload = {
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  seo_title: string;
+  seo_description: string;
+  category?: string;
+  tags?: string[];
+  author?: string;
+  image_base64: string;
+  image_alt: string;
+  publish?: boolean;
+};
+
+const sha256 = (value: Buffer | string) =>
+  createHash("sha256").update(value).digest("hex");
+const hmac = (key: Buffer | string, value: string) =>
+  createHmac("sha256", key).update(value).digest();
+const hex = (value: Buffer) => value.toString("hex");
+
+function secureSecretMatch(provided: string, expected: string) {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+}
+
+function isWebP(buffer: Buffer) {
+  return buffer.length >= 12 &&
+    buffer.toString("ascii", 0, 4) === "RIFF" &&
+    buffer.toString("ascii", 8, 12) === "WEBP";
+}
+
+function wordCount(value: string) {
+  return (value.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length;
+}
+
+function validate(payload: Payload): string[] {
+  const errors: string[] = [];
+  if (!payload.title?.trim() || payload.title.trim().length < 12) errors.push("title must be at least 12 characters");
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(payload.slug || "")) errors.push("slug format is invalid");
+  if ((payload.excerpt || "").trim().length < 70) errors.push("excerpt must be at least 70 characters");
+  if ((payload.content || "").trim().length === 0 || wordCount(payload.content) < 250) errors.push("content must contain at least 250 English words");
+  if ((payload.content.match(/^##\s+.+$/gm) || []).length < 2) errors.push("content must contain at least two H2 headings");
+  if ((payload.seo_title || "").trim().length < 10 || payload.seo_title.trim().length > 70) errors.push("seo_title must be 10-70 characters");
+  if ((payload.seo_description || "").trim().length < 70 || payload.seo_description.trim().length > 170) errors.push("seo_description must be 70-170 characters");
+  if (!payload.image_alt?.trim()) errors.push("image_alt is required");
+  if (!Array.isArray(payload.tags) || payload.tags.length > 12) errors.push("tags must be an array with at most 12 entries");
+  return errors;
+}
+
+function signingKey(secret: string, date: string) {
+  const dateKey = hmac("AWS4" + secret, date);
+  const regionKey = hmac(dateKey, "auto");
+  const serviceKey = hmac(regionKey, "s3");
+  return hmac(serviceKey, "aws4_request");
+}
+
+function signedHeaders(method: string, url: URL, body: Buffer, contentType: string, accessKey: string, secretKey: string) {
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const date = amzDate.slice(0, 8);
+  const payloadHash = sha256(body);
+  const canonicalHeaders = "content-type:" + contentType + "\n" +
+    "host:" + url.host + "\n" +
+    "x-amz-content-sha256:" + payloadHash + "\n" +
+    "x-amz-date:" + amzDate + "\n";
+  const signed = "content-type;host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = [method, url.pathname, url.searchParams.toString(), canonicalHeaders, signed, payloadHash].join("\n");
+  const scope = date + "/auto/s3/aws4_request";
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(Buffer.from(canonicalRequest))].join("\n");
+  const signature = hex(hmac(signingKey(secretKey, date), stringToSign));
+  return {
+    Authorization: "AWS4-HMAC-SHA256 Credential=" + accessKey + "/" + scope + ", SignedHeaders=" + signed + ", Signature=" + signature,
+    "Content-Type": contentType,
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+  };
+}
+
+async function r2Request(method: "PUT" | "DELETE", objectKey: string, body: Buffer, contentType: string) {
+  const accountId = process.env.R2_ACCOUNT_ID;
+  const bucket = process.env.R2_BUCKET_NAME || "youjiu-media";
+  const accessKey = process.env.R2_ACCESS_KEY_ID;
+  const secretKey = process.env.R2_SECRET_ACCESS_KEY;
+  if (!accountId || !accessKey || !secretKey) throw new Error("R2 server credentials are not configured.");
+  const endpoint = process.env.R2_ENDPOINT || "https://" + accountId + ".r2.cloudflarestorage.com";
+  const url = new URL(endpoint.replace(/\/$/, "") + "/" + bucket + "/" + objectKey.split("/").map(encodeURIComponent).join("/"));
+  return fetch(url, {
+    method,
+    headers: signedHeaders(method, url, body, contentType, accessKey, secretKey),
+    ...(method === "PUT" ? { body } : {}),
+    cache: "no-store",
+  });
+}
+
+async function supabaseRest(path: string, init: RequestInit = {}) {
+  return fetch(SUPABASE_URL + "/rest/v1/" + path, {
+    ...init,
+    headers: {
+      apikey: SERVICE_KEY,
+      Authorization: "Bearer " + SERVICE_KEY,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+    cache: "no-store",
+  });
+}
+
+export async function POST(request: NextRequest) {
+  const secret = process.env.BLOG_AUTOMATION_SECRET;
+  if (!secret || !SUPABASE_URL || !SERVICE_KEY) {
+    return NextResponse.json({ error: "Blog automation endpoint is not configured." }, { status: 503 });
+  }
+  const authorization = request.headers.get("authorization") || "";
+  const provided = authorization.replace(/^Bearer\s+/i, "").trim();
+  if (!secureSecretMatch(provided, secret)) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+  const declaredLength = Number(request.headers.get("content-length") || "0");
+  if (declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Request body exceeds 2 MB." }, { status: 413 });
+  }
+
+  let payload: Payload;
+  try {
+    payload = await request.json() as Payload;
+  } catch {
+    return NextResponse.json({ error: "Request must be valid JSON." }, { status: 400 });
+  }
+  const errors = validate(payload);
+  if (errors.length) return NextResponse.json({ error: "Validation failed.", details: errors }, { status: 422 });
+
+  let image: Buffer;
+  try {
+    const encoded = payload.image_base64.replace(/^data:image\/webp;base64,/i, "");
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error("Invalid base64");
+    image = Buffer.from(encoded, "base64");
+  } catch {
+    return NextResponse.json({ error: "image_base64 must contain a valid WebP image." }, { status: 400 });
+  }
+  if (image.length < 12 || image.length > MAX_IMAGE_BYTES || !isWebP(image)) {
+    return NextResponse.json({ error: "Cover image must be a valid WebP file no larger than 200 KB." }, { status: 415 });
+  }
+
+  const existing = await supabaseRest("blog_posts?select=id,slug,status&slug=eq." + encodeURIComponent(payload.slug) + "&limit=1");
+  if (!existing.ok) return NextResponse.json({ error: "Could not check existing Blog slug." }, { status: 502 });
+  const existingRows = await existing.json() as Array<{ id: string; slug: string; status: string }>;
+  if (existingRows.length) {
+    return NextResponse.json({ error: "Slug already exists; refusing duplicate write.", existing: existingRows[0] }, { status: 409 });
+  }
+
+  const objectKey = "content/blog/" + new Date().toISOString().slice(0, 10) + "/" + randomUUID() + ".webp";
+  let objectUploaded = false;
+  let assetId: string | null = null;
+  try {
+    const uploaded = await r2Request("PUT", objectKey, image, "image/webp");
+    if (!uploaded.ok) throw new Error("R2 upload failed with HTTP " + uploaded.status + ": " + (await uploaded.text()).slice(0, 250));
+    objectUploaded = true;
+
+    const publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
+    const imageCheck = await fetch(publicUrl, { method: "HEAD", cache: "no-store" });
+    if (!imageCheck.ok) throw new Error("Uploaded image public URL failed verification (HTTP " + imageCheck.status + ").");
+
+    const mediaResponse = await supabaseRest("crm_media_assets?select=id", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        object_key: objectKey,
+        original_object_key: null,
+        original_file_size: image.length,
+        public_url: publicUrl,
+        original_name: payload.slug + "-cover.webp",
+        alt_text: payload.image_alt.trim().slice(0, 300),
+        mime_type: "image/webp",
+        file_size: image.length,
+        collection: "content",
+        source: "blog-automation",
+        uploaded_by: null,
+        status: "active",
+        tags: payload.tags,
+        image_role: "blog-cover",
+        optimization_status: "optimized",
+      }),
+    });
+    if (!mediaResponse.ok) throw new Error("Media asset registration failed: " + (await mediaResponse.text()).slice(0, 350));
+    const mediaRows = await mediaResponse.json() as Array<{ id: string }>;
+    assetId = mediaRows[0]?.id || null;
+    if (!assetId) throw new Error("Media asset registration returned no ID.");
+
+    const now = new Date().toISOString();
+    const status = payload.publish === false ? "draft" : "published";
+    const blogResponse = await supabaseRest("blog_posts?select=id,slug,status,published_at,image,cover_image", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        id: randomUUID(),
+        slug: payload.slug,
+        title: payload.title.trim(),
+        excerpt: payload.excerpt.trim(),
+        content: payload.content,
+        image: publicUrl,
+        cover_image: publicUrl,
+        author: (payload.author || "YOUJIU Editorial Team").slice(0, 120),
+        date: now.slice(0, 10),
+        category: (payload.category || "Industry Insights").slice(0, 80),
+        tags: payload.tags,
+        status,
+        featured: false,
+        published_at: status === "published" ? now : null,
+        scheduled_publish_at: null,
+        publish_attempts: 0,
+        publish_last_error: null,
+        seo_title: payload.seo_title.trim(),
+        seo_description: payload.seo_description.trim(),
+        updated_at: now,
+      }),
+    });
+    if (!blogResponse.ok) throw new Error("Blog database write failed: " + (await blogResponse.text()).slice(0, 500));
+    const rows = await blogResponse.json() as Array<{ id: string; slug: string; status: string; published_at: string | null; image: string; cover_image: string }>;
+    const post = rows[0];
+    if (!post?.id || post.status !== status || post.image !== publicUrl || post.cover_image !== publicUrl) {
+      throw new Error("Blog write verification did not match the submitted record.");
+    }
+
+    return NextResponse.json({
+      success: true,
+      post,
+      media_asset_id: assetId,
+      image_url: publicUrl,
+      publication: status,
+    }, { status: 201 });
+  } catch (error) {
+    if (assetId) {
+      await supabaseRest("crm_media_assets?id=eq." + encodeURIComponent(assetId), { method: "DELETE" }).catch(() => undefined);
+    }
+    if (objectUploaded) {
+      await r2Request("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => undefined);
+    }
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "Blog automation publish failed.",
+      rolled_back: true,
+    }, { status: 502 });
+  }
+}
