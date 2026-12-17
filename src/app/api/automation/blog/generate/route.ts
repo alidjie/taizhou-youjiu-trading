@@ -133,7 +133,7 @@ async function generateCover(prompt: string) {
     if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/" + IMAGE_MODEL, {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 4, width: 1024, height: 576 }), cache: "no-store", signal: AbortSignal.timeout(120000)
+      body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(120000)
     });
     const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; result?: { image?: string } };
     if (!response.ok || data.success === false) {
@@ -159,7 +159,7 @@ async function generateCover(prompt: string) {
     for (const variant of variants) {
       const optimized = await sharp(sourceImage, { failOn: "error" })
         .rotate()
-        .resize({ width: variant.width, withoutEnlargement: true, fit: "inside" })
+        .resize({ width: variant.width, height: Math.round(variant.width * 9 / 16), withoutEnlargement: true, fit: "cover", position: "attention" })
         .webp({ quality: variant.quality, effort: 5, smartSubsample: true })
         .toBuffer();
       lastSize = optimized.length;
