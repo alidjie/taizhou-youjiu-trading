@@ -5,6 +5,7 @@ import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
 import OrderPaymentManager from "./OrderPaymentManager";
+import FinanceDashboard from "./FinanceDashboard";
 import WebsiteContentHub from "./WebsiteContentHub";
 import TrackOrderSecurityAlerts from "./TrackOrderSecurityAlerts";
 import type { CmsMarketingBlock } from "../../lib/cms";
@@ -13,7 +14,7 @@ import { loadProductWorkspace, persistProductDraft } from "./products/productSer
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
-type Role = "admin" | "sales" | "factory";
+type Role = "admin" | "finance" | "sales" | "factory";
 type Profile = CRMProfile;
 type Customer = { id:string; company_name:string; contact_name:string; email:string|null; phone:string|null; whatsapp:string|null; website:string|null; address:string|null; country:string; city:string|null; owner_id:string; status:"prospect"|"following"|"won"|"lost"; tags:string[]; notes:string|null; last_contacted_at:string|null; next_followup_at:string|null; created_at:string; updated_at:string };
 type Followup = { id:string; customer_id:string; method:string; summary:string; followed_at:string; next_followup_at:string|null };
@@ -32,9 +33,9 @@ type Branding = { id:string; scope:"company"|"factory"; factory_id:string|null; 
 type Doc = { id:string; document_type:string; document_no:string; status:string; document_date:string; order_id:string; header_fields:Record<string,unknown>; terms_fields:Record<string,unknown>; shipping_fields:Record<string,unknown>; declaration_fields:Record<string,unknown>; buyer_snapshot:Record<string,unknown>; seller_snapshot:Record<string,unknown>; order_snapshot:Record<string,unknown>; branding_snapshot:Record<string,unknown> };
 type DocItem = { id:string; document_id:string; line_no:number; item_fields:Record<string,unknown> };
 type Perf = { sales_user_id:string; username:string; full_name:string; order_total_usd:number; order_total_cny:number; order_count:number; customer_count:number; won_customer_count:number; conversion_rate:number };
-type Module = "dashboard"|"customers"|"prospects"|"products"|"website"|"quotes"|"orders"|"documents"|"accounts"|"branding"|"password";
+type Module = "dashboard"|"customers"|"prospects"|"products"|"website"|"quotes"|"orders"|"finance"|"documents"|"accounts"|"branding"|"password";
 const labels:Record<string,string> = { prospect:"潜在客户",following:"跟进中",won:"已成交",lost:"已流失",draft:"草稿",sent:"已发送",accepted:"已接受",rejected:"已拒绝",expired:"已过期",converted:"已转订单",quoted:"已报价",ordered:"已下单",production:"生产中",shipped:"已发货",completed:"已完成",cancelled:"已取消",final:"已确认" };
-const roleLabels:Record<Role,string> = {admin:"管理员",sales:"销售员",factory:"工厂用户"};
+const roleLabels:Record<Role,string> = {admin:"管理员",finance:"财务",sales:"销售员",factory:"工厂用户"};
 const cats = [{value:"electric-motorcycles",label:"Electric Motorcycles"},{value:"electric-bicycles",label:"Electric Bicycles"},{value:"electric-motors",label:"Electric Motors"},{value:"suspension-systems",label:"Suspension Systems"}];
 const websiteBlockOptions: Array<{value:CmsMarketingBlock["type"];label:string;hint:string}> = [
  {value:"story",label:"产品故事 / 技术介绍",hint:"适合产品定位、设计理念、技术路线、品质控制介绍。"},
@@ -705,6 +706,7 @@ function addQuoteLine(){
   {id:"website",label:"网站内容管理",icon:"⌘",roles:["admin"]},
   {id:"quotes",label:"报价单",icon:"▤",roles:["admin","sales"]},
   {id:"orders",label:"订单管理",icon:"▧",roles:["admin","sales"]},
+  {id:"finance",label:"财务管理",icon:"￥",roles:["admin","finance"]},
   {id:"documents",label:"外贸单据 CI / PI / PL",icon:"▤",roles:["admin","sales"]},
   {id:"accounts",label:"账户管理",icon:"♙",roles:["admin"]},
   {id:"branding",label:"Logo 与签章",icon:"◇",roles:["admin","factory"]},
@@ -1054,10 +1056,12 @@ function addQuoteLine(){
         <button disabled={busy} className={btn+" mt-4"}>{busy?"正在保存…":"保存订单进度"}</button>
        </form>
        <div><h4 className="font-bold">交付进度时间线</h4><div className="mt-3 space-y-3">{orderUpdates.map(u=><div key={u.id} className="border-l-2 border-emerald-500 pl-3"><div className="flex flex-wrap justify-between gap-2 text-xs text-slate-400"><span>{u.status?labels[u.status]||u.status:"进度更新"}</span><span>{new Date(u.created_at).toLocaleString("zh-CN")}</span></div><p className="mt-1 whitespace-pre-wrap text-sm">{u.progress_description}</p>{u.expected_delivery_date&&<p className="mt-1 text-xs text-slate-500">预计交付：{d(u.expected_delivery_date)}</p>}{u.actual_delivery_date&&<p className="mt-1 text-xs text-emerald-700">实际交付：{d(u.actual_delivery_date)}</p>}</div>)}{!orderUpdates.length&&<p className="text-sm text-slate-400">暂无进度记录。</p>}</div></div>
-       <div className="mt-5"><OrderPaymentManager accessToken={token} orderId={selectedOrder.id} userId={userId}/></div>
+       <div className="mt-5"><OrderPaymentManager accessToken={token} orderId={selectedOrder.id} userId={userId} role={profile.role}/></div>
       </div>
      </div>}
     </div>}
+
+    {module==="finance"&&(profile.role==="admin"||profile.role==="finance")&&<FinanceDashboard accessToken={token} userId={userId}/>}
 
     {module==="documents"&&profile.role!=="factory"&&<div className="space-y-4">
       <div className={panel}>
@@ -1162,7 +1166,7 @@ function addQuoteLine(){
         <label className="text-sm">姓名<input required value={accountDraft.full_name} onChange={e=>setAccountDraft(v=>({...v,full_name:e.target.value}))} className={input+" mt-1"}/></label>
         <label className="text-sm">登录邮箱<input required type="email" value={accountDraft.email} onChange={e=>setAccountDraft(v=>({...v,email:e.target.value}))} className={input+" mt-1"}/></label>
         <label className="text-sm">初始密码（至少10位）<input required minLength={10} type="password" value={accountDraft.password} onChange={e=>setAccountDraft(v=>({...v,password:e.target.value}))} className={input+" mt-1"}/></label>
-        <label className="text-sm">角色<select value={accountDraft.role} onChange={e=>setAccountDraft(v=>({...v,role:e.target.value,factory_id:e.target.value==="factory"?v.factory_id:""}))} className={input+" mt-1"}><option value="sales">销售员</option><option value="factory">工厂用户</option><option value="admin">管理员</option></select></label>
+        <label className="text-sm">角色<select value={accountDraft.role} onChange={e=>setAccountDraft(v=>({...v,role:e.target.value,factory_id:e.target.value==="factory"?v.factory_id:""}))} className={input+" mt-1"}><option value="sales">销售员</option><option value="finance">财务</option><option value="factory">工厂用户</option><option value="admin">管理员</option></select></label>
         {accountDraft.role==="factory"&&<label className="text-sm">所属工厂<select required value={accountDraft.factory_id} onChange={e=>setAccountDraft(v=>({...v,factory_id:e.target.value}))} className={input+" mt-1"}><option value="">请选择工厂</option>{factories.filter(f=>f.status==="active").map(f=><option key={f.id} value={f.id}>{f.name} · {f.factory_code}</option>)}</select></label>}
        </div>
        <div className="mt-4 flex gap-2"><button disabled={busy} className={btn}>创建用户</button><button type="button" onClick={()=>setAccountOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm">取消</button></div>
@@ -1184,7 +1188,7 @@ function addQuoteLine(){
      <div className={panel}>
       <div className="mb-4 flex flex-wrap gap-2">
        <input value={accountSearch} onChange={e=>setAccountSearch(e.target.value)} placeholder="搜索用户名、姓名或邮箱" className={input+" max-w-sm"}/>
-       <select value={accountRoleFilter} onChange={e=>setAccountRoleFilter(e.target.value)} className={input+" max-w-48"}><option value="all">全部角色</option><option value="admin">管理员</option><option value="sales">销售员</option><option value="factory">工厂用户</option></select>
+       <select value={accountRoleFilter} onChange={e=>setAccountRoleFilter(e.target.value)} className={input+" max-w-48"}><option value="all">全部角色</option><option value="admin">管理员</option><option value="finance">财务</option><option value="sales">销售员</option><option value="factory">工厂用户</option></select>
        <span className="self-center text-xs text-slate-400">共 {filteredAccounts.length} 个账户</span>
       </div>
       <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm">
