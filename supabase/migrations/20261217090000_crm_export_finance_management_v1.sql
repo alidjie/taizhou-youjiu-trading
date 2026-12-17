@@ -205,6 +205,69 @@ create trigger crm_finance_receipt_audit_trigger
 after insert or update or delete on public.crm_finance_receipts
 for each row execute function private.crm_finance_receipt_after_change();
 
+
+create or replace function private.crm_finance_receipt_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+declare
+  v_currency text;
+begin
+  if tg_op = 'INSERT' then
+    select currency into v_currency from public.crm_order_payments where id = new.order_payment_id;
+    if v_currency is null or new.currency <> v_currency then
+      raise exception 'Receipt currency must match the selected receivable installment.';
+    end if;
+    return new;
+  end if;
+  if old.status <> 'submitted' then
+    raise exception 'Only submitted receipts can be reviewed.';
+  end if;
+  if new.order_payment_id <> old.order_payment_id
+     or new.amount <> old.amount
+     or new.currency <> old.currency
+     or new.payment_method <> old.payment_method
+     or new.bank_reference is distinct from old.bank_reference
+     or new.remittance_reference is distinct from old.remittance_reference
+     or new.payer_name is distinct from old.payer_name
+     or new.payer_date is distinct from old.payer_date
+     or new.submitted_by <> old.submitted_by then
+    raise exception 'Receipt evidence fields are immutable after submission.';
+  end if;
+  if new.status not in ('verified','rejected') then
+    raise exception 'Receipt review must set verified or rejected.';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists crm_finance_receipt_guard_trigger on public.crm_finance_receipts;
+create trigger crm_finance_receipt_guard_trigger
+before insert or update on public.crm_finance_receipts
+for each row execute function private.crm_finance_receipt_guard();
+
+create or replace function private.crm_finance_payment_audit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  insert into public.crm_finance_audit_log(entity_type, entity_id, action, old_data, new_data, actor_id)
+  values ('receivable', coalesce(new.id, old.id), tg_op,
+          case when tg_op = 'INSERT' then null else to_jsonb(old) end,
+          case when tg_op = 'DELETE' then null else to_jsonb(new) end, auth.uid());
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$;
+
+drop trigger if exists crm_finance_payment_audit_trigger on public.crm_order_payments;
+create trigger crm_finance_payment_audit_trigger
+after insert or update or delete on public.crm_order_payments
+for each row execute function private.crm_finance_payment_audit();
+
 -- The audit table is append-only for application users.
 revoke insert, update, delete on public.crm_finance_audit_log from anon, authenticated;
 grant select on public.crm_finance_audit_log to authenticated;
