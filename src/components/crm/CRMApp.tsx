@@ -924,7 +924,7 @@ function addQuoteLine(){
 
      </section>
 <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-      <div className="rounded-xl border border-slate-200 bg-white p-3"><h3 className="mb-3 font-bold">批量导入与产品工具</h3><ProductBulkTools token={token} role={profile.role} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/></div>
+      <div className="rounded-xl border border-slate-200 bg-white p-3"><h3 className="mb-3 font-bold">批量导入与产品工具</h3><ProductBulkTools token={token} role={profile.role==="factory"?"factory":profile.role==="sales"?"sales":"admin"} factories={factories} products={products} onReload={loadProducts} onMessage={(kind,message)=>{if(kind==="error")setError(message);else setNotice(message);}}/></div>
            {profile.role!=="sales"&&<div className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">产品自定义属性</h3><p className="mt-1 text-xs text-slate-500">支持单行文本、数值和下拉单选。属性按工厂隔离，并写入产品自定义属性字段。</p></div><button type="button" onClick={()=>setAttributeOpen(v=>!v)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{attributeOpen?"收起":"＋ 管理属性字段"}</button></div>
       {attributeOpen&&<form onSubmit={saveAttributeDefinition} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
