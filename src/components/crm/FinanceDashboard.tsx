@@ -12,7 +12,7 @@ const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.su
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const money=(n:number,c:"USD"|"CNY")=>new Intl.NumberFormat("en-US",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(n||0));
 const today=()=>new Date().toISOString().slice(0,10);
-export default function FinanceDashboard({accessToken}:{accessToken:string}){
+export default function FinanceDashboard({accessToken,userId}:{accessToken:string;userId:string}){
  const [rows,setRows]=useState<PaymentRow[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [filter,setFilter]=useState("all"),[search,setSearch]=useState(""),[reviewing,setReviewing]=useState<PaymentRow|null>(null),[reviewNote,setReviewNote]=useState("");
  const load=useCallback(async()=>{
@@ -29,7 +29,7 @@ export default function FinanceDashboard({accessToken}:{accessToken:string}){
  async function decide(row:PaymentRow,status:"received"|"rejected"){
   setBusy(true);setError("");setNotice("");
   try{
-   const payload={status,reviewed_by:null,reviewed_at:new Date().toISOString(),review_note:reviewNote.trim()||null,received_date:status==="received"?(row.received_date||today()):null,updated_at:new Date().toISOString()};
+   const payload={status,reviewed_by:userId,reviewed_at:new Date().toISOString(),review_note:reviewNote.trim()||null,received_date:status==="received"?(row.received_date||today()):null,updated_at:new Date().toISOString()};
    const r=await fetch(API+"/rest/v1/crm_order_payments?id=eq."+encodeURIComponent(row.id),{method:"PATCH",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(JSON.stringify(data));if(!data?.length)throw new Error("未更新记录：请检查财务管理员权限。");
    setReviewing(null);setReviewNote("");setNotice(status==="received"?"到账已确认，审计记录已生成。":"已驳回该笔到账申报。");await load();
