@@ -28,7 +28,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
     fetch(API+"/rest/v1/crm_order_payments?select=*&order=due_date.asc",{headers,cache:"no-store"}),
     fetch(API+"/rest/v1/crm_finance_receipts?select=*&order=created_at.desc",{headers,cache:"no-store"})
    ]);
-   const u=await fetch(API+"/rest/v1/crm_user_profiles?select=user_id,full_name,username&is_active=eq.true",{headers,cache:"no-store"});
+   const u=await fetch(API+"/rest/v1/crm_finance_sales_directory?select=user_id,full_name,username",{headers,cache:"no-store"});
    const [oj,pj,rj,uj]=await Promise.all([o.json(),p.json(),r.json(),u.json()]);
    if(!o.ok||!p.ok||!r.ok||!u.ok)throw new Error("财务数据读取失败："+JSON.stringify(!o.ok?oj:!p.ok?pj:!r.ok?rj:uj));
    setOrders(oj||[]);setInstallments(pj||[]);setReceipts(rj||[]);setUsers(uj||[]);
