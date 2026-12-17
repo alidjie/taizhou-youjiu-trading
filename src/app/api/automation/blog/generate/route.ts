@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import sharp from "sharp";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -132,7 +133,7 @@ async function generateCover(prompt: string) {
     if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/" + IMAGE_MODEL, {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(120000)
+      body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 4, width: 1024, height: 576 }), cache: "no-store", signal: AbortSignal.timeout(120000)
     });
     const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; result?: { image?: string } };
     if (!response.ok || data.success === false) {
@@ -141,10 +142,32 @@ async function generateCover(prompt: string) {
     }
     const encoded = data.result?.image;
     if (!encoded) throw new Error("Cloudflare image model returned no image bytes.");
-    const image = Buffer.from(encoded, "base64");
-    if (image.length < 16 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw new Error("Cloudflare image model did not return a valid JPEG image.");
-    if (image.length > MAX_IMAGE_BYTES) throw new Error("Generated JPEG is " + image.length + " bytes, above the YOUJIU 200 KB content-image limit. Image rejected; no oversized asset was uploaded.");
-    return { bytes: image, mimeType: "image/jpeg", extension: "jpg" };
+    const sourceImage = Buffer.from(encoded, "base64");
+    if (sourceImage.length < 16 || sourceImage[0] !== 0xff || sourceImage[1] !== 0xd8 || sourceImage[2] !== 0xff) {
+      throw new Error("Cloudflare image model did not return a valid JPEG image.");
+    }
+    // Normalize Cloudflare's large JPEG output to an optimized WebP asset before
+    // enforcing the existing 200 KB CRM/R2 content-image limit.
+    const variants = [
+      { width: 1024, quality: 72 },
+      { width: 896, quality: 66 },
+      { width: 768, quality: 60 },
+      { width: 640, quality: 54 },
+      { width: 512, quality: 48 }
+    ];
+    let lastSize = 0;
+    for (const variant of variants) {
+      const optimized = await sharp(sourceImage, { failOn: "error" })
+        .rotate()
+        .resize({ width: variant.width, withoutEnlargement: true, fit: "inside" })
+        .webp({ quality: variant.quality, effort: 5, smartSubsample: true })
+        .toBuffer();
+      lastSize = optimized.length;
+      if (optimized.length <= MAX_IMAGE_BYTES) {
+        return { bytes: optimized, mimeType: "image/webp", extension: "webp" };
+      }
+    }
+    throw new Error("Optimized Cloudflare WebP remains above the YOUJIU 200 KB content-image limit (" + lastSize + " bytes). No oversized asset was uploaded.");
   }
   if (AI_PROVIDER === "openai") {
     const key = process.env.OPENAI_API_KEY;
