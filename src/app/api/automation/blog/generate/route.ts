@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
     const media = await db("crm_media_assets?select=id", {
       method: "POST", headers: { Prefer: "return=representation" },
       body: JSON.stringify({
-        object_key: objectKey, public_url: publicUrl, original_name: article.slug + ".webp",
+        object_key: objectKey, public_url: publicUrl, original_name: article.slug + "." + generated.extension,
         mime_type: generated.mimeType, file_size: image.length, collection: "content", source: "ai-generated",
         uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
         image_title: article.image_title, caption: article.image_caption, description: article.image_description,
