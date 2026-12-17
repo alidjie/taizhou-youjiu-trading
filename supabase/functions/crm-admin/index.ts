@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
       if (!validEmail(email)) {
         return json({ error: "请输入有效的登录邮箱地址。" }, 400);
       }
-      if (!full_name || password.length < 10 || !["admin", "sales", "factory"].includes(role)) {
+      if (!full_name || password.length < 10 || !["admin", "finance", "sales", "factory"].includes(role)) {
         return json({ error: "姓名、角色不能为空，初始密码至少 10 位。" }, 400);
       }
       if (role === "factory" && !factory_id) return json({ error: "Factory users must be assigned to a factory." }, 400);
@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
       const role = String(body.role || "");
       const factory_id = role === "factory" ? String(body.factory_id || "") : null;
 
-      if (!user_id || !full_name || !["admin", "sales", "factory"].includes(role)) {
+      if (!user_id || !full_name || !["admin", "finance", "sales", "factory"].includes(role)) {
         return json({ error: "User ID, full name and role are required." }, 400);
       }
       if (!validEmail(email)) {
