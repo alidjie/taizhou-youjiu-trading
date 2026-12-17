@@ -210,7 +210,7 @@ create or replace function private.crm_finance_receipt_guard()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare
   v_currency text;
 begin
@@ -252,7 +252,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_id uuid;
 begin
