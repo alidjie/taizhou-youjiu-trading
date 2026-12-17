@@ -240,7 +240,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists crm_finance_receipt_guard_trigger on public.crm_finance_receipts;
 create trigger crm_finance_receipt_guard_trigger
@@ -264,7 +264,7 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists crm_finance_payment_audit_trigger on public.crm_order_payments;
 create trigger crm_finance_payment_audit_trigger
