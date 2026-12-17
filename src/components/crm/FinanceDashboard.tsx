@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type OrderRow = { id:string; order_no:string; owner_id:string; total_usd:number|null; total_cny:number|null; buyer_snapshot:{company_name?:string}|null };
 type Installment = { id:string; order_id:string; payment_type:string; amount:number; currency:"USD"|"CNY"; status:string; due_date:string|null; received_date:string|null };
 type FinanceUser = {user_id:string;full_name:string|null;username:string|null};
-type Receipt = { id:string; order_payment_id:string; amount:number; currency:"USD"|"CNY"; payment_method:string; bank_reference:string|null; remittance_reference:string|null; payer_name:string|null; payer_date:string|null; status:"submitted"|"verified"|"rejected"; submitted_by:string; created_at:string; rejection_reason:string|null };
+type Receipt = { id:string; order_payment_id:string; amount:number; currency:"USD"|"CNY"; payment_method:string; bank_reference:string|null; remittance_reference:string|null; payer_name:string|null; payer_date:string|null; proof_url:string|null; status:"submitted"|"verified"|"rejected"; submitted_by:string; created_at:string; rejection_reason:string|null };
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const money=(v:number,c:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(v||0));
@@ -44,6 +44,15 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   const overdue=installments.filter(x=>x.currency===currency&&x.status!=="received"&&x.status!=="cancelled"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((s,x)=>s+Number(x.amount||0),0);
   return {due,received,open:Math.max(0,due-received),overdue};
  };
+ async function openProof(row:Receipt){
+  if(!row.proof_url)return;
+  try{
+   const response=await fetch(API+"/storage/v1/object/sign/crm-finance-proofs/"+row.proof_url.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers,body:JSON.stringify({expiresIn:300})});
+   const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload));
+   const signed=payload.signedURL||payload.signedUrl;if(!signed)throw new Error("未取得凭证临时访问地址");
+   const link=document.createElement("a");link.href=signed.startsWith("http")?signed:API+"/storage/v1"+signed;link.target="_blank";link.rel="noopener noreferrer";link.click();
+  }catch(e){setError(e instanceof Error?e.message:"凭证打开失败");}
+ }
  async function review(row:Receipt,status:"verified"|"rejected"){
   const reason=status==="rejected"?window.prompt("请填写拒绝原因（必填）：")||"": "";
   if(status==="rejected"&&!reason.trim())return;
@@ -96,7 +105,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">客户到账申报与审核</h3><p className="mt-1 text-xs text-slate-500">只有财务或管理员可以确认到账；销售提交的汇款信息不会直接计入实收。</p></div><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="all">全部状态</option><option value="submitted">待审核</option><option value="verified">已确认</option><option value="rejected">已退回</option></select></div>
    <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["订单","付款节点","申报金额","付款人 / 日期","银行参考号","状态","审核操作"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>
-    {visible.map(r=>{const p=installmentMap.get(r.order_payment_id);const o=p?orderMap.get(p.order_id):undefined;return <tr key={r.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{o?.order_no||"—"}<div className="text-xs text-slate-400">{o?.buyer_snapshot?.company_name||""}</div></td><td className="px-3 py-3">{p?.payment_type||"—"}</td><td className="px-3 py-3 font-bold">{money(r.amount,r.currency)}</td><td className="px-3 py-3">{r.payer_name||"—"}<div className="text-xs text-slate-400">{r.payer_date||"—"}</div></td><td className="px-3 py-3">{r.bank_reference||r.remittance_reference||"—"}</td><td className="px-3 py-3">{r.status==="submitted"?"待审核":r.status==="verified"?"已确认":"已退回"}</td><td className="px-3 py-3">{r.status==="submitted"?<div className="flex gap-3"><button disabled={loading} onClick={()=>void review(r,"verified")} className="font-bold text-emerald-700">确认到账</button><button disabled={loading} onClick={()=>void review(r,"rejected")} className="font-bold text-red-700">退回</button></div>:"—"}</td></tr>})}
+    {visible.map(r=>{const p=installmentMap.get(r.order_payment_id);const o=p?orderMap.get(p.order_id):undefined;return <tr key={r.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{o?.order_no||"—"}<div className="text-xs text-slate-400">{o?.buyer_snapshot?.company_name||""}</div></td><td className="px-3 py-3">{p?.payment_type||"—"}</td><td className="px-3 py-3 font-bold">{money(r.amount,r.currency)}</td><td className="px-3 py-3">{r.payer_name||"—"}<div className="text-xs text-slate-400">{r.payer_date||"—"}</div></td><td className="px-3 py-3">{r.bank_reference||r.remittance_reference||"—"}{r.proof_url&&<button type="button" onClick={()=>void openProof(r)} className="ml-2 font-semibold text-sky-700">查看水单</button>}</td><td className="px-3 py-3">{r.status==="submitted"?"待审核":r.status==="verified"?"已确认":"已退回"}</td><td className="px-3 py-3">{r.status==="submitted"?<div className="flex gap-3"><button disabled={loading} onClick={()=>void review(r,"verified")} className="font-bold text-emerald-700">确认到账</button><button disabled={loading} onClick={()=>void review(r,"rejected")} className="font-bold text-red-700">退回</button></div>:"—"}</td></tr>})}
     {!visible.length&&<tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400">暂无到账申报记录。</td></tr>}
    </tbody></table></div>
   </section>
