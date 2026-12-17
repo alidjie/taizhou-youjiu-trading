@@ -1061,7 +1061,7 @@ function addQuoteLine(){
      </div>}
     </div>}
 
-    {module==="finance"&&profile.role==="admin"&&<FinanceDashboard accessToken={token}/>}
+    {module==="finance"&&profile.role==="admin"&&<FinanceDashboard accessToken={token} userId={userId}/>}
 
     {module==="documents"&&profile.role!=="factory"&&<div className="space-y-4">
       <div className={panel}>
