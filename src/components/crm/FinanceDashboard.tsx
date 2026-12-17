@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type OrderRow = { id:string; order_no:string; owner_id:string; total_usd:number|null; total_cny:number|null; buyer_snapshot:{company_name?:string}|null };
 type Installment = { id:string; order_id:string; payment_type:string; amount:number; currency:"USD"|"CNY"; status:string; due_date:string|null; received_date:string|null };
 type FinanceUser = {user_id:string;full_name:string|null;username:string|null};
+type PlanStage = {payment_type:"deposit"|"other"|"balance";stage_label:string;amount_percent:string;due_date:string};
 type Receipt = { id:string; order_payment_id:string; amount:number; currency:"USD"|"CNY"; payment_method:string; bank_reference:string|null; remittance_reference:string|null; payer_name:string|null; payer_date:string|null; proof_url:string|null; status:"submitted"|"verified"|"rejected"; submitted_by:string; created_at:string; rejection_reason:string|null };
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -15,6 +16,9 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
  const [installments,setInstallments]=useState<Installment[]>([]);
  const [receipts,setReceipts]=useState<Receipt[]>([]);
  const [users,setUsers]=useState<FinanceUser[]>([]);
+ const [planOrderId,setPlanOrderId]=useState("");
+ const [planCurrency,setPlanCurrency]=useState<"USD"|"CNY">("USD");
+ const [planStages,setPlanStages]=useState<PlanStage[]>([{payment_type:"deposit",stage_label:"Deposit / 首付款",amount_percent:"30",due_date:""},{payment_type:"other",stage_label:"Production / 生产款",amount_percent:"40",due_date:""},{payment_type:"balance",stage_label:"Balance / 尾款",amount_percent:"30",due_date:""}]);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -44,6 +48,20 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   const overdue=installments.filter(x=>x.currency===currency&&x.status!=="received"&&x.status!=="cancelled"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((s,x)=>s+Number(x.amount||0),0);
   return {due,received,open:Math.max(0,due-received),overdue};
  };
+ async function createPaymentPlan(e:React.FormEvent){
+  e.preventDefault();setError("");setNotice("");
+  if(!planOrderId){setError("请先选择订单。");return;}
+  const percentTotal=planStages.reduce((n,x)=>n+Number(x.amount_percent||0),0);
+  if(planStages.length<2||planStages.some(x=>!x.stage_label.trim()||!x.due_date||!Number.isFinite(Number(x.amount_percent))||Number(x.amount_percent)<=0)||Math.abs(percentTotal-100)>0.01){setError("付款节点必须填写名称、到期日和正数比例，所有比例合计必须为 100%。");return;}
+  setLoading(true);
+  try{
+   const response=await fetch(API+"/rest/v1/rpc/crm_finance_create_payment_plan",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({p_order_id:planOrderId,p_currency:planCurrency,p_installments:planStages.map(x=>({...x,amount_percent:Number(x.amount_percent)}))})});
+   const payload=await response.json();if(!response.ok)throw new Error(typeof payload==="string"?payload:payload.message||payload.details||JSON.stringify(payload));
+   setNotice("合同付款计划已一次性创建，共 "+String(payload)+" 个付款节点。");
+   await load();
+  }catch(e){setError(e instanceof Error?e.message:"付款计划创建失败");}
+  finally{setLoading(false);}
+ }
  async function openProof(row:Receipt){
   if(!row.proof_url)return;
   try{
@@ -100,6 +118,18 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">销售员应收责任与账龄</h3><p className="mt-1 text-xs text-slate-500">按订单负责人汇总；USD / CNY 分开统计。未审核到账不计入实收。</p></div><button onClick={exportFinanceCsv} disabled={!installments.length} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">导出 Excel 可打开的 CSV</button></div>
    <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[950px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["销售负责人","USD 应收","USD 实收","USD 逾期","CNY 应收","CNY 实收","CNY 逾期","逾期节点"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{salesRows.map(row=><tr key={row.owner_id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{row.name}</td><td className="px-3 py-3">{money(row.usd_due,"USD")}</td><td className="px-3 py-3">{money(row.usd_received,"USD")}</td><td className="px-3 py-3 text-red-700">{money(row.usd_overdue,"USD")}</td><td className="px-3 py-3">{money(row.cny_due,"CNY")}</td><td className="px-3 py-3">{money(row.cny_received,"CNY")}</td><td className="px-3 py-3 text-red-700">{money(row.cny_overdue,"CNY")}</td><td className="px-3 py-3">{row.overdue_count}</td></tr>)}{!salesRows.length&&<tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400">暂无销售应收数据</td></tr>}</tbody></table></div>
+  </section>
+  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+   <div><h3 className="font-bold">合同付款计划生成</h3><p className="mt-1 text-xs text-slate-500">根据已签合同 / PI 的实际付款条款填写各节点比例和到期日。系统不默认所有订单采用相同比例；只有财务或管理员可以创建。</p></div>
+   <form onSubmit={createPaymentPlan} className="mt-4 space-y-4">
+    <div className="grid gap-3 sm:grid-cols-2">
+     <label className="text-xs font-semibold">选择订单<select required value={planOrderId} onChange={e=>setPlanOrderId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">请选择订单</option>{orders.map(o=><option key={o.id} value={o.id}>{o.order_no} · {o.buyer_snapshot?.company_name||"客户"} · USD {Number(o.total_usd||0).toLocaleString("en-US")}</option>)}</select></label>
+     <label className="text-xs font-semibold">合同结算币种<select value={planCurrency} onChange={e=>setPlanCurrency(e.target.value as "USD"|"CNY")} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="USD">USD</option><option value="CNY">CNY</option></select></label>
+    </div>
+    {planOrderId&&<p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">订单金额：{money(Number(orders.find(o=>o.id===planOrderId)?.[planCurrency==="USD"?"total_usd":"total_cny"]||0),planCurrency)}。付款节点金额将按比例自动计算，最后一个节点自动调整分币误差，确保合计与订单金额一致。</p>}
+    <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["付款节点名称","财务类型","比例 %","合同约定到期日"].map(x=><th key={x} className="px-3 py-2">{x}</th>)}</tr></thead><tbody>{planStages.map((stage,i)=><tr key={i} className="border-t border-slate-100"><td className="px-2 py-2"><input value={stage.stage_label} onChange={e=>setPlanStages(rows=>rows.map((x,j)=>j===i?{...x,stage_label:e.target.value}:x))} className="w-full rounded border px-2 py-2 text-sm"/></td><td className="px-2 py-2"><select value={stage.payment_type} onChange={e=>setPlanStages(rows=>rows.map((x,j)=>j===i?{...x,payment_type:e.target.value as PlanStage["payment_type"]}:x))} className="w-full rounded border px-2 py-2 text-sm"><option value="deposit">首付款 / Deposit</option><option value="other">生产或中期款 / Other</option><option value="balance">尾款 / Balance</option></select></td><td className="px-2 py-2"><input type="number" min="0.01" max="100" step="0.01" value={stage.amount_percent} onChange={e=>setPlanStages(rows=>rows.map((x,j)=>j===i?{...x,amount_percent:e.target.value}:x))} className="w-28 rounded border px-2 py-2 text-sm"/></td><td className="px-2 py-2"><input required type="date" value={stage.due_date} onChange={e=>setPlanStages(rows=>rows.map((x,j)=>j===i?{...x,due_date:e.target.value}:x))} className="rounded border px-2 py-2 text-sm"/></td></tr>)}</tbody></table></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div className={"text-sm font-bold "+(Math.abs(planStages.reduce((n,x)=>n+Number(x.amount_percent||0),0)-100)>0.01?"text-red-700":"text-emerald-700")}>比例合计：{planStages.reduce((n,x)=>n+Number(x.amount_percent||0),0).toFixed(2)}%</div><button disabled={loading||!planOrderId||Math.abs(planStages.reduce((n,x)=>n+Number(x.amount_percent||0),0)-100)>0.01} className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">{loading?"正在创建…":"按合同生成付款计划"}</button></div>
+   </form>
   </section>
   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"><h3 className="font-bold">未来 7 天到期提醒</h3><p className="mt-1 text-xs text-slate-500">按到期日期提示待收节点；当前为 CRM 内提醒，自动邮件提醒后续单独接入。</p><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["订单","付款节点","金额","到期日","状态"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{upcoming.map(p=><tr key={p.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{orders.find(o=>o.id===p.order_id)?.order_no||"—"}</td><td className="px-3 py-3">{p.payment_type}</td><td className="px-3 py-3">{money(p.amount,p.currency)}</td><td className="px-3 py-3 text-amber-700">{p.due_date}</td><td className="px-3 py-3">待收款</td></tr>)}{!upcoming.length&&<tr><td colSpan={5} className="px-3 py-6 text-center text-slate-400">未来 7 天没有到期付款节点</td></tr>}</tbody></table></div></section>
   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
