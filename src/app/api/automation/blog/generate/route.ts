@@ -104,7 +104,16 @@ async function providerText(prompt: string, useSearch = false, maxOutputTokens =
 }
 function wordCount(text: string) { return (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length; }
 function parseArticle(raw: string): Article {
-  const value = JSON.parse(raw) as Article;
+  let cleaned = raw.trim();
+  if (cleaned.startsWith("```")) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  }
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace < 0 || lastBrace <= firstBrace) {
+    throw new Error("AI article output did not contain a JSON object.");
+  }
+  const value = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as Article;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("AI article output is not a JSON object.");
   const required: Array<keyof Article> = ["title","slug","excerpt","content","seo_title","seo_description","category","tags","image_prompt","image_alt","image_title","image_caption","image_description","seo_keywords"];
   for (const field of required) if (value[field] === undefined || value[field] === null) throw new Error("AI article missing field: " + field);
