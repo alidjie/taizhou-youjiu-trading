@@ -46,7 +46,7 @@ drop policy if exists crm_order_payments_update on public.crm_order_payments;
 create policy crm_order_payments_update on public.crm_order_payments
   for update to authenticated
   using (
-    (select private.crm_current_role()) = 'admin'
+    (select private.crm_current_role()) in ('admin','finance')
     and exists (select 1 from public.crm_orders o where o.id = crm_order_payments.order_id)
   )
   with check ((select private.crm_current_role()) in ('admin','finance'));
