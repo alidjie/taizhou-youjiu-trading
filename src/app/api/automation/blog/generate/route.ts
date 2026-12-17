@@ -7,8 +7,9 @@ export const maxDuration = 300;
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const MAX_IMAGE_BYTES = 200 * 1024;
-const TEXT_MODEL = process.env.BLOG_TEXT_MODEL || "gpt-6.3-astra";
-const IMAGE_MODEL = process.env.BLOG_IMAGE_MODEL || "gpt-image-2.5-flare";
+const AI_PROVIDER = (process.env.BLOG_AI_PROVIDER || "cloudflare").toLowerCase();
+const TEXT_MODEL = process.env.BLOG_TEXT_MODEL || (AI_PROVIDER === "cloudflare" ? "@cf/zai-org/glm-4.7-flash" : "gpt-6.3-astra");
+const IMAGE_MODEL = process.env.BLOG_IMAGE_MODEL || (AI_PROVIDER === "cloudflare" ? "@cf/black-forest-labs/flux-1-schnell" : "gpt-image-2.5-flare");
 
 type Article = {
   title: string; slug: string; excerpt: string; content: string;
@@ -59,61 +60,47 @@ async function db(path: string, init: RequestInit = {}) {
   if (!response.ok) throw new Error("Supabase request failed (" + response.status + "): " + body.slice(0, 500));
   return body ? JSON.parse(body) : null;
 }
-async function openaiText(prompt: string, useSearch = false, maxOutputTokens = 6000) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error("OPENAI_API_KEY is not configured.");
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: TEXT_MODEL,
-      input: prompt,
-      max_output_tokens: maxOutputTokens,
-      ...(useSearch ? {
-        reasoning: { effort: "low" },
-        tools: [{ type: "web_search", search_context_size: "high" }],
-        tool_choice: "required",
-        include: ["web_search_call.action.sources"]
-      } : {})
-    }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(75000)
-  });
-  const data = await response.json() as {
-    error?: { message?: string };
-    output?: Array<{
-      type?: string;
-      content?: Array<{
-        type?: string; text?: string;
-        annotations?: Array<{ type?: string; url?: string; title?: string }>;
-      }>;
-      action?: { sources?: Array<{ url?: string; title?: string }> };
-    }>;
-  };
-  if (!response.ok) throw new Error(data.error?.message || "OpenAI Responses API request failed.");
-  const output = data.output || [];
-  const text = output
-    .filter(item => item.type === "message")
-    .flatMap(item => item.content || [])
-    .filter(part => part.type === "output_text")
-    .map(part => part.text || "")
-    .join("\n")
-    .trim();
-  if (!text) throw new Error("OpenAI returned an empty text response.");
-  const sources = new Map<string, { title: string; url: string }>();
-  for (const item of output) {
-    for (const source of item.action?.sources || []) {
-      if (source.url) sources.set(source.url, { title: source.title || source.url, url: source.url });
+async function providerText(prompt: string, useSearch = false, maxOutputTokens = 6000) {
+  if (AI_PROVIDER === "cloudflare") {
+    if (useSearch) throw new Error("Cloudflare Workers AI text generation does not provide live web search in this workflow.");
+    const account = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_AI_TOKEN;
+    if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
+      method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: TEXT_MODEL, messages: [{ role: "user", content: prompt }], max_tokens: maxOutputTokens, temperature: 0.35 }),
+      cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+    const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; error?: { message?: string }; choices?: Array<{ message?: { content?: string } }> };
+    if (!response.ok || data.success === false) {
+      const detail = data.errors?.map(x => x.message).filter(Boolean).join("; ") || data.error?.message;
+      throw new Error(detail || "Cloudflare Workers AI text request failed (HTTP " + response.status + ").");
     }
-    for (const part of item.content || []) {
-      for (const annotation of part.annotations || []) {
-        if (annotation.type === "url_citation" && annotation.url) {
-          sources.set(annotation.url, { title: annotation.title || annotation.url, url: annotation.url });
-        }
-      }
-    }
+    const text = data.choices?.[0]?.message?.content?.trim() || "";
+    if (!text) throw new Error("Cloudflare Workers AI returned an empty text response.");
+    return { text, sources: [] as Array<{ title: string; url: string }> };
   }
-  return { text, sources: Array.from(sources.values()) };
+  if (AI_PROVIDER === "openai") {
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new Error("BLOG_AI_PROVIDER=openai but OPENAI_API_KEY is not configured.");
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: TEXT_MODEL, input: prompt, max_output_tokens: maxOutputTokens,
+        ...(useSearch ? { reasoning: { effort: "low" }, tools: [{ type: "web_search", search_context_size: "high" }], tool_choice: "required", include: ["web_search_call.action.sources"] } : {}) }),
+      cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+    const data = await response.json() as { error?: { message?: string }; output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string; annotations?: Array<{ type?: string; url?: string; title?: string }> }>; action?: { sources?: Array<{ url?: string; title?: string }> } }> };
+    if (!response.ok) throw new Error(data.error?.message || "OpenAI Responses API request failed.");
+    const output = data.output || [];
+    const text = output.filter(item => item.type === "message").flatMap(item => item.content || []).filter(part => part.type === "output_text").map(part => part.text || "").join("\n").trim();
+    if (!text) throw new Error("OpenAI returned an empty text response.");
+    const sources = new Map<string, { title: string; url: string }>();
+    for (const item of output) {
+      for (const source of item.action?.sources || []) if (source.url) sources.set(source.url, { title: source.title || source.url, url: source.url });
+      for (const part of item.content || []) for (const annotation of part.annotations || []) if (annotation.type === "url_citation" && annotation.url) sources.set(annotation.url, { title: annotation.title || annotation.url, url: annotation.url });
+    }
+    return { text, sources: Array.from(sources.values()) };
+  }
+  throw new Error("Unsupported BLOG_AI_PROVIDER. Use cloudflare or openai. No provider fallback is performed.");
 }
 function wordCount(text: string) { return (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length; }
 function parseArticle(raw: string): Article {
@@ -131,29 +118,47 @@ function parseArticle(raw: string): Article {
   return value;
 }
 async function generateCover(prompt: string) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error("OPENAI_API_KEY is not configured.");
-  const variants = [
-    { size: "1536x1024", compression: 35 },
-    { size: "1024x1024", compression: 10 }
-  ];
-  let lastSize = 0;
-  for (const variant of variants) {
-    const response = await fetch("https://api.openai.com/v1/images/generations", {
-      method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: variant.size, quality: "medium", output_format: "webp", output_compression: variant.compression, n: 1 }),
-      cache: "no-store", signal: AbortSignal.timeout(90000)
+  if (AI_PROVIDER === "cloudflare") {
+    const account = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_AI_TOKEN;
+    if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/" + IMAGE_MODEL, {
+      method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(120000)
     });
-    const data = await response.json() as { error?: { message?: string }; data?: Array<{ b64_json?: string }> };
-    if (!response.ok) throw new Error(data.error?.message || "OpenAI image generation failed.");
-    const encoded = data.data?.[0]?.b64_json;
-    if (!encoded) throw new Error("Image generation returned no image bytes.");
+    const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; result?: { image?: string } };
+    if (!response.ok || data.success === false) {
+      const detail = data.errors?.map(x => x.message).filter(Boolean).join("; ");
+      throw new Error(detail || "Cloudflare Workers AI image request failed (HTTP " + response.status + ").");
+    }
+    const encoded = data.result?.image;
+    if (!encoded) throw new Error("Cloudflare image model returned no image bytes.");
     const image = Buffer.from(encoded, "base64");
-    lastSize = image.length;
-    if (image.length < 16 || image.toString("ascii", 8, 12) !== "WEBP") throw new Error("Generated cover is not a valid WebP image.");
-    if (image.length <= MAX_IMAGE_BYTES) return image;
+    if (image.length < 16 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw new Error("Cloudflare image model did not return a valid JPEG image.");
+    if (image.length > MAX_IMAGE_BYTES) throw new Error("Generated JPEG is " + image.length + " bytes, above the YOUJIU 200 KB content-image limit. Image rejected; no oversized asset was uploaded.");
+    return { bytes: image, mimeType: "image/jpeg", extension: "jpg" };
   }
-  throw new Error("Generated WebP remains above the 200 KB content-image limit after compression (" + lastSize + " bytes).");
+  if (AI_PROVIDER === "openai") {
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new Error("BLOG_AI_PROVIDER=openai but OPENAI_API_KEY is not configured.");
+    const variants = [{ size: "1536x1024", compression: 35 }, { size: "1024x1024", compression: 10 }];
+    let lastSize = 0;
+    for (const variant of variants) {
+      const response = await fetch("https://api.openai.com/v1/images/generations", {
+        method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: variant.size, quality: "medium", output_format: "webp", output_compression: variant.compression, n: 1 }),
+        cache: "no-store", signal: AbortSignal.timeout(90000)
+      });
+      const data = await response.json() as { error?: { message?: string }; data?: Array<{ b64_json?: string }> };
+      if (!response.ok) throw new Error(data.error?.message || "OpenAI image generation failed.");
+      const encoded = data.data?.[0]?.b64_json;
+      if (!encoded) throw new Error("Image generation returned no image bytes.");
+      const image = Buffer.from(encoded, "base64"); lastSize = image.length;
+      if (image.length < 16 || image.toString("ascii", 8, 12) !== "WEBP") throw new Error("Generated cover is not a valid WebP image.");
+      if (image.length <= MAX_IMAGE_BYTES) return { bytes: image, mimeType: "image/webp", extension: "webp" };
+    }
+    throw new Error("Generated WebP remains above the 200 KB content-image limit after compression (" + lastSize + " bytes).");
+  }
+  throw new Error("Unsupported BLOG_AI_PROVIDER. Use cloudflare or openai. No provider fallback is performed.");
 }
 
 export async function POST(request: NextRequest) {
@@ -161,19 +166,24 @@ export async function POST(request: NextRequest) {
   const authorization = request.headers.get("authorization") || "";
   const supplied = authorization.replace(/^Bearer\s+/i, "").trim();
   if (!expected || !matchesSecret(supplied, expected)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!SUPABASE_URL || !SERVICE_KEY || !process.env.OPENAI_API_KEY) {
-    return NextResponse.json({ error: "Blog AI generation environment is incomplete." }, { status: 503 });
-  }
+  const providerReady = AI_PROVIDER === "cloudflare" ? Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_AI_TOKEN)
+    : AI_PROVIDER === "openai" ? Boolean(process.env.OPENAI_API_KEY) : false;
+  if (!SUPABASE_URL || !SERVICE_KEY || !providerReady) return NextResponse.json({ error: "Blog AI generation environment is incomplete for provider: " + AI_PROVIDER }, { status: 503 });
 
   let objectKey = "", mediaId = "";
   try {
     const recent = await db("blog_posts?select=title,slug&order=created_at.desc&limit=12") as Array<{ title: string; slug: string }>;
     const recentTitles = recent.map(x => x.title + " [" + x.slug + "]").join("\n");
-    const research = await openaiText(
-      "Research current, verifiable developments relevant to YOUJIU's B2B export audience: electric motorcycles, electric scooters, e-motorcycle CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and import/compliance opportunities in Africa, Pakistan and selected export markets. Focus on developments from the last 90 days where possible. Return concise factual findings, dates, numeric evidence only when sourced, and source titles plus URLs. Avoid speculation. Recent published article titles to avoid duplicating: " + recentTitles,
-      true
-    );
-    const drafting = await openaiText(
+    const research = AI_PROVIDER === "openai"
+      ? await providerText("Research current, verifiable developments relevant to YOUJIU's B2B export audience: electric motorcycles, electric scooters, e-motorcycle CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and import/compliance opportunities in Africa, Pakistan and selected export markets. Focus on developments from the last 90 days where possible. Return concise factual findings, dates, numeric evidence only when sourced, and source titles plus URLs. Avoid speculation. Recent published article titles to avoid duplicating: " + recentTitles, true)
+      : await providerText("Prepare an evergreen technical and commercial research brief for YOUJIU's B2B export audience: electric motorcycles, electric scooters, CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and export-market buyer qualification in Africa and Pakistan. This is NOT live web research. Do not claim current market figures, recent developments, legal requirements, tariffs, dates, or certification status. Identify practical buyer decision factors, technical trade-offs, sourcing risks and questions an importer should verify against current official sources. Recently published titles to avoid: " + recentTitles, false, 5000);
+    if (AI_PROVIDER === "cloudflare") research.sources = [
+      { title: "UN Comtrade international trade database", url: "https://comtradeplus.un.org/" },
+      { title: "International Trade Centre Market Access Map", url: "https://www.macmap.org/" },
+      { title: "UNEP Electric Mobility", url: "https://www.unep.org/explore-topics/transport/what-we-do/electric-mobility" },
+      { title: "International Energy Agency Global EV Outlook", url: "https://www.iea.org/reports/global-ev-outlook-2025" }
+    ];
+    const drafting = await providerText(
       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
@@ -183,10 +193,11 @@ export async function POST(request: NextRequest) {
     const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
     if (duplicate.length) throw new Error("Generated slug already exists; duplicate article rejected.");
 
-    const image = await generateCover(article.image_prompt);
+    const generated = await generateCover(article.image_prompt);
+    const image = generated.bytes;
     const date = new Date().toISOString().slice(0, 10);
-    objectKey = "content/blog/" + date + "/" + randomUUID() + ".webp";
-    const uploaded = await r2("PUT", objectKey, image, "image/webp");
+    objectKey = "content/blog/" + date + "/" + randomUUID() + "." + generated.extension;
+    const uploaded = await r2("PUT", objectKey, image, generated.mimeType);
     if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
     const publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
     const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
@@ -195,8 +206,8 @@ export async function POST(request: NextRequest) {
     const media = await db("crm_media_assets?select=id", {
       method: "POST", headers: { Prefer: "return=representation" },
       body: JSON.stringify({
-        object_key: objectKey, public_url: publicUrl, original_name: article.slug + ".webp",
-        mime_type: "image/webp", file_size: image.length, collection: "content", source: "ai-generated",
+        object_key: objectKey, public_url: publicUrl, original_name: article.slug + "." + generated.extension,
+        mime_type: generated.mimeType, file_size: image.length, collection: "content", source: "ai-generated",
         uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
         image_title: article.image_title, caption: article.image_caption, description: article.image_description,
         seo_keywords: article.seo_keywords, image_role: "blog-cover", optimization_status: "optimized"
@@ -216,7 +227,7 @@ export async function POST(request: NextRequest) {
       })
     }) as Array<{ id: string; slug: string; title: string; status: string; cover_image: string }>;
     if (!saved?.[0]) throw new Error("Blog draft insert returned no record.");
-    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId, image_bytes: image.length, research_sources: research.sources.length }, { status: 201 });
+    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId, image_bytes: image.length, research_sources: research.sources.length, ai_provider: AI_PROVIDER, research_mode: AI_PROVIDER === "openai" ? "live_web_search" : "evergreen_model_knowledge_with_official_reference_links" }, { status: 201 });
   } catch (error) {
     if (mediaId) await db("crm_media_assets?id=eq." + encodeURIComponent(mediaId), { method: "DELETE" }).catch(() => null);
     if (objectKey) await r2("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => null);
