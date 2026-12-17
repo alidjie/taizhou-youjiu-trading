@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 type OrderRow = { id:string; order_no:string; owner_id:string; total_usd:number|null; total_cny:number|null; buyer_snapshot:{company_name?:string}|null };
 type Installment = { id:string; order_id:string; payment_type:string; amount:number; currency:"USD"|"CNY"; status:string; due_date:string|null; received_date:string|null };
+type FinanceUser = {user_id:string;full_name:string|null;username:string|null};
 type Receipt = { id:string; order_payment_id:string; amount:number; currency:"USD"|"CNY"; payment_method:string; bank_reference:string|null; remittance_reference:string|null; payer_name:string|null; payer_date:string|null; status:"submitted"|"verified"|"rejected"; submitted_by:string; created_at:string; rejection_reason:string|null };
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -13,6 +14,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
  const [orders,setOrders]=useState<OrderRow[]>([]);
  const [installments,setInstallments]=useState<Installment[]>([]);
  const [receipts,setReceipts]=useState<Receipt[]>([]);
+ const [users,setUsers]=useState<FinanceUser[]>([]);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -26,9 +28,10 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
     fetch(API+"/rest/v1/crm_order_payments?select=*&order=due_date.asc",{headers,cache:"no-store"}),
     fetch(API+"/rest/v1/crm_finance_receipts?select=*&order=created_at.desc",{headers,cache:"no-store"})
    ]);
-   const [oj,pj,rj]=await Promise.all([o.json(),p.json(),r.json()]);
-   if(!o.ok||!p.ok||!r.ok)throw new Error("财务数据读取失败："+JSON.stringify(!o.ok?oj:!p.ok?pj:rj));
-   setOrders(oj||[]);setInstallments(pj||[]);setReceipts(rj||[]);
+   const u=await fetch(API+"/rest/v1/crm_user_profiles?select=user_id,full_name,username&is_active=eq.true",{headers,cache:"no-store"});
+   const [oj,pj,rj,uj]=await Promise.all([o.json(),p.json(),r.json(),u.json()]);
+   if(!o.ok||!p.ok||!r.ok||!u.ok)throw new Error("财务数据读取失败："+JSON.stringify(!o.ok?oj:!p.ok?pj:!r.ok?rj:uj));
+   setOrders(oj||[]);setInstallments(pj||[]);setReceipts(rj||[]);setUsers(uj||[]);
   }catch(e){setError(e instanceof Error?e.message:"财务数据读取失败");}
   finally{setLoading(false);}
  },[headers]);
@@ -56,6 +59,24 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
  const depositTotals=(currency:"USD"|"CNY")=>{const rows=installments.filter(x=>x.payment_type==="deposit"&&x.currency===currency&&x.status!=="cancelled");const due=rows.reduce((n,x)=>n+Number(x.amount||0),0);const ids=new Set(rows.map(x=>x.id));const received=verified.filter(x=>ids.has(x.order_payment_id)&&x.currency===currency).reduce((n,x)=>n+Number(x.amount||0),0);const overdue=rows.filter(x=>x.status!=="received"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((n,x)=>n+Number(x.amount||0),0);return {open:Math.max(0,due-received),overdue};};
  const depUsd=depositTotals("USD"),depCny=depositTotals("CNY");
  const visible=receipts.filter(x=>filter==="all"||x.status===filter);
+ const salesRows=useMemo(()=>{
+  const names=new Map(users.map(u=>[u.user_id,u.full_name||u.username||u.user_id]));
+  const rows=new Map<string,{owner_id:string;name:string;usd_due:number;usd_received:number;usd_overdue:number;cny_due:number;cny_received:number;cny_overdue:number;overdue_count:number}>();
+  const today=new Date().toISOString().slice(0,10);
+  for(const order of orders){const owner=order.owner_id||"unassigned";if(!rows.has(owner))rows.set(owner,{owner_id:owner,name:names.get(owner)||"未分配",usd_due:0,usd_received:0,usd_overdue:0,cny_due:0,cny_received:0,cny_overdue:0,overdue_count:0});}
+  const receivedByPayment=new Map<string,number>();
+  for(const receipt of verified)receivedByPayment.set(receipt.order_payment_id,(receivedByPayment.get(receipt.order_payment_id)||0)+Number(receipt.amount||0));
+  for(const p of installments){const order=orders.find(o=>o.id===p.order_id);if(!order)continue;const row=rows.get(order.owner_id||"unassigned");if(!row)continue;const c=p.currency==="USD"?"usd":"cny";const received=Math.min(Number(p.amount||0),receivedByPayment.get(p.id)||0);row[c+"_due"]+=Number(p.amount||0);row[c+"_received"]+=received;const outstanding=Math.max(0,Number(p.amount||0)-received);if(outstanding>0&&p.status!=="cancelled"&&p.due_date&&p.due_date<today){row[c+"_overdue"]+=outstanding;row.overdue_count++;}}
+  return [...rows.values()].sort((a,b)=>(b.usd_overdue+b.cny_overdue)-(a.usd_overdue+a.cny_overdue));
+ },[users,orders,installments,verified]);
+ const upcoming=installments.filter(p=>p.status!=="received"&&p.status!=="cancelled"&&p.due_date&&p.due_date>=new Date().toISOString().slice(0,10)&&p.due_date<=new Date(Date.now()+7*86400000).toISOString().slice(0,10));
+ function exportFinanceCsv(){
+  const data=[["Order No","Sales Owner","Payment Type","Currency","Receivable Amount","Verified Received","Outstanding","Due Date","Status","Overdue Days"]];
+  const today=new Date().toISOString().slice(0,10);
+  for(const p of installments){const order=orders.find(o=>o.id===p.order_id);const received=Math.min(Number(p.amount||0),verified.filter(x=>x.order_payment_id===p.id&&x.currency===p.currency).reduce((n,x)=>n+Number(x.amount||0),0));const due=p.due_date||"";const overdue=p.status!=="received"&&due&&due<today?Math.floor((Date.parse(today)-Date.parse(due))/86400000):0;const owner=users.find(u=>u.user_id===order?.owner_id);data.push([order?.order_no||"",owner?.full_name||owner?.username||"",p.payment_type,p.currency,String(p.amount),String(received),String(Math.max(0,Number(p.amount)-received)),due,p.status,String(overdue)]);}
+  const csv="\\uFEFF"+data.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="YOUJIU_Finance_Receivables_"+today+".csv";a.click();URL.revokeObjectURL(url);
+ }
  const orderMap=new Map(orders.map(o=>[o.id,o]));
  const installmentMap=new Map(installments.map(p=>[p.id,p]));
  return <div className="space-y-4">
@@ -67,6 +88,11 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
    </div>
    <div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-amber-50 px-3 py-1.5 text-amber-800">待审核到账：{submitted.length}</span><span className="rounded-full bg-red-50 px-3 py-1.5 text-red-800">逾期应收：{installments.filter(x=>x.status!=="received"&&x.status!=="cancelled"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).length} 个节点</span></div>
   </section>
+  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+   <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">销售员应收责任与账龄</h3><p className="mt-1 text-xs text-slate-500">按订单负责人汇总；USD / CNY 分开统计。未审核到账不计入实收。</p></div><button onClick={exportFinanceCsv} disabled={!installments.length} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">导出 Excel 可打开的 CSV</button></div>
+   <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[950px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["销售负责人","USD 应收","USD 实收","USD 逾期","CNY 应收","CNY 实收","CNY 逾期","逾期节点"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{salesRows.map(row=><tr key={row.owner_id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{row.name}</td><td className="px-3 py-3">{money(row.usd_due,"USD")}</td><td className="px-3 py-3">{money(row.usd_received,"USD")}</td><td className="px-3 py-3 text-red-700">{money(row.usd_overdue,"USD")}</td><td className="px-3 py-3">{money(row.cny_due,"CNY")}</td><td className="px-3 py-3">{money(row.cny_received,"CNY")}</td><td className="px-3 py-3 text-red-700">{money(row.cny_overdue,"CNY")}</td><td className="px-3 py-3">{row.overdue_count}</td></tr>)}{!salesRows.length&&<tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400">暂无销售应收数据</td></tr>}</tbody></table></div>
+  </section>
+  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"><h3 className="font-bold">未来 7 天到期提醒</h3><p className="mt-1 text-xs text-slate-500">按到期日期提示待收节点；当前为 CRM 内提醒，自动邮件提醒后续单独接入。</p><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["订单","付款节点","金额","到期日","状态"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{upcoming.map(p=><tr key={p.id} className="border-t border-slate-100"><td className="px-3 py-3 font-semibold">{orders.find(o=>o.id===p.order_id)?.order_no||"—"}</td><td className="px-3 py-3">{p.payment_type}</td><td className="px-3 py-3">{money(p.amount,p.currency)}</td><td className="px-3 py-3 text-amber-700">{p.due_date}</td><td className="px-3 py-3">待收款</td></tr>)}{!upcoming.length&&<tr><td colSpan={5} className="px-3 py-6 text-center text-slate-400">未来 7 天没有到期付款节点</td></tr>}</tbody></table></div></section>
   <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">客户到账申报与审核</h3><p className="mt-1 text-xs text-slate-500">只有财务或管理员可以确认到账；销售提交的汇款信息不会直接计入实收。</p></div><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="all">全部状态</option><option value="submitted">待审核</option><option value="verified">已确认</option><option value="rejected">已退回</option></select></div>
    <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["订单","付款节点","申报金额","付款人 / 日期","银行参考号","状态","审核操作"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>
