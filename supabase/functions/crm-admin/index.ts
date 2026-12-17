@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
       const role = String(body.role || "");
       const factory_id = role === "factory" ? String(body.factory_id || "") : null;
 
-      if (!user_id || !full_name || !["admin", "sales", "factory"].includes(role)) {
+      if (!user_id || !full_name || !["admin", "sales", "finance", "factory"].includes(role)) {
         return json({ error: "User ID, full name and role are required." }, 400);
       }
       if (!validEmail(email)) {
