@@ -174,9 +174,9 @@ declare
   v_due numeric(14,2);
   v_currency text;
 begin
-  v_payment_id := coalesce(new.order_payment_id, old.order_payment_id);
+  if tg_op = 'DELETE' then v_payment_id := old.order_payment_id; else v_payment_id := new.order_payment_id; end if;
   insert into public.crm_finance_audit_log(entity_type, entity_id, action, old_data, new_data, actor_id)
-  values ('receipt', coalesce(new.id, old.id), tg_op, case when tg_op = 'INSERT' then null else to_jsonb(old) end,
+  values ('receipt', case when tg_op = 'DELETE' then old.id else new.id end, tg_op, case when tg_op = 'INSERT' then null else to_jsonb(old) end,
           case when tg_op = 'DELETE' then null else to_jsonb(new) end, auth.uid());
 
   select amount, currency into v_due, v_currency
@@ -275,3 +275,7 @@ for each row execute function private.crm_finance_payment_audit();
 revoke insert, update, delete on public.crm_finance_audit_log from anon, authenticated;
 grant select on public.crm_finance_audit_log to authenticated;
 grant select, insert, update, delete on public.crm_finance_receipts to authenticated;
+
+revoke all on function private.crm_finance_receipt_after_change() from public, anon, authenticated;
+revoke all on function private.crm_finance_receipt_guard() from public, anon, authenticated;
+revoke all on function private.crm_finance_payment_audit() from public, anon, authenticated;
