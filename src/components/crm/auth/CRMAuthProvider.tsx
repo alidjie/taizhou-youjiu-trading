@@ -11,7 +11,7 @@ export type CRMProfile = {
   username: string;
   email: string;
   full_name: string;
-  role: "admin" | "sales" | "factory";
+  role: "admin" | "sales" | "finance" | "factory";
   factory_id: string | null;
   is_active: boolean;
   created_at?: string;
