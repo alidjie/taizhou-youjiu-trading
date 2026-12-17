@@ -17,7 +17,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const [filter,setFilter]=useState("all");
- const headers={apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"};
+ const headers=useMemo(()=>({apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"}),[accessToken]);
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   try{
@@ -31,7 +31,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
    setOrders(oj||[]);setInstallments(pj||[]);setReceipts(rj||[]);
   }catch(e){setError(e instanceof Error?e.message:"财务数据读取失败");}
   finally{setLoading(false);}
- },[accessToken]);
+ },[headers]);
  useEffect(()=>{void load();},[load]);
  const verified=useMemo(()=>receipts.filter(x=>x.status==="verified"),[receipts]);
  const submitted=useMemo(()=>receipts.filter(x=>x.status==="submitted"),[receipts]);
@@ -53,6 +53,8 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   finally{setLoading(false);}
  }
  const usd=totals("USD"),cny=totals("CNY");
+ const depositTotals=(currency:"USD"|"CNY")=>{const rows=installments.filter(x=>x.payment_type==="deposit"&&x.currency===currency&&x.status!=="cancelled");const due=rows.reduce((n,x)=>n+Number(x.amount||0),0);const ids=new Set(rows.map(x=>x.id));const received=verified.filter(x=>ids.has(x.order_payment_id)&&x.currency===currency).reduce((n,x)=>n+Number(x.amount||0),0);const overdue=rows.filter(x=>x.status!=="received"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((n,x)=>n+Number(x.amount||0),0);return {open:Math.max(0,due-received),overdue};};
+ const depUsd=depositTotals("USD"),depCny=depositTotals("CNY");
  const visible=receipts.filter(x=>filter==="all"||x.status===filter);
  const orderMap=new Map(orders.map(o=>[o.id,o]));
  const installmentMap=new Map(installments.map(p=>[p.id,p]));
@@ -61,7 +63,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">外贸财务管理</h2><p className="mt-1 text-sm text-slate-500">应收计划、客户到账申报、财务审核与自动核销。USD / CNY 分币种统计，不混合加总。</p></div><button onClick={()=>void load()} disabled={loading} className="rounded-lg border px-3 py-2 text-sm">刷新数据</button></div>
    {(error||notice)&&<p role="status" className={`mt-3 rounded-lg p-3 text-sm ${error?"bg-red-50 text-red-700":"bg-lime-50 text-slate-700"}`}>{error||notice}</p>}
    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    {[["应收总额 USD",money(usd.due,"USD")],["已确认收款 USD",money(usd.received,"USD")],["未收余额 USD",money(usd.open,"USD")],["逾期应收 USD",money(usd.overdue,"USD")],["应收总额 CNY",money(cny.due,"CNY")],["已确认收款 CNY",money(cny.received,"CNY")],["未收余额 CNY",money(cny.open,"CNY")],["逾期应收 CNY",money(cny.overdue,"CNY")]].map(([label,value])=><div key={label} className="rounded-lg border border-slate-200 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-2 text-lg font-black tabular-nums">{value}</div></div>)}
+    {[["应收总额 USD",money(usd.due,"USD")],["已确认收款 USD",money(usd.received,"USD")],["未收余额 USD",money(usd.open,"USD")],["逾期应收 USD",money(usd.overdue,"USD")],["应收总额 CNY",money(cny.due,"CNY")],["已确认收款 CNY",money(cny.received,"CNY")],["未收余额 CNY",money(cny.open,"CNY")],["逾期应收 CNY",money(cny.overdue,"CNY")],["首付款未收 USD",money(depUsd.open,"USD")],["首付款逾期 USD",money(depUsd.overdue,"USD")],["首付款未收 CNY",money(depCny.open,"CNY")],["首付款逾期 CNY",money(depCny.overdue,"CNY")]].map(([label,value])=><div key={label} className="rounded-lg border border-slate-200 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-2 text-lg font-black tabular-nums">{value}</div></div>)}
    </div>
    <div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-amber-50 px-3 py-1.5 text-amber-800">待审核到账：{submitted.length}</span><span className="rounded-full bg-red-50 px-3 py-1.5 text-red-800">逾期应收：{installments.filter(x=>x.status!=="received"&&x.status!=="cancelled"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).length} 个节点</span></div>
   </section>
