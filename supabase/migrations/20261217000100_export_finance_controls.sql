@@ -21,7 +21,7 @@ alter table public.crm_order_payment_audit enable row level security;
 drop policy if exists crm_order_payment_audit_admin_read on public.crm_order_payment_audit;
 create policy crm_order_payment_audit_admin_read on public.crm_order_payment_audit
   for select to authenticated
-  using ((select private.crm_current_role()) = 'admin');
+  using ((select private.crm_current_role()) in ('admin','finance'));
 
 drop policy if exists crm_order_payments_insert on public.crm_order_payments;
 create policy crm_order_payments_insert on public.crm_order_payments
@@ -49,7 +49,7 @@ create policy crm_order_payments_update on public.crm_order_payments
     (select private.crm_current_role()) = 'admin'
     and exists (select 1 from public.crm_orders o where o.id = crm_order_payments.order_id)
   )
-  with check ((select private.crm_current_role()) = 'admin');
+  with check ((select private.crm_current_role()) in ('admin','finance'));
 
 create or replace function private.log_crm_order_payment_audit()
 returns trigger
@@ -84,3 +84,25 @@ create trigger trg_crm_order_payment_audit
   for each row execute function private.log_crm_order_payment_audit();
 
 grant select on public.crm_order_payment_audit to authenticated;
+
+-- Finance staff may read all orders and payment records, but only admin/finance may review.
+drop policy if exists crm_order_payments_read on public.crm_order_payments;
+create policy crm_order_payments_read on public.crm_order_payments
+  for select to authenticated
+  using (
+    (select private.crm_current_role()) in ('admin','finance')
+    or exists (
+      select 1 from public.crm_orders o
+      where o.id = crm_order_payments.order_id
+        and (select private.crm_current_role()) = 'sales'
+        and o.owner_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists crm_orders_read on public.crm_orders;
+create policy crm_orders_read on public.crm_orders
+  for select to authenticated
+  using (
+    (select private.crm_current_role()) in ('admin','finance')
+    or ((select private.crm_current_role()) = 'sales' and owner_id = (select auth.uid()))
+  );
