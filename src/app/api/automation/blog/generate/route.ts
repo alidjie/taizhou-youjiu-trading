@@ -126,7 +126,7 @@ function parseArticle(raw: string): Article {
   const seoTitle = typeof value.seo_title === "string" ? value.seo_title.trim() : "";
   const seoDescription = typeof value.seo_description === "string" ? value.seo_description.trim() : "";
   const imageAlt = typeof value.image_alt === "string" ? value.image_alt.trim() : "";
-  const h2Count = (content.match(/^##\\s+.+$/gm) || []).length;
+  const h2Count = content.split("\n").filter((line) => line.trim().startsWith("## ")).length;
   const contentWords = wordCount(content);
   if (title.length < 12) validationIssues.push("title_length");
   if (!value.slug) validationIssues.push("slug_empty");
