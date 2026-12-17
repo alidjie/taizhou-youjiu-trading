@@ -191,7 +191,7 @@ begin
     set status = case when v_new_verified >= v_due then 'received'
                       when due_date is not null and due_date < current_date then 'overdue'
                       else 'pending' end,
-        received_date = case when v_new_verified >= v_due then current_date else null end,
+        received_date = case when v_new_verified >= v_due then coalesce((select max(payer_date) from public.crm_finance_receipts where order_payment_id = v_payment_id and status = 'verified' and currency = v_currency), current_date) else null end,
         updated_at = now()
     where id = v_payment_id;
   end if;
@@ -253,9 +253,12 @@ language plpgsql
 security definer
 set search_path = ''
 as $
+declare
+  v_id uuid;
 begin
+  if tg_op = 'DELETE' then v_id := old.id; else v_id := new.id; end if;
   insert into public.crm_finance_audit_log(entity_type, entity_id, action, old_data, new_data, actor_id)
-  values ('receivable', coalesce(new.id, old.id), tg_op,
+  values ('receivable', v_id, tg_op,
           case when tg_op = 'INSERT' then null else to_jsonb(old) end,
           case when tg_op = 'DELETE' then null else to_jsonb(new) end, auth.uid());
   if tg_op = 'DELETE' then return old; end if;
