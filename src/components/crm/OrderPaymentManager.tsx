@@ -4,11 +4,12 @@ type Payment={id:string;order_id:string;payment_type:"deposit"|"balance"|"other"
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 const money=(n:number,currency:string)=>new Intl.NumberFormat("en-US",{style:"currency",currency,maximumFractionDigits:2}).format(Number(n||0));
-export default function OrderPaymentManager({accessToken,orderId,userId}:{accessToken:string;orderId:string;userId:string}){
+export default function OrderPaymentManager({accessToken,orderId,userId,role}:{accessToken:string;orderId:string;userId:string;role:"admin"|"finance"|"sales"|"factory"}){
  const [rows,setRows]=useState<Payment[]>([]);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ const [receiptDraft,setReceiptDraft]=useState({amount:"",currency:"USD" as Payment["currency"],payment_method:"bank_transfer",bank_reference:"",remittance_reference:"",payer_name:"",payer_date:""});
  const [draft,setDraft]=useState({payment_type:"deposit" as Payment["payment_type"],amount:"",currency:"USD" as Payment["currency"],status:"pending" as Payment["status"],due_date:"",received_date:"",reference:"",customer_visible_note:""});
  const load=useCallback(async()=>{
   setBusy(true);setError("");
@@ -20,7 +21,7 @@ export default function OrderPaymentManager({accessToken,orderId,userId}:{access
  async function save(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setNotice("");
   try{
-   const response=await fetch(API+"/rest/v1/crm_order_payments",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({...draft,order_id:orderId,amount:Number(draft.amount),due_date:draft.due_date||null,received_date:draft.status==="received"?(draft.received_date||new Date().toISOString().slice(0,10)):null,created_by:userId})});
+   const response=await fetch(API+"/rest/v1/crm_order_payments",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({...draft,status:"pending",order_id:orderId,amount:Number(draft.amount),due_date:draft.due_date||null,received_date:null,created_by:userId})});
    const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload)||"付款记录保存失败");
    setDraft({payment_type:"deposit",amount:"",currency:"USD",status:"pending",due_date:"",received_date:"",reference:"",customer_visible_note:""});
    setNotice("付款节点已保存。");await load();
@@ -37,6 +38,8 @@ export default function OrderPaymentManager({accessToken,orderId,userId}:{access
   finally{setBusy(false);}
  }
  const input="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
+ async function submitReceipt(e:FormEvent){e.preventDefault();const target=rows.find(x=>x.id===receiptDraftPaymentId);if(!target)return;setBusy(true);setError("");setNotice("");try{const response=await fetch(API+"/rest/v1/crm_finance_receipts",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({...receiptDraft,order_payment_id:target.id,amount:Number(receiptDraft.amount),payer_date:receiptDraft.payer_date||null,submitted_by:userId,status:"submitted"})});const payload=await response.json();if(!response.ok)throw new Error(JSON.stringify(payload)||"到账申报提交失败");setReceiptDraft({amount:"",currency:"USD",payment_method:"bank_transfer",bank_reference:"",remittance_reference:"",payer_name:"",payer_date:""});setNotice("到账信息已提交，等待财务核实。");}catch(e){setError(e instanceof Error?e.message:"到账申报提交失败");}finally{setBusy(false);}}
+ const [receiptDraftPaymentId,setReceiptDraftPaymentId]=useState("");
  return <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold">订单收款与付款节点</h3><p className="mt-1 text-xs text-slate-500">这里维护的付款状态会同步显示在客户 Track Order 页面；内部参考号不会向客户公开。</p></div><button type="button" onClick={()=>void load()} disabled={busy} className="rounded border px-3 py-2 text-xs">刷新</button></div>
   {(error||notice)&&<p role="status" className={`mt-3 rounded-lg p-3 text-xs ${error?"bg-red-50 text-red-700":"bg-lime-50 text-slate-700"}`}>{error||notice}</p>}
@@ -45,7 +48,7 @@ export default function OrderPaymentManager({accessToken,orderId,userId}:{access
    <label className="text-xs font-semibold">付款类型<select value={draft.payment_type} onChange={e=>setDraft(v=>({...v,payment_type:e.target.value as Payment["payment_type"]}))} className={input}><option value="deposit">定金 / Deposit</option><option value="balance">尾款 / Balance</option><option value="other">其他 / Other</option></select></label>
    <label className="text-xs font-semibold">金额<input required min="0.01" step="0.01" type="number" value={draft.amount} onChange={e=>setDraft(v=>({...v,amount:e.target.value}))} className={input}/></label>
    <label className="text-xs font-semibold">币种<select value={draft.currency} onChange={e=>setDraft(v=>({...v,currency:e.target.value as Payment["currency"]}))} className={input}><option>USD</option><option>CNY</option></select></label>
-   <label className="text-xs font-semibold">付款状态<select value={draft.status} onChange={e=>setDraft(v=>({...v,status:e.target.value as Payment["status"]}))} className={input}><option value="pending">待收款</option><option value="received">已收款</option><option value="overdue">逾期</option><option value="cancelled">已取消</option></select></label>
+   <label className="text-xs font-semibold">付款状态<input value="待收款（由财务确认到账后自动更新）" readOnly className={input+" bg-slate-50"}/></label>
    <label className="text-xs font-semibold">到期日期<input type="date" value={draft.due_date} onChange={e=>setDraft(v=>({...v,due_date:e.target.value}))} className={input}/></label>
    <label className="text-xs font-semibold">收款日期<input type="date" value={draft.received_date} onChange={e=>setDraft(v=>({...v,received_date:e.target.value}))} className={input}/></label>
    <label className="text-xs font-semibold lg:col-span-2">客户可见说明<input value={draft.customer_visible_note} onChange={e=>setDraft(v=>({...v,customer_visible_note:e.target.value}))} placeholder="例如: 30% deposit received" className={input}/></label>
