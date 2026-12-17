@@ -710,7 +710,7 @@ function addQuoteLine(){
   {id:"documents",label:"外贸单据 CI / PI / PL",icon:"▤",roles:["admin","sales"]},
   {id:"accounts",label:"账户管理",icon:"♙",roles:["admin"]},
   {id:"branding",label:"Logo 与签章",icon:"◇",roles:["admin","factory"]},
-  {id:"password",label:"修改密码",icon:"⌑",roles:["admin","sales","factory"]}
+  {id:"password",label:"修改密码",icon:"⌑",roles:["admin","sales","finance","factory"]}
  ];
  const filteredAccounts=useMemo(()=>accounts.filter(a=>(accountRoleFilter==="all"||a.role===accountRoleFilter)&&(!accountSearch||[a.username,a.full_name,a.email].join(" ").toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,accountRoleFilter,accountSearch]);
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
