@@ -36,7 +36,7 @@ create policy crm_order_payments_insert on public.crm_order_payments
           or (
             (select private.crm_current_role()) = 'sales'
             and o.owner_id = (select auth.uid())
-            and status in ('pending','submitted')
+            and public.crm_order_payments.status in ('pending','submitted')
           )
         )
     )
