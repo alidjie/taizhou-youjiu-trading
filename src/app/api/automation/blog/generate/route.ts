@@ -119,11 +119,29 @@ function parseArticle(raw: string): Article {
   const required: Array<keyof Article> = ["title","slug","excerpt","content","seo_title","seo_description","category","tags","image_prompt","image_alt","image_title","image_caption","image_description","seo_keywords"];
   for (const field of required) if (value[field] === undefined || value[field] === null) throw new Error("AI article missing field: " + field);
   value.slug = String(value.slug).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
-  if (value.title.length < 12 || !value.slug || value.excerpt.length < 70 || wordCount(value.content) < 250 ||
-      (value.content.match(/^##\s+.+$/gm) || []).length < 2 || value.seo_title.length < 10 || value.seo_title.length > 70 ||
-      value.seo_description.length < 70 || value.seo_description.length > 170 || !value.image_alt.trim() ||
-      !Array.isArray(value.tags) || value.tags.length > 12 || !Array.isArray(value.seo_keywords) || value.seo_keywords.length > 12) {
-    throw new Error("Generated article failed YOUJIU content/SEO validation.");
+  const validationIssues: string[] = [];
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  const excerpt = typeof value.excerpt === "string" ? value.excerpt.trim() : "";
+  const content = typeof value.content === "string" ? value.content : "";
+  const seoTitle = typeof value.seo_title === "string" ? value.seo_title.trim() : "";
+  const seoDescription = typeof value.seo_description === "string" ? value.seo_description.trim() : "";
+  const imageAlt = typeof value.image_alt === "string" ? value.image_alt.trim() : "";
+  const h2Count = content.split("\n").filter((line) => line.trim().startsWith("## ")).length;
+  const contentWords = wordCount(content);
+  if (title.length < 12) validationIssues.push("title_length");
+  if (!value.slug) validationIssues.push("slug_empty");
+  if (excerpt.length < 70) validationIssues.push("excerpt_length=" + excerpt.length);
+  if (contentWords < 250) validationIssues.push("content_words=" + contentWords);
+  if (h2Count < 2) validationIssues.push("h2_count=" + h2Count);
+  if (seoTitle.length < 10 || seoTitle.length > 70) validationIssues.push("seo_title_length=" + seoTitle.length);
+  if (seoDescription.length < 70 || seoDescription.length > 170) validationIssues.push("seo_description_length=" + seoDescription.length);
+  if (!imageAlt) validationIssues.push("image_alt_empty");
+  if (!Array.isArray(value.tags)) validationIssues.push("tags_not_array");
+  else if (value.tags.length > 12) validationIssues.push("tags_count=" + value.tags.length);
+  if (!Array.isArray(value.seo_keywords)) validationIssues.push("seo_keywords_not_array");
+  else if (value.seo_keywords.length > 12) validationIssues.push("seo_keywords_count=" + value.seo_keywords.length);
+  if (validationIssues.length) {
+    throw new Error("Generated article failed YOUJIU content/SEO validation: " + validationIssues.join(", ") + ".");
   }
   return value;
 }
@@ -219,7 +237,7 @@ export async function POST(request: NextRequest) {
       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
-      "\n\nReturn ONLY valid JSON with keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with at least 250 English words, at least two H2 headings, useful practical detail, and a final Sources section containing 3-8 clickable markdown links chosen from supplied sources. Include a concise comparison/checklist table where it adds value. seo_title 10-70 chars; seo_description 70-170 chars; excerpt at least 70 chars; tags and seo_keywords arrays max 12. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
+      "\n\nReturn ONLY valid JSON with keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-650 English words, at least three H2 headings, useful practical detail, and a final Sources section. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. Ensure excerpt is at least 90 characters, SEO title 10-70 characters, SEO description 90-160 characters, and image_alt is non-empty containing 3-8 clickable markdown links chosen from supplied sources. Include a concise comparison/checklist table where it adds value. seo_title 10-70 chars; seo_description 70-170 chars; excerpt at least 70 chars; tags and seo_keywords arrays max 12. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
     );
     const article = parseArticle(drafting.text);
     const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
