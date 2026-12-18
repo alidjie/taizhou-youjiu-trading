@@ -51,9 +51,13 @@ export function OrderReceiptBatchForm({accessToken,userId,orderId}:{accessToken:
   const received=Number(draft.received_amount),gross=Number(draft.remittance_amount),rate=Number(draft.fx_rate_to_cny);
   if(!gross||!received||received>gross||!rate||allocated>received)throw new Error("汇款金额、银行实收金额、汇率或分配金额不合法；分配总额不得超过银行实收金额。");
   let proofPath:string|null=null;if(proof)proofPath=await uploadProof(accessToken,userId,proof,"remittance");
-  const batch=await api<Batch[]|Batch>(accessToken,"crm_finance_receipt_batches",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({customer_id:order.customer_id,remittance_amount:gross,received_amount:received,bank_fee_amount:Number(draft.bank_fee_amount||0),currency:draft.currency,fx_rate_to_cny:rate,payer_name:draft.payer_name||null,payer_date:draft.payer_date||null,bank_reference:draft.bank_reference||null,remittance_reference:draft.remittance_reference||null,payment_method:draft.payment_method,proof_url:proofPath,submitted_by:userId,status:"submitted"})});
-  const b=Array.isArray(batch)?batch[0]:batch;if(!b?.id)throw new Error("汇款主记录创建失败");
-  for(const n of selected)await api(accessToken,"crm_finance_receipt_allocations",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({batch_id:b.id,order_payment_id:n.id,allocated_amount:Number(allocations[n.id]),amount_cny_snapshot:Number(allocations[n.id])*rate})});
+  await api<string>(accessToken,"rpc/crm_finance_submit_receipt_batch",{method:"POST",body:JSON.stringify({
+   p_customer_id:order.customer_id,p_remittance_amount:gross,p_received_amount:received,p_bank_fee_amount:Number(draft.bank_fee_amount||0),
+   p_currency:draft.currency,p_fx_rate_to_cny:rate,p_payer_name:draft.payer_name||null,p_payer_date:draft.payer_date||null,
+   p_bank_reference:draft.bank_reference||null,p_remittance_reference:draft.remittance_reference||null,
+   p_payment_method:draft.payment_method,p_proof_url:proofPath,
+   p_allocations:selected.map(n=>({order_payment_id:n.id,allocated_amount:Number(allocations[n.id])}))
+  })});
   setNotice("汇款申报及 "+selected.length+" 个应收节点分配已提交，等待财务审核；未分配余额将作为客户溢付款保留。");
   setAllocations({});setProof(null);setDraft({remittance_amount:"",received_amount:"",bank_fee_amount:"0",currency,fx_rate_to_cny:currency==="CNY"?"1":"",payer_name:"",payer_date:"",bank_reference:"",remittance_reference:"",payment_method:"bank_transfer"});
  }catch(e){setError(e instanceof Error?e.message:"汇款申报失败");}finally{setBusy(false);}}
