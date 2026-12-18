@@ -28,6 +28,16 @@ BEGIN
       RAISE EXCEPTION 'Order total for the receivable currency must be greater than zero';
     END IF;
 
+    IF EXISTS (
+      SELECT 1
+      FROM public.crm_order_payments p
+      WHERE p.order_id = NEW.order_id
+        AND p.status <> 'cancelled'
+        AND p.currency <> NEW.currency
+    ) THEN
+      RAISE EXCEPTION 'An order cannot mix USD and CNY receivable milestones';
+    END IF;
+
     SELECT coalesce(sum(p.amount), 0)
     INTO v_existing_total
     FROM public.crm_order_payments p
