@@ -110,7 +110,8 @@ export default function FinanceOperations({accessToken,userId,role}:{accessToken
    api<any[]>(accessToken,"crm_finance_fx_profit_report?select=*"),
    api<any[]>(accessToken,"crm_order_payments?select=id,order_id,payment_type,amount,currency,status,due_date&status=neq.cancelled"),
    api<any[]>(accessToken,"crm_customers?select=id,company_name"),
-   api<any[]>(accessToken,"crm_finance_receipts?select=order_payment_id,amount,currency,status&status=eq.verified")
+   api<any[]>(accessToken,"crm_finance_receipts?select=order_payment_id,amount,currency,status&status=eq.verified"),
+   api<any[]>(accessToken,"crm_finance_order_profit_report?select=*")
   ]);
   setOrders(o||[]);setProjects(p||[]);setPayables(ap||[]);setExpenses(ex||[]);setRates(rt||[]);setBatches(b||[]);setAllocations(a||[]);setPayments(pp||[]);setProfit(pr||[]);setFx(fr||[]);setReceivables(rc||[]);setCustomers(cu||[]);setLegacyReceipts(lr||[]);setOrderProfit(orp||[]);
  }catch(e){setError(e instanceof Error?e.message:"财务模块加载失败；请先确认对应数据库迁移已执行。");}finally{setBusy(false);}},[accessToken]);
