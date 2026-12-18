@@ -186,7 +186,7 @@ begin
   end if;
   return new;
 end;
-$$$;
+$$;
 drop trigger if exists crm_finance_receipt_allocation_guard_trigger on public.crm_finance_receipt_allocations;
 create trigger crm_finance_receipt_allocation_guard_trigger
 before insert or update on public.crm_finance_receipt_allocations
@@ -215,7 +215,7 @@ begin
   where id=new.payable_id;
   return new;
 end;
-$$$;
+$$;
 drop trigger if exists crm_finance_payable_payment_after_insert_trigger on public.crm_finance_payable_payments;
 create trigger crm_finance_payable_payment_after_insert_trigger
 after insert on public.crm_finance_payable_payments
@@ -305,7 +305,7 @@ begin
     'currency',v_batch.currency
   );
 end;
-$$$;
+$$;
 revoke all on function public.crm_finance_verify_receipt_batch(uuid) from public,anon;
 grant execute on function public.crm_finance_verify_receipt_batch(uuid) to authenticated;
 
