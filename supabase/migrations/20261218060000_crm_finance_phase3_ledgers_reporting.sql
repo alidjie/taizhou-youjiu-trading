@@ -221,6 +221,73 @@ create trigger crm_finance_payable_payment_after_insert_trigger
 after insert on public.crm_finance_payable_payments
 for each row execute function private.crm_finance_payable_payment_after_insert();
 
+create or replace function public.crm_finance_submit_receipt_batch(
+  p_customer_id uuid,
+  p_remittance_amount numeric,
+  p_received_amount numeric,
+  p_bank_fee_amount numeric,
+  p_currency text,
+  p_fx_rate_to_cny numeric,
+  p_payer_name text,
+  p_payer_date date,
+  p_bank_reference text,
+  p_remittance_reference text,
+  p_payment_method text,
+  p_proof_url text,
+  p_allocations jsonb
+) returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_id uuid;
+  v_total numeric(16,2);
+  v_role text;
+  v_item record;
+begin
+  v_role := private.crm_current_role();
+  if v_role not in ('admin','finance','sales') then raise exception 'Role cannot submit customer remittances'; end if;
+  if p_currency not in ('USD','CNY') or p_remittance_amount<=0 or p_received_amount<=0
+     or p_received_amount>p_remittance_amount or p_bank_fee_amount<0 or p_bank_fee_amount>p_remittance_amount
+     or p_fx_rate_to_cny<=0 or (p_currency='CNY' and p_fx_rate_to_cny<>1) then
+    raise exception 'Invalid remittance amount, currency or FX rate';
+  end if;
+  if jsonb_typeof(p_allocations)<>'array' or jsonb_array_length(p_allocations)=0 then
+    raise exception 'At least one receivable allocation is required';
+  end if;
+  select coalesce(sum(x.allocated_amount),0) into v_total
+  from jsonb_to_recordset(p_allocations) as x(order_payment_id uuid,allocated_amount numeric);
+  if v_total<=0 or v_total>p_received_amount then
+    raise exception 'Allocation total must be positive and cannot exceed bank received amount';
+  end if;
+  if v_role='sales' and not exists (
+    select 1 from public.crm_orders o where o.customer_id=p_customer_id and o.owner_id=auth.uid()
+  ) then raise exception 'Sales users may only submit remittances for their own customers'; end if;
+
+  insert into public.crm_finance_receipt_batches(
+    customer_id,remittance_amount,received_amount,bank_fee_amount,currency,fx_rate_to_cny,
+    payer_name,payer_date,bank_reference,remittance_reference,payment_method,proof_url,
+    status,submitted_by
+  ) values (
+    p_customer_id,p_remittance_amount,p_received_amount,p_bank_fee_amount,p_currency,p_fx_rate_to_cny,
+    p_payer_name,p_payer_date,p_bank_reference,p_remittance_reference,coalesce(p_payment_method,'bank_transfer'),
+    p_proof_url,'submitted',auth.uid()
+  ) returning id into v_id;
+
+  for v_item in
+    select * from jsonb_to_recordset(p_allocations) as x(order_payment_id uuid,allocated_amount numeric)
+  loop
+    if v_item.allocated_amount is null or v_item.allocated_amount<=0 then raise exception 'Allocation amount must be positive'; end if;
+    insert into public.crm_finance_receipt_allocations(batch_id,order_payment_id,allocated_amount,amount_cny_snapshot)
+    values(v_id,v_item.order_payment_id,v_item.allocated_amount,round(v_item.allocated_amount*p_fx_rate_to_cny,2));
+  end loop;
+  return v_id;
+end;
+$;
+revoke all on function public.crm_finance_submit_receipt_batch(uuid,numeric,numeric,numeric,text,numeric,text,date,text,text,text,text,jsonb) from public,anon;
+grant execute on function public.crm_finance_submit_receipt_batch(uuid,numeric,numeric,numeric,text,numeric,text,date,text,text,text,text,jsonb) to authenticated;
+
 create or replace function public.crm_finance_verify_receipt_batch(p_batch_id uuid)
 returns jsonb
 language plpgsql
@@ -448,6 +515,22 @@ join public.crm_orders o on o.id=p.order_id
 left join public.crm_finance_projects fp on fp.order_id=o.id;
 
 grant select on public.crm_finance_fx_profit_report to authenticated;
+
+-- Replace the old SECURITY DEFINER finance directory view with an invoker-safe view.
+drop policy if exists crm_profiles_read_self_or_admin on public.crm_user_profiles;
+create policy crm_profiles_read_self_or_admin on public.crm_user_profiles
+for select to authenticated
+using (
+  user_id=(select auth.uid())
+  or (select private.crm_current_role()) in ('admin','finance')
+);
+create or replace view public.crm_finance_sales_directory
+with (security_invoker=true) as
+select user_id,full_name,username
+from public.crm_user_profiles p
+where role='sales' and is_active=true
+  and (select private.crm_current_role()) in ('admin','finance');
+grant select on public.crm_finance_sales_directory to authenticated;
 
 revoke all on function private.crm_finance_receipt_batch_guard() from public,anon,authenticated;
 revoke all on function private.crm_finance_receivable_fx_snapshot() from public,anon,authenticated;
