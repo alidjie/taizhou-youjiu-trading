@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
-type Props={category:string;productName:string;title:string;submitLabel:string};
-export default function ProductDetailInquiry({category,productName,title,submitLabel}:Props){
+type Props={category:string;productName:string;title:string;submitLabel:string;locale:string};
+export default function ProductDetailInquiry({category,productName,title,submitLabel,locale}:Props){
  const [form,setForm]=useState({name:"",email:"",company:"",country:"",whatsapp:"",quantity:"",message:""});
  const [status,setStatus]=useState<"idle"|"sending"|"success"|"error">("idle");
  const [error,setError]=useState("");
- const zh=typeof navigator!=="undefined" && /^zh/i.test(navigator.language);
+ const zh=locale==="zh"||locale==="zh-CN"||locale==="zh-TW";
  const t=zh?{eyebrow:"产品询价",name:"姓名",email:"商务邮箱",company:"公司名称",country:"国家 / 地区",whatsapp:"WhatsApp / 电话",quantity:"预计采购数量",category:"产品类别",product:"关注产品",message:"具体需求",placeholder:"请说明目标市场、配置要求、预计采购数量及其他需求。",sending:"正在提交…",success:"询价已提交，我们的销售团队将尽快联系您。",failure:"提交失败，请稍后重试。",privacy:"您的信息仅用于处理本次业务咨询。"}:{eyebrow:"REQUEST INFORMATION",name:"Full Name *",email:"Business Email *",company:"Company Name",country:"Country / Region",whatsapp:"WhatsApp / Phone",quantity:"Estimated Quantity",category:"Product Category",product:"Product Interest",message:"Your Requirements *",placeholder:"Tell us your target market, required configuration, estimated quantity and other requirements.",sending:"Submitting…",success:"Your inquiry has been submitted. Our sales team will contact you shortly.",failure:"Submission failed. Please try again.",privacy:"Your information will only be used to respond to this business inquiry."};
  const change=(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>setForm(v=>({...v,[e.target.name]:e.target.value}));
  async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setStatus("sending");setError("");try{const r=await fetch("/api/inquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,product_category:category,product_name:productName,website:""})});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||t.failure);setStatus("success");setForm({name:"",email:"",company:"",country:"",whatsapp:"",quantity:"",message:""});}catch(err){setError(err instanceof Error?err.message:t.failure);setStatus("error");}}
