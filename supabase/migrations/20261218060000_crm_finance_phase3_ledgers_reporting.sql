@@ -328,8 +328,8 @@ left join public.crm_orders o on o.id=p.order_id
 left join lateral (
   select sum(case when status in ('approved','partially_paid','paid') then coalesce(amount_cny_snapshot,amount*coalesce(fx_rate_to_cny,1)) else 0 end) as payable_cost_cny,
          sum(case when status in ('partially_paid','paid') then
-           coalesce((select sum(pp.amount_cny_snapshot) from public.crm_finance_payable_payments pp where pp.payable_id=pay.id),0)
-           - (coalesce(amount_cny_snapshot,amount*coalesce(fx_rate_to_cny,1)) * least(paid_amount,amount)/nullif(amount,0))
+           (coalesce(amount_cny_snapshot,amount*coalesce(fx_rate_to_cny,1)) * least(paid_amount,amount)/nullif(amount,0))
+           - coalesce((select sum(pp.amount_cny_snapshot) from public.crm_finance_payable_payments pp where pp.payable_id=pay.id),0)
          else 0 end) as fx_gain_loss_cny
   from public.crm_finance_payables pay where pay.project_id=p.id or pay.order_id=p.order_id
 ) ap on true
