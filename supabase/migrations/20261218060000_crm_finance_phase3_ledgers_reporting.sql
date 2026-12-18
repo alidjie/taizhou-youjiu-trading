@@ -182,7 +182,7 @@ declare
 begin
   v_role := private.crm_current_role();
   select * into v_batch from public.crm_finance_receipt_batches where id = new.batch_id;
-  select * into v_payment from public.crm_order_payments where id = new.order_payment_id;
+  select * into v_payment from public.crm_order_payments where id = new.order_payment_id for update;
   if v_batch.id is null or v_payment.id is null then raise exception 'Receipt batch or receivable milestone not found'; end if;
   if v_batch.currency <> v_payment.currency then raise exception 'Receipt currency must match the receivable currency'; end if;
   if abs(new.amount_cny_snapshot - round(new.allocated_amount * v_batch.fx_rate_to_cny,2)) > 0.01 then
