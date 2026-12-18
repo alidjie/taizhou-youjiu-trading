@@ -190,18 +190,46 @@ AS $function$
 DECLARE
   v_currency text;
   v_payment_status text;
+  v_payment_amount numeric(16,2);
+  v_received numeric(16,2);
+  v_open numeric(16,2);
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    SELECT currency, status
-    INTO v_currency, v_payment_status
+    SELECT currency, status, amount
+    INTO v_currency, v_payment_status, v_payment_amount
     FROM public.crm_order_payments
-    WHERE id = NEW.order_payment_id;
+    WHERE id = NEW.order_payment_id
+    FOR UPDATE;
 
     IF v_currency IS NULL OR NEW.currency <> v_currency THEN
       RAISE EXCEPTION 'Receipt currency must match the selected receivable installment.';
     END IF;
     IF v_payment_status IN ('received', 'cancelled') THEN
       RAISE EXCEPTION 'Cannot submit another receipt for a received or cancelled receivable.';
+    END IF;
+
+    SELECT
+      coalesce((SELECT sum(r.amount)
+                FROM public.crm_finance_receipts r
+                WHERE r.order_payment_id = NEW.order_payment_id AND r.status = 'verified'), 0)
+      + coalesce((SELECT sum(a.allocated_amount)
+                  FROM public.crm_finance_receipt_allocations a
+                  JOIN public.crm_finance_receipt_batches b ON b.id = a.batch_id
+                  WHERE a.order_payment_id = NEW.order_payment_id AND b.status = 'verified'), 0)
+    INTO v_received;
+
+    SELECT
+      coalesce((SELECT sum(r.amount)
+                FROM public.crm_finance_receipts r
+                WHERE r.order_payment_id = NEW.order_payment_id AND r.status = 'submitted'), 0)
+      + coalesce((SELECT sum(a.allocated_amount)
+                  FROM public.crm_finance_receipt_allocations a
+                  JOIN public.crm_finance_receipt_batches b ON b.id = a.batch_id
+                  WHERE a.order_payment_id = NEW.order_payment_id AND b.status = 'submitted'), 0)
+    INTO v_open;
+
+    IF v_received + v_open + NEW.amount > v_payment_amount THEN
+      RAISE EXCEPTION 'Receipt exceeds the remaining receivable balance across all receipt channels.';
     END IF;
     RETURN NEW;
   END IF;
@@ -296,17 +324,25 @@ BEGIN
     RAISE EXCEPTION 'Total allocation cannot exceed the bank amount actually received';
   END IF;
 
-  SELECT coalesce(sum(a.allocated_amount), 0)
-  INTO v_received
-  FROM public.crm_finance_receipt_allocations a
-  JOIN public.crm_finance_receipt_batches b ON b.id = a.batch_id
-  WHERE a.order_payment_id = NEW.order_payment_id AND b.status = 'verified';
+  SELECT
+    coalesce((SELECT sum(r.amount)
+              FROM public.crm_finance_receipts r
+              WHERE r.order_payment_id = NEW.order_payment_id AND r.status = 'verified'), 0)
+    + coalesce((SELECT sum(a.allocated_amount)
+                FROM public.crm_finance_receipt_allocations a
+                JOIN public.crm_finance_receipt_batches b ON b.id = a.batch_id
+                WHERE a.order_payment_id = NEW.order_payment_id AND b.status = 'verified'), 0)
+  INTO v_received;
 
-  SELECT coalesce(sum(a.allocated_amount), 0)
-  INTO v_open
-  FROM public.crm_finance_receipt_allocations a
-  JOIN public.crm_finance_receipt_batches b ON b.id = a.batch_id
-  WHERE a.order_payment_id = NEW.order_payment_id AND b.status = 'submitted';
+  SELECT
+    coalesce((SELECT sum(r.amount)
+              FROM public.crm_finance_receipts r
+              WHERE r.order_payment_id = NEW.order_payment_id AND r.status = 'submitted'), 0)
+    + coalesce((SELECT sum(a.allocated_amount)
+                FROM public.crm_finance_receipt_allocations a
+                JOIN public.crm_finance_receipt_batches b ON b.id = a.batch_id
+                WHERE a.order_payment_id = NEW.order_payment_id AND b.status = 'submitted'), 0)
+  INTO v_open;
 
   IF v_payment.status IN ('cancelled', 'received') THEN
     RAISE EXCEPTION 'Cannot allocate to a received or cancelled receivable';
@@ -321,5 +357,11 @@ $function$;
 
 REVOKE UPDATE ON TABLE public.crm_finance_receipt_allocations
 FROM PUBLIC, anon, authenticated;
+
+-- New customer receipts must use the batch-and-allocation workflow. Keep the
+-- legacy ledger readable/reviewable for historical records, but stop new inserts.
+REVOKE INSERT ON TABLE public.crm_finance_receipts
+FROM PUBLIC, anon, authenticated;
+DROP POLICY IF EXISTS crm_finance_receipts_insert ON public.crm_finance_receipts;
 
 NOTIFY pgrst, 'reload schema';
