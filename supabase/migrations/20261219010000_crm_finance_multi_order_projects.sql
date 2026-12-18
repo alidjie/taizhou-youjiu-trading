@@ -17,8 +17,8 @@ create index if not exists crm_finance_project_orders_project_idx
 
 -- Preserve every existing project/order association before removing the old
 -- one-order-per-project restriction.
-insert into public.crm_finance_project_orders(project_id, order_id)
-select p.id, p.order_id
+insert into public.crm_finance_project_orders(project_id, order_id, created_by)
+select p.id, p.order_id, p.created_by
 from public.crm_finance_projects p
 where p.order_id is not null
 on conflict (order_id) do nothing;
