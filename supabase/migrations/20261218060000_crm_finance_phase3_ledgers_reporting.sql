@@ -239,7 +239,7 @@ create or replace function public.crm_finance_submit_receipt_batch(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_id uuid;
   v_total numeric(16,2);
@@ -284,7 +284,7 @@ begin
   end loop;
   return v_id;
 end;
-$;
+$$;
 revoke all on function public.crm_finance_submit_receipt_batch(uuid,numeric,numeric,numeric,text,numeric,text,date,text,text,text,text,jsonb) from public,anon;
 grant execute on function public.crm_finance_submit_receipt_batch(uuid,numeric,numeric,numeric,text,numeric,text,date,text,text,text,text,jsonb) to authenticated;
 
