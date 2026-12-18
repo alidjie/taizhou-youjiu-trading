@@ -1,5 +1,5 @@
 -- Finance Phase 3 controls: payment-plan RPC, FX report correction, least-privilege grants.
--- Safe to apply on production: no business rows are deleted or rewritten.
+-- No business rows are deleted or rewritten.
 
 CREATE OR REPLACE FUNCTION public.crm_finance_create_payment_plan(
   p_order_id uuid,
@@ -24,17 +24,18 @@ DECLARE
   v_inserted integer := 0;
 BEGIN
   v_role := private.crm_current_role();
-  IF auth.uid() IS NULL OR v_role NOT IN ('admin', 'finance') THEN
+  IF auth.uid() IS NULL OR coalesce(v_role, '') NOT IN ('admin', 'finance') THEN
     RAISE EXCEPTION 'Only finance or admin may create contract payment plans';
   END IF;
 
-  IF p_currency NOT IN ('USD', 'CNY') THEN
+  IF p_currency IS NULL OR p_currency NOT IN ('USD', 'CNY') THEN
     RAISE EXCEPTION 'Payment plan currency must be USD or CNY';
   END IF;
 
-  IF jsonb_typeof(p_installments) <> 'array'
-     OR jsonb_array_length(p_installments) < 2
-     OR jsonb_array_length(p_installments) > 12 THEN
+  IF coalesce(jsonb_typeof(p_installments), '') <> 'array' THEN
+    RAISE EXCEPTION 'Installments must be supplied as a JSON array';
+  END IF;
+  IF jsonb_array_length(p_installments) < 2 OR jsonb_array_length(p_installments) > 12 THEN
     RAISE EXCEPTION 'Payment plan must contain between 2 and 12 installments';
   END IF;
 
@@ -108,25 +109,11 @@ BEGIN
     END IF;
 
     INSERT INTO public.crm_order_payments (
-      order_id,
-      payment_type,
-      amount,
-      currency,
-      status,
-      due_date,
-      reference,
-      created_by,
-      fx_rate_to_cny,
-      amount_cny_snapshot
+      order_id, payment_type, amount, currency, status, due_date,
+      reference, created_by, fx_rate_to_cny, amount_cny_snapshot
     ) VALUES (
-      p_order_id,
-      v_item.payment_type,
-      v_amount,
-      p_currency,
-      'pending',
-      v_item.due_date,
-      v_item.stage_label,
-      auth.uid(),
+      p_order_id, v_item.payment_type, v_amount, p_currency, 'pending',
+      v_item.due_date, v_item.stage_label, auth.uid(),
       CASE WHEN p_currency = 'CNY' THEN 1 ELSE NULL END,
       CASE WHEN p_currency = 'CNY' THEN v_amount ELSE NULL END
     );
@@ -183,7 +170,7 @@ JOIN public.crm_order_payments p ON p.id = a.order_payment_id
 JOIN public.crm_orders o ON o.id = p.order_id
 LEFT JOIN public.crm_finance_projects fp ON fp.order_id = o.id;
 
--- Report views are read-only API surfaces. RLS on underlying tables remains authoritative.
+-- Report views are read-only API surfaces; RLS on underlying tables remains authoritative.
 REVOKE ALL ON TABLE
   public.crm_finance_order_profit_report,
   public.crm_finance_project_profit_report,
