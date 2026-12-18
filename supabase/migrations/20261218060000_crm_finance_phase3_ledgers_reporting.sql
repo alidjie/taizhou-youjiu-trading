@@ -65,6 +65,12 @@ create index if not exists crm_finance_receipt_batches_customer_idx
 create index if not exists crm_finance_receipt_batches_status_idx
   on public.crm_finance_receipt_batches(status,created_at desc);
 
+alter table public.crm_finance_expenses
+  add column if not exists source_receipt_batch_id uuid references public.crm_finance_receipt_batches(id) on delete restrict;
+create unique index if not exists crm_finance_expenses_receipt_bank_fee_unique
+  on public.crm_finance_expenses(source_receipt_batch_id,order_id)
+  where source_receipt_batch_id is not null;
+
 create table if not exists public.crm_finance_receipt_allocations (
   id uuid primary key default gen_random_uuid(),
   batch_id uuid not null references public.crm_finance_receipt_batches(id) on delete restrict,
@@ -182,6 +188,37 @@ begin
   update public.crm_finance_receipt_batches
   set status='verified',reviewed_by=auth.uid(),reviewed_at=now(),updated_at=now()
   where id=p_batch_id;
+  -- Beneficiary bank charges become approved project/order costs, allocated proportionally.
+  if v_batch.bank_fee_amount > 0 then
+    insert into public.crm_finance_expenses(
+      order_id,expense_category,description,vendor_name,expense_date,amount,currency,
+      fx_rate_to_cny,fx_rate_date,invoice_reference,status,notes,source_receipt_batch_id,created_by,reviewed_by,reviewed_at
+    )
+    with grouped as (
+      select p.order_id,sum(a.allocated_amount) as allocated
+      from public.crm_finance_receipt_allocations a
+      join public.crm_order_payments p on p.id=a.order_payment_id
+      where a.batch_id=p_batch_id group by p.order_id
+    ), ranked as (
+      select g.*,
+        row_number() over(order by g.order_id) as rn,
+        count(*) over() as cnt,
+        sum(round(v_batch.bank_fee_amount*g.allocated/nullif(v_total,0),2))
+          over(order by g.order_id rows between unbounded preceding and 1 preceding) as prior_fee
+      from grouped g
+    )
+    select order_id,'bank_fee','Customer remittance bank fee allocation','Bank',
+      coalesce(v_batch.payer_date,current_date),
+      case when rn=cnt then round(v_batch.bank_fee_amount-coalesce(prior_fee,0),2)
+           else round(v_batch.bank_fee_amount*allocated/nullif(v_total,0),2) end,
+      v_batch.currency,v_batch.fx_rate_to_cny,coalesce(v_batch.payer_date,current_date),
+      v_batch.bank_reference,'approved','Automatically allocated from verified customer remittance',
+      p_batch_id,auth.uid(),auth.uid(),now()
+    from ranked
+    where case when rn=cnt then round(v_batch.bank_fee_amount-coalesce(prior_fee,0),2)
+               else round(v_batch.bank_fee_amount*allocated/nullif(v_total,0),2) end > 0
+    on conflict (source_receipt_batch_id,order_id) where source_receipt_batch_id is not null do nothing;
+  end if;
   for v_row in
     select p.id,p.amount,p.due_date,p.currency,
       (select coalesce(sum(a.allocated_amount),0)
