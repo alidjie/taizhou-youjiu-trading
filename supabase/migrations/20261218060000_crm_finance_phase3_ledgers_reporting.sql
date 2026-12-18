@@ -30,7 +30,7 @@ create table if not exists public.crm_finance_payable_payments (
   paid_by uuid not null default auth.uid() references auth.users(id),
   created_at timestamptz not null default now()
 );
-create index if not exists crm_finance_payable_payments_payable_idx
+alter table public.crm_finance_payables drop constraint if exists crm_finance_payables_cny_rate_chk;\nalter table public.crm_finance_payables add constraint crm_finance_payables_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);\n\ncreate index if not exists crm_finance_payable_payments_payable_idx
   on public.crm_finance_payable_payments(payable_id,paid_date desc);
 
 -- A single customer remittance can be allocated to multiple receivable milestones,
@@ -60,7 +60,7 @@ create table if not exists public.crm_finance_receipt_batches (
   updated_at timestamptz not null default now(),
   check (bank_fee_amount <= remittance_amount)
 );
-create index if not exists crm_finance_receipt_batches_customer_idx
+alter table public.crm_finance_receipt_batches drop constraint if exists crm_finance_receipt_batches_cny_rate_chk;\nalter table public.crm_finance_receipt_batches add constraint crm_finance_receipt_batches_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);\n\ncreate index if not exists crm_finance_receipt_batches_customer_idx
   on public.crm_finance_receipt_batches(customer_id,created_at desc);
 create index if not exists crm_finance_receipt_batches_status_idx
   on public.crm_finance_receipt_batches(status,created_at desc);
@@ -80,11 +80,53 @@ create table if not exists public.crm_finance_receipt_allocations (
   created_at timestamptz not null default now(),
   unique(batch_id,order_payment_id)
 );
-create index if not exists crm_finance_receipt_allocations_payment_idx
+alter table public.crm_finance_payable_payments drop constraint if exists crm_finance_payable_payments_cny_rate_chk;\nalter table public.crm_finance_payable_payments add constraint crm_finance_payable_payments_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);\n\ncreate index if not exists crm_finance_receipt_allocations_payment_idx
   on public.crm_finance_receipt_allocations(order_payment_id,batch_id);
 
 -- Role and ownership checks are repeated in triggers because table-level insert policies
 -- alone cannot safely enforce cross-table customer/order consistency.
+create or replace function private.crm_finance_receipt_batch_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if tg_op='INSERT' then
+    if new.submitted_by <> auth.uid() or new.status <> 'submitted' then
+      raise exception 'A remittance must be submitted by the current user in submitted status';
+    end if;
+    if private.crm_current_role()='sales' and not exists (
+      select 1 from public.crm_orders o
+      where o.customer_id=new.customer_id and o.owner_id=auth.uid()
+    ) then
+      raise exception 'Sales users may only submit remittances for customers they own';
+    end if;
+    return new;
+  end if;
+  if old.status <> 'submitted' or new.status not in ('verified','rejected')
+     or new.customer_id is distinct from old.customer_id
+     or new.remittance_amount is distinct from old.remittance_amount
+     or new.received_amount is distinct from old.received_amount
+     or new.bank_fee_amount is distinct from old.bank_fee_amount
+     or new.currency is distinct from old.currency
+     or new.fx_rate_to_cny is distinct from old.fx_rate_to_cny
+     or new.payer_name is distinct from old.payer_name
+     or new.payer_date is distinct from old.payer_date
+     or new.bank_reference is distinct from old.bank_reference
+     or new.remittance_reference is distinct from old.remittance_reference
+     or new.payment_method is distinct from old.payment_method
+     or new.proof_url is distinct from old.proof_url
+     or new.submitted_by <> old.submitted_by then
+    raise exception 'Remittance evidence is immutable after submission; only finance review fields may change';
+  end if;
+  return new;
+end;
+$;
+drop trigger if exists crm_finance_receipt_batch_guard_trigger on public.crm_finance_receipt_batches;
+create trigger crm_finance_receipt_batch_guard_trigger
+before insert or update on public.crm_finance_receipt_batches
+for each row execute function private.crm_finance_receipt_batch_guard();
+
 create or replace function private.crm_finance_receipt_allocation_guard()
 returns trigger
 language plpgsql
@@ -125,9 +167,10 @@ begin
   from public.crm_finance_receipt_allocations a
   join public.crm_finance_receipt_batches b on b.id=a.batch_id
   where a.order_payment_id=new.order_payment_id and b.status='verified';
-  select coalesce(sum(allocated_amount),0) into v_open
-  from public.crm_finance_receipt_allocations
-  where order_payment_id=new.order_payment_id;
+  select coalesce(sum(a.allocated_amount),0) into v_open
+  from public.crm_finance_receipt_allocations a
+  join public.crm_finance_receipt_batches b on b.id=a.batch_id
+  where a.order_payment_id=new.order_payment_id and b.status='submitted';
   if v_payment.status='cancelled' then raise exception 'Cannot allocate to a cancelled receivable'; end if;
   if v_received + v_open + new.allocated_amount > v_payment.amount then
     raise exception 'Allocation exceeds the remaining receivable balance';
@@ -257,6 +300,34 @@ $$;
 revoke all on function public.crm_finance_verify_receipt_batch(uuid) from public,anon;
 grant execute on function public.crm_finance_verify_receipt_batch(uuid) to authenticated;
 
+create or replace function private.crm_finance_receivable_fx_snapshot()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+declare v_rate numeric(18,8);
+begin
+  if new.currency='CNY' then
+    new.fx_rate_to_cny:=1;
+    new.amount_cny_snapshot:=round(new.amount,2);
+  elsif new.fx_rate_to_cny is null then
+    select rate_to_cny into v_rate
+    from public.crm_finance_fx_rates
+    where currency=new.currency and effective_date<=current_date
+    order by effective_date desc limit 1;
+    if v_rate is not null then
+      new.fx_rate_to_cny:=v_rate;
+      new.amount_cny_snapshot:=round(new.amount*v_rate,2);
+    end if;
+  end if;
+  return new;
+end;
+$;
+drop trigger if exists crm_finance_receivable_fx_snapshot_trigger on public.crm_order_payments;
+create trigger crm_finance_receivable_fx_snapshot_trigger
+before insert on public.crm_order_payments
+for each row execute function private.crm_finance_receivable_fx_snapshot();
+
 -- RLS for the new finance ledgers.
 alter table public.crm_finance_payable_payments enable row level security;
 alter table public.crm_finance_receipt_batches enable row level security;
@@ -325,13 +396,13 @@ select
   coalesce(o.total_cny,0)::numeric(16,2) as actual_revenue_cny,
   (coalesce(ap.payable_cost_cny,0)+coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_cost_cny,
   (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_profit_cny,
-  coalesce(ap.fx_gain_loss_cny,0)::numeric(16,2) as payable_fx_gain_loss_cny
+  coalesce(ap.fx_gain_loss_cny,0)::numeric(16,2) as payable_fx_gain_loss_cny,\n  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0)+coalesce(ap.fx_gain_loss_cny,0))::numeric(16,2) as actual_profit_after_fx_cny
 from public.crm_finance_projects p
 left join public.crm_orders o on o.id=p.order_id
 left join lateral (
-  select sum(case when status in ('approved','partially_paid','paid') then coalesce(amount_cny_snapshot,amount*coalesce(fx_rate_to_cny,1)) else 0 end) as payable_cost_cny,
-         sum(case when status in ('partially_paid','paid') then
-           (coalesce(amount_cny_snapshot,amount*coalesce(fx_rate_to_cny,1)) * least(paid_amount,amount)/nullif(amount,0))
+  select sum(case when pay.status in ('approved','partially_paid','paid') then coalesce(pay.amount_cny_snapshot,pay.amount*coalesce(pay.fx_rate_to_cny,1)) else 0 end) as payable_cost_cny,
+         sum(case when pay.status in ('partially_paid','paid') then
+           (coalesce(pay.amount_cny_snapshot,pay.amount*coalesce(pay.fx_rate_to_cny,1)) * least(pay.paid_amount,pay.amount)/nullif(pay.amount,0))
            - coalesce((select sum(pp.amount_cny_snapshot) from public.crm_finance_payable_payments pp where pp.payable_id=pay.id),0)
          else 0 end) as fx_gain_loss_cny
   from public.crm_finance_payables pay where pay.project_id=p.id or pay.order_id=p.order_id
@@ -368,7 +439,7 @@ left join public.crm_finance_projects fp on fp.order_id=o.id;
 
 grant select on public.crm_finance_fx_profit_report to authenticated;
 
-revoke all on function private.crm_finance_receipt_allocation_guard() from public,anon,authenticated;
+revoke all on function private.crm_finance_receipt_batch_guard() from public,anon,authenticated;\nrevoke all on function private.crm_finance_receivable_fx_snapshot() from public,anon,authenticated;\nrevoke all on function private.crm_finance_receipt_allocation_guard() from public,anon,authenticated;
 revoke all on function private.crm_finance_payable_payment_after_insert() from public,anon,authenticated;
 
 comment on table public.crm_finance_receipt_batches is 'Customer remittance batch; one bank transfer can be split across multiple receivable milestones. Unallocated received funds remain customer credit/overpayment.';
