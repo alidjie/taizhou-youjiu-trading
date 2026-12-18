@@ -14,6 +14,35 @@ set fx_rate_to_cny = case when currency = 'CNY' then 1 else null end,
     amount_cny_snapshot = case when currency = 'CNY' then amount else null end
 where fx_rate_to_cny is null or amount_cny_snapshot is null;
 
+create unique index if not exists crm_finance_projects_order_unique
+  on public.crm_finance_projects(order_id) where order_id is not null;
+
+create or replace function private.crm_finance_project_order_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+declare v_project_order_id uuid;
+begin
+  if new.project_id is not null and new.order_id is not null then
+    select order_id into v_project_order_id from public.crm_finance_projects where id=new.project_id;
+    if v_project_order_id is not null and v_project_order_id <> new.order_id then
+      raise exception 'Cost record order must match the linked finance project order';
+    end if;
+  end if;
+  return new;
+end;
+$;
+drop trigger if exists crm_finance_payables_project_order_guard on public.crm_finance_payables;
+create trigger crm_finance_payables_project_order_guard
+before insert or update on public.crm_finance_payables
+for each row execute function private.crm_finance_project_order_guard();
+drop trigger if exists crm_finance_expenses_project_order_guard on public.crm_finance_expenses;
+create trigger crm_finance_expenses_project_order_guard
+before insert or update on public.crm_finance_expenses
+for each row execute function private.crm_finance_project_order_guard();
+revoke all on function private.crm_finance_project_order_guard() from public,anon,authenticated;
+
 -- One supplier payable may be settled through several actual bank transfers.
 create table if not exists public.crm_finance_payable_payments (
   id uuid primary key default gen_random_uuid(),
