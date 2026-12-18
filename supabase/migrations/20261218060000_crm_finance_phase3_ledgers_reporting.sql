@@ -98,7 +98,7 @@ begin
   select * into v_batch from public.crm_finance_receipt_batches where id = new.batch_id;
   select * into v_payment from public.crm_order_payments where id = new.order_payment_id;
   if v_batch.id is null or v_payment.id is null then raise exception 'Receipt batch or receivable milestone not found'; end if;
-  if v_batch.currency <> v_payment.currency then raise exception 'Receipt currency must match the receivable currency'; end if;
+  if v_batch.currency <> v_payment.currency then raise exception 'Receipt currency must match the receivable currency'; end if;\n  if abs(new.amount_cny_snapshot - round(new.allocated_amount * v_batch.fx_rate_to_cny,2)) > 0.01 then\n    raise exception 'Allocation CNY snapshot must match the remittance FX rate';\n  end if;
   select customer_id, owner_id into v_customer_id, v_owner_id
   from public.crm_orders where id = v_payment.order_id;
   if v_customer_id is distinct from v_batch.customer_id then raise exception 'Allocation order customer must match the remittance customer'; end if;
@@ -309,7 +309,7 @@ with (security_invoker=true) as
 select 'supplier_payment'::text as source_type,
   pp.id as transaction_id,pay.project_id,pay.order_id,pay.supplier_name,
   pp.currency,pp.amount,pp.fx_rate_to_cny,pp.amount_cny_snapshot,
-  (pp.amount_cny_snapshot - (pay.amount_cny_snapshot * pp.amount / nullif(pay.amount,0)))::numeric(16,2) as fx_gain_loss_cny,
+  ((pay.amount_cny_snapshot * pp.amount / nullif(pay.amount,0)) - pp.amount_cny_snapshot)::numeric(16,2) as fx_gain_loss_cny,
   pp.paid_date as transaction_date
 from public.crm_finance_payable_payments pp
 join public.crm_finance_payables pay on pay.id=pp.payable_id
@@ -323,7 +323,7 @@ select 'customer_receipt'::text as source_type,
 from public.crm_finance_receipt_allocations a
 join public.crm_finance_receipt_batches b on b.id=a.batch_id and b.status='verified'
 join public.crm_order_payments p on p.id=a.order_payment_id
-join public.crm_orders o on o.id=p.order_id;
+join public.crm_orders o on o.id=p.order_id\nleft join public.crm_finance_projects fp on fp.order_id=o.id;
 
 grant select on public.crm_finance_fx_profit_report to authenticated;
 
