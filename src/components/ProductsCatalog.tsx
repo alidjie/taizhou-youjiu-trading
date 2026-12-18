@@ -92,6 +92,7 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
   const [speed, setSpeed] = useState("all");
   const [range, setRange] = useState("all");
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("featured");
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyIndex, setHistoryIndex] = useState(0);
@@ -129,8 +130,15 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
     return true;
   }), [products, category, power, battery, tire, speed, range, search]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const visibleProducts = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const sortedProducts = useMemo(() => {
+    const rows = [...filtered];
+    if (sortBy === "name-asc") rows.sort((a, b) => a.name.localeCompare(b.name));
+    if (sortBy === "name-desc") rows.sort((a, b) => b.name.localeCompare(a.name));
+    if (sortBy === "model") rows.sort((a, b) => String(a.model_code || "").localeCompare(String(b.model_code || "")));
+    return rows;
+  }, [filtered, sortBy]);
+  const totalPages = Math.max(1, Math.ceil(sortedProducts.length / PAGE_SIZE));
+  const visibleProducts = sortedProducts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const hasFilters = category !== "all" || power !== "all" || battery !== "all" || tire !== "all" || speed !== "all" || range !== "all" || search.trim() !== "";
 
   useEffect(() => { setPage(1); }, [category, power, battery, tire, speed, range, search]);
@@ -208,31 +216,67 @@ export default function ProductsCatalog({ products, categories }: { products: Pr
       </aside>
 
       <div className="min-w-0">
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row">
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t.searchProducts} aria-label={t.searchProducts} className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0d1a2a] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-[#a3e635]" />
-          <div className="flex items-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 rounded-full bg-[#a3e635]"/>{hasFilters ? t.filtersApplied : t.allProducts}</div>
+        <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <button type="button" onClick={() => setCategory("all")} className={`rounded-md border px-3 py-2 text-[10px] font-extrabold transition ${category === "all" ? "border-[#a3e635] bg-[#a3e635] text-[#07111f]" : "border-white/15 bg-[#0b1726] text-slate-300 hover:border-[#a3e635]/60 hover:text-white"}`}>{t.allCategories} <span className="ml-1 opacity-70">({products.length})</span></button>
+            {categories.map(item => {
+              const count = products.filter(product => product.category === item.id).length;
+              return <button key={item.id} type="button" onClick={() => setCategory(item.id)} className={`rounded-md border px-3 py-2 text-[10px] font-bold transition ${category === item.id ? "border-[#a3e635] bg-[#a3e635] text-[#07111f]" : "border-white/15 bg-[#0b1726] text-slate-300 hover:border-[#a3e635]/60 hover:text-white"}`}>{item.name} <span className="ml-1 opacity-70">({count})</span></button>;
+            })}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t.searchProducts} aria-label={t.searchProducts} className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#0d1a2a] px-3 py-2.5 text-xs text-white outline-none placeholder:text-slate-500 focus:border-[#a3e635] xl:w-48" />
+            <label className="flex items-center gap-2 rounded-md border border-white/10 bg-[#0d1a2a] px-3 py-2 text-[10px] font-bold text-slate-400">
+              <span className="whitespace-nowrap">{locale === "zh" ? "排序" : "Sort by"}</span>
+              <select value={sortBy} onChange={event => { setSortBy(event.target.value); setPage(1); }} className="min-w-0 bg-transparent text-xs text-white outline-none">
+                <option value="featured">{locale === "zh" ? "推荐" : "Featured"}</option>
+                <option value="name-asc">{locale === "zh" ? "名称 A–Z" : "Name A–Z"}</option>
+                <option value="name-desc">{locale === "zh" ? "名称 Z–A" : "Name Z–A"}</option>
+                <option value="model">{locale === "zh" ? "型号" : "Model"}</option>
+              </select>
+            </label>
+          </div>
         </div>
-
-        {visibleProducts.length > 0 ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mb-4 flex items-center justify-between gap-3 text-[11px] text-slate-500">
+          <span><strong className="text-[#a3e635]">{filtered.length}</strong> {t.modelsAvailable}</span>
+          <span className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-[#a3e635]"/>{hasFilters ? t.filtersApplied : t.allProducts}</span>
+        </div>
+        {visibleProducts.length > 0 ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {visibleProducts.map(product => {
             const specs = [
               [t.power, specValue(product, "power")],
               [t.battery, specValue(product, "battery")],
               [t.maxSpeed, specValue(product, "speed")],
-            ].filter(([, value]) => value);
-            return <Link key={product.id} href={`/products/${product.category}/${product.slug}`} className="group overflow-hidden rounded-xl border border-white/10 bg-[#0b1726] transition duration-300 hover:-translate-y-1 hover:border-[#a3e635]/60 hover:shadow-[0_18px_50px_rgba(0,0,0,.24)]">
-              <ProductImage product={product} />
-              <div className="p-5">
-                <div className="mb-2 text-[9px] font-black uppercase tracking-[.17em] text-[#a3e635]">{product.model_code || product.category.replace(/-/g, " ")}</div>
-                <h3 className="line-clamp-2 min-h-[48px] text-lg font-black text-white">{product.name}</h3>
-                <p className="mt-2 line-clamp-2 min-h-[40px] text-xs leading-5 text-slate-400">{product.short_description || product.description || t.productFallback}</p>
-                {specs.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{specs.map(([label, value]) => <span key={label} className="rounded border border-white/10 bg-white/[.04] px-2 py-1 text-[9px] text-slate-300"><b className="mr-1 text-slate-500">{label}</b>{value}</span>)}</div>}
-                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4"><span className="text-[10px] font-extrabold tracking-widest text-slate-300">{t.viewDetails}</span><span className="text-lg text-[#a3e635] transition-transform group-hover:translate-x-1">↗</span></div>
+              [t.range, specValue(product, "range")],
+            ].filter(([, value]) => value).slice(0, 4);
+            const categoryName = categories.find(item => item.id === product.category)?.name || product.category.replace(/-/g, " ");
+            return <Link key={product.id} href={`/products/${product.category}/${product.slug}`} className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-white/10 bg-[#0b1726] transition duration-300 hover:-translate-y-0.5 hover:border-[#a3e635]/60 hover:shadow-[0_16px_38px_rgba(0,0,0,.3)]">
+              <div className="relative">
+                <ProductImage product={product} className="aspect-[16/10] w-full bg-gradient-to-br from-[#111f30] to-[#091321]" />
+                <span className="absolute left-2 top-2 max-w-[58%] truncate rounded-full border border-[#a3e635]/50 bg-[#a3e635] px-2 py-1 text-[8px] font-black uppercase tracking-wider text-[#07111f]">{locale === "zh" ? "已发布" : "Published"}</span>
+                <span className="absolute right-2 top-2 max-w-[48%] truncate rounded-full border border-white/15 bg-[#07111f]/85 px-2 py-1 text-[8px] font-semibold text-slate-300 backdrop-blur">{categoryName}</span>
+              </div>
+              <div className="flex flex-1 flex-col p-3">
+                <div className="mb-1 flex items-start justify-between gap-2">
+                  <h3 className="line-clamp-2 min-h-[34px] text-[13px] font-black leading-5 text-white">{product.name}</h3>
+                  {product.model_code && <span className="shrink-0 text-[8px] font-bold text-slate-500">{product.model_code}</span>}
+                </div>
+                <p className="mb-3 line-clamp-2 min-h-[34px] text-[10px] leading-[1.55] text-slate-400">{product.short_description || product.description || t.productFallback}</p>
+                <div className="mt-auto grid grid-cols-2 gap-1.5">
+                  {specs.map(([label, value]) => <div key={label} className="min-w-0 rounded border border-white/10 bg-[#07111f]/75 px-2 py-1.5">
+                    <div className="truncate text-[8px] font-bold uppercase tracking-wider text-slate-500">{label}</div>
+                    <div className="mt-0.5 truncate text-[10px] font-extrabold text-slate-100">{value}</div>
+                  </div>)}
+                  {specs.length === 0 && <div className="col-span-2 rounded border border-white/10 bg-[#07111f]/75 px-2 py-3 text-[9px] text-slate-500">{t.productFallback}</div>}
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
+                  <span className="text-[9px] font-extrabold tracking-wide text-slate-300">{t.viewDetails}</span>
+                  <span className="text-sm text-[#a3e635] transition-transform group-hover:translate-x-1">→</span>
+                </div>
               </div>
             </Link>;
           })}
         </div> : <div className="rounded-xl border border-dashed border-white/15 bg-white/[.03] px-6 py-16 text-center"><h3 className="text-xl font-black text-white">{t.noMatches}</h3><p className="mt-2 text-sm text-slate-400">{t.adjustFilters}</p><button type="button" onClick={clearFilters} className="mt-5 rounded-md bg-[#a3e635] px-5 py-3 text-xs font-black uppercase tracking-widest text-[#07111f]">{t.clearFilters}</button></div>}
-
         {filtered.length > PAGE_SIZE && <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5">
           <p className="text-xs text-slate-500">{t.showing} {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} {t.of} {filtered.length}</p>
           <div className="flex items-center gap-2">
