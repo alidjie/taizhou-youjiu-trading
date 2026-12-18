@@ -47,11 +47,12 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
  const verified=useMemo(()=>receipts.filter(x=>x.status==="verified"),[receipts]);
  const verifiedBatchIds=useMemo(()=>new Set(batchReceipts.filter(x=>x.status==="verified").map(x=>x.id)),[batchReceipts]);
  const verifiedAllocations=useMemo(()=>batchAllocations.filter(x=>verifiedBatchIds.has(x.batch_id)),[batchAllocations,verifiedBatchIds]);
+ const receivedForPayment=(id:string,currency:string)=>verified.filter(x=>x.order_payment_id===id&&x.currency===currency).reduce((n,x)=>n+Number(x.amount||0),0)+verifiedAllocations.filter(a=>a.order_payment_id===id).reduce((n,a)=>n+Number(a.allocated_amount||0),0);
  const submitted=useMemo(()=>receipts.filter(x=>x.status==="submitted"),[receipts]);
  const totals=(currency:"USD"|"CNY")=>{
   const due=installments.filter(x=>x.currency===currency&&x.status!=="cancelled").reduce((s,x)=>s+Number(x.amount||0),0);
   const received=verified.filter(x=>x.currency===currency).reduce((s,x)=>s+Number(x.amount||0),0)+verifiedAllocations.filter(a=>installments.find(p=>p.id===a.order_payment_id)?.currency===currency).reduce((s,a)=>s+Number(a.allocated_amount||0),0);
-  const overdue=installments.filter(x=>x.currency===currency&&x.status!=="received"&&x.status!=="cancelled"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((s,x)=>s+Number(x.amount||0),0);
+  const overdue=installments.filter(x=>x.currency===currency&&x.status!=="received"&&x.status!=="cancelled"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((s,x)=>s+Math.max(0,Number(x.amount||0)-receivedForPayment(x.id,currency)),0);
   return {due,received,open:Math.max(0,due-received),overdue};
  };
  async function createPaymentPlan(e:React.FormEvent){
@@ -89,7 +90,7 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   finally{setLoading(false);}
  }
  const usd=totals("USD"),cny=totals("CNY");
- const depositTotals=(currency:"USD"|"CNY")=>{const rows=installments.filter(x=>x.payment_type==="deposit"&&x.currency===currency&&x.status!=="cancelled");const due=rows.reduce((n,x)=>n+Number(x.amount||0),0);const ids=new Set(rows.map(x=>x.id));const received=verified.filter(x=>ids.has(x.order_payment_id)&&x.currency===currency).reduce((n,x)=>n+Number(x.amount||0),0)+verifiedAllocations.filter(a=>ids.has(a.order_payment_id)&&currency===installments.find(p=>p.id===a.order_payment_id)?.currency).reduce((n,a)=>n+Number(a.allocated_amount||0),0);const overdue=rows.filter(x=>x.status!=="received"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((n,x)=>n+Number(x.amount||0),0);return {open:Math.max(0,due-received),overdue};};
+ const depositTotals=(currency:"USD"|"CNY")=>{const rows=installments.filter(x=>x.payment_type==="deposit"&&x.currency===currency&&x.status!=="cancelled");const due=rows.reduce((n,x)=>n+Number(x.amount||0),0);const received=rows.reduce((n,x)=>n+receivedForPayment(x.id,currency),0);const overdue=rows.filter(x=>x.status!=="received"&&x.due_date&&x.due_date<new Date().toISOString().slice(0,10)).reduce((n,x)=>n+Math.max(0,Number(x.amount||0)-receivedForPayment(x.id,currency)),0);return {open:Math.max(0,due-received),overdue};};
  const depUsd=depositTotals("USD"),depCny=depositTotals("CNY");
  const visible=receipts.filter(x=>filter==="all"||x.status===filter);
  const salesRows=useMemo(()=>{
