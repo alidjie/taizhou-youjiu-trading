@@ -38,7 +38,15 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
    ]);
    const u=await fetch(API+"/rest/v1/crm_finance_sales_directory?select=user_id,full_name,username",{headers,cache:"no-store"});
    const [oj,pj,rj,bj,aj,uj]=await Promise.all([o.json(),p.json(),r.json(),b.json(),a.json(),u.json()]);
-   if(!o.ok||!p.ok||!r.ok||!b.ok||!a.ok||!u.ok)throw new Error("财务数据读取失败："+JSON.stringify(!o.ok?oj:!p.ok?pj:!r.ok?rj:uj));
+   const failedRequest = [
+    { name: "订单", response: o, payload: oj },
+    { name: "应收节点", response: p, payload: pj },
+    { name: "旧版到账记录", response: r, payload: rj },
+    { name: "汇款主记录", response: b, payload: bj },
+    { name: "汇款分配明细", response: a, payload: aj },
+    { name: "销售人员目录", response: u, payload: uj }
+   ].find(item => !item.response.ok);
+   if(failedRequest)throw new Error("财务数据读取失败（"+failedRequest.name+"，HTTP "+failedRequest.response.status+"）："+JSON.stringify(failedRequest.payload));
    setOrders(oj||[]);setInstallments(pj||[]);setReceipts(rj||[]);setBatchReceipts(bj||[]);setBatchAllocations(aj||[]);setUsers(uj||[]);
   }catch(e){setError(e instanceof Error?e.message:"财务数据读取失败");}
   finally{setLoading(false);}
