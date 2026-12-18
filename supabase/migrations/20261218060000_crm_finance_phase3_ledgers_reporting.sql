@@ -30,7 +30,10 @@ create table if not exists public.crm_finance_payable_payments (
   paid_by uuid not null default auth.uid() references auth.users(id),
   created_at timestamptz not null default now()
 );
-alter table public.crm_finance_payables drop constraint if exists crm_finance_payables_cny_rate_chk;\nalter table public.crm_finance_payables add constraint crm_finance_payables_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);\n\ncreate index if not exists crm_finance_payable_payments_payable_idx
+alter table public.crm_finance_payables drop constraint if exists crm_finance_payables_cny_rate_chk;
+alter table public.crm_finance_payables add constraint crm_finance_payables_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);
+
+create index if not exists crm_finance_payable_payments_payable_idx
   on public.crm_finance_payable_payments(payable_id,paid_date desc);
 
 -- A single customer remittance can be allocated to multiple receivable milestones,
@@ -60,7 +63,10 @@ create table if not exists public.crm_finance_receipt_batches (
   updated_at timestamptz not null default now(),
   check (bank_fee_amount <= remittance_amount)
 );
-alter table public.crm_finance_receipt_batches drop constraint if exists crm_finance_receipt_batches_cny_rate_chk;\nalter table public.crm_finance_receipt_batches add constraint crm_finance_receipt_batches_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);\n\ncreate index if not exists crm_finance_receipt_batches_customer_idx
+alter table public.crm_finance_receipt_batches drop constraint if exists crm_finance_receipt_batches_cny_rate_chk;
+alter table public.crm_finance_receipt_batches add constraint crm_finance_receipt_batches_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);
+
+create index if not exists crm_finance_receipt_batches_customer_idx
   on public.crm_finance_receipt_batches(customer_id,created_at desc);
 create index if not exists crm_finance_receipt_batches_status_idx
   on public.crm_finance_receipt_batches(status,created_at desc);
@@ -80,7 +86,10 @@ create table if not exists public.crm_finance_receipt_allocations (
   created_at timestamptz not null default now(),
   unique(batch_id,order_payment_id)
 );
-alter table public.crm_finance_payable_payments drop constraint if exists crm_finance_payable_payments_cny_rate_chk;\nalter table public.crm_finance_payable_payments add constraint crm_finance_payable_payments_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);\n\ncreate index if not exists crm_finance_receipt_allocations_payment_idx
+alter table public.crm_finance_payable_payments drop constraint if exists crm_finance_payable_payments_cny_rate_chk;
+alter table public.crm_finance_payable_payments add constraint crm_finance_payable_payments_cny_rate_chk check (currency <> 'CNY' or fx_rate_to_cny = 1);
+
+create index if not exists crm_finance_receipt_allocations_payment_idx
   on public.crm_finance_receipt_allocations(order_payment_id,batch_id);
 
 -- Role and ownership checks are repeated in triggers because table-level insert policies
@@ -396,7 +405,8 @@ select
   coalesce(o.total_cny,0)::numeric(16,2) as actual_revenue_cny,
   (coalesce(ap.payable_cost_cny,0)+coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_cost_cny,
   (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_profit_cny,
-  coalesce(ap.fx_gain_loss_cny,0)::numeric(16,2) as payable_fx_gain_loss_cny,\n  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0)+coalesce(ap.fx_gain_loss_cny,0))::numeric(16,2) as actual_profit_after_fx_cny
+  coalesce(ap.fx_gain_loss_cny,0)::numeric(16,2) as payable_fx_gain_loss_cny,
+  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0)+coalesce(ap.fx_gain_loss_cny,0))::numeric(16,2) as actual_profit_after_fx_cny
 from public.crm_finance_projects p
 left join public.crm_orders o on o.id=p.order_id
 left join lateral (
@@ -439,7 +449,9 @@ left join public.crm_finance_projects fp on fp.order_id=o.id;
 
 grant select on public.crm_finance_fx_profit_report to authenticated;
 
-revoke all on function private.crm_finance_receipt_batch_guard() from public,anon,authenticated;\nrevoke all on function private.crm_finance_receivable_fx_snapshot() from public,anon,authenticated;\nrevoke all on function private.crm_finance_receipt_allocation_guard() from public,anon,authenticated;
+revoke all on function private.crm_finance_receipt_batch_guard() from public,anon,authenticated;
+revoke all on function private.crm_finance_receivable_fx_snapshot() from public,anon,authenticated;
+revoke all on function private.crm_finance_receipt_allocation_guard() from public,anon,authenticated;
 revoke all on function private.crm_finance_payable_payment_after_insert() from public,anon,authenticated;
 
 comment on table public.crm_finance_receipt_batches is 'Customer remittance batch; one bank transfer can be split across multiple receivable milestones. Unallocated received funds remain customer credit/overpayment.';
