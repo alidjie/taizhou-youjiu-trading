@@ -360,7 +360,8 @@ select 'customer_receipt'::text as source_type,
 from public.crm_finance_receipt_allocations a
 join public.crm_finance_receipt_batches b on b.id=a.batch_id and b.status='verified'
 join public.crm_order_payments p on p.id=a.order_payment_id
-join public.crm_orders o on o.id=p.order_id\nleft join public.crm_finance_projects fp on fp.order_id=o.id;
+join public.crm_orders o on o.id=p.order_id
+left join public.crm_finance_projects fp on fp.order_id=o.id;
 
 grant select on public.crm_finance_fx_profit_report to authenticated;
 
