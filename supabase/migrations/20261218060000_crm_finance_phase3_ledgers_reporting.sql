@@ -98,7 +98,7 @@ create or replace function private.crm_finance_receipt_batch_guard()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if tg_op='INSERT' then
     if new.submitted_by <> auth.uid() or new.status <> 'submitted' then
@@ -313,7 +313,7 @@ create or replace function private.crm_finance_receivable_fx_snapshot()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare v_rate numeric(18,8);
 begin
   if new.currency='CNY' then
