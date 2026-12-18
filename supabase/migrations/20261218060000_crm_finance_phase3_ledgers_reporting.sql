@@ -464,6 +464,36 @@ create trigger crm_finance_receivable_fx_snapshot_trigger
 before insert on public.crm_order_payments
 for each row execute function private.crm_finance_receivable_fx_snapshot();
 
+create or replace function private.crm_finance_expense_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if old.status <> 'submitted' then
+    if new.amount is distinct from old.amount
+       or new.currency is distinct from old.currency
+       or new.fx_rate_to_cny is distinct from old.fx_rate_to_cny
+       or new.expense_date is distinct from old.expense_date
+       or new.expense_category is distinct from old.expense_category
+       or new.project_id is distinct from old.project_id
+       or new.order_id is distinct from old.order_id
+       or new.proof_url is distinct from old.proof_url then
+      raise exception 'Reviewed expense evidence and amount are immutable; reject and re-enter corrections';
+    end if;
+  end if;
+  if new.status is distinct from old.status and not (old.status='submitted' and new.status in ('approved','rejected')) then
+    raise exception 'Invalid expense review status transition';
+  end if;
+  return new;
+end;
+$;
+drop trigger if exists crm_finance_expense_guard_trigger on public.crm_finance_expenses;
+create trigger crm_finance_expense_guard_trigger
+before update on public.crm_finance_expenses
+for each row execute function private.crm_finance_expense_guard();
+revoke all on function private.crm_finance_expense_guard() from public,anon,authenticated;
+
 -- RLS for the new finance ledgers.
 alter table public.crm_finance_payable_payments enable row level security;
 alter table public.crm_finance_receipt_batches enable row level security;
