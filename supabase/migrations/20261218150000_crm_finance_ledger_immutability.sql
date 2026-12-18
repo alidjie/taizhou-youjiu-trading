@@ -250,7 +250,8 @@ BEGIN
 
   SELECT * INTO v_batch
   FROM public.crm_finance_receipt_batches
-  WHERE id = NEW.batch_id;
+  WHERE id = NEW.batch_id
+  FOR UPDATE;
 
   SELECT * INTO v_payment
   FROM public.crm_order_payments
