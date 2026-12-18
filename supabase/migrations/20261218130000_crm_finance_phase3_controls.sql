@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION public.crm_finance_create_payment_plan(
 )
 RETURNS integer
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = ''
 AS $function$
 DECLARE
@@ -64,11 +64,12 @@ BEGIN
     RAISE EXCEPTION 'Installments require valid types, labels, positive percentages, due dates, and a 100 percent total';
   END IF;
 
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_order_id::text, 0));
+
   SELECT *
     INTO v_order
   FROM public.crm_orders
-  WHERE id = p_order_id
-  FOR UPDATE;
+  WHERE id = p_order_id;
 
   IF v_order.id IS NULL THEN
     RAISE EXCEPTION 'Order not found';
@@ -155,6 +156,9 @@ BEGIN
   RETURN v_inserted;
 END;
 $function$;
+
+ALTER FUNCTION public.crm_finance_submit_receipt_batch(uuid, numeric, numeric, numeric, text, numeric, text, date, text, text, text, text, jsonb) SECURITY INVOKER;
+ALTER FUNCTION public.crm_finance_verify_receipt_batch(uuid) SECURITY INVOKER;
 
 REVOKE ALL ON FUNCTION public.crm_finance_create_payment_plan(uuid, text, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.crm_finance_create_payment_plan(uuid, text, jsonb) TO authenticated, service_role;
