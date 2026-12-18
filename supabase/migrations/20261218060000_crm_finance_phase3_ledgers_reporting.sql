@@ -462,6 +462,41 @@ grant select,insert,update on public.crm_finance_receipt_batches to authenticate
 grant select,insert on public.crm_finance_receipt_allocations to authenticated;
 
 -- Finance-only reporting views; security_invoker preserves underlying RLS.
+-- Append-only audit coverage for all Phase 3 financial ledgers.
+create or replace function private.crm_finance_audit_row()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare v_entity_id uuid;
+begin
+  if tg_op='DELETE' then v_entity_id:=old.id; else v_entity_id:=new.id; end if;
+  insert into public.crm_finance_audit_log(entity_type,entity_id,action,old_data,new_data,actor_id)
+  values (tg_table_name,v_entity_id,tg_op,
+    case when tg_op='INSERT' then null else to_jsonb(old) end,
+    case when tg_op='DELETE' then null else to_jsonb(new) end,auth.uid());
+  if tg_op='DELETE' then return old; end if;
+  return new;
+end;
+$;
+revoke all on function private.crm_finance_audit_row() from public,anon,authenticated;
+
+drop trigger if exists crm_finance_projects_audit_trigger on public.crm_finance_projects;
+create trigger crm_finance_projects_audit_trigger after insert or update or delete on public.crm_finance_projects for each row execute function private.crm_finance_audit_row();
+drop trigger if exists crm_finance_payables_audit_trigger on public.crm_finance_payables;
+create trigger crm_finance_payables_audit_trigger after insert or update or delete on public.crm_finance_payables for each row execute function private.crm_finance_audit_row();
+drop trigger if exists crm_finance_expenses_audit_trigger on public.crm_finance_expenses;
+create trigger crm_finance_expenses_audit_trigger after insert or update or delete on public.crm_finance_expenses for each row execute function private.crm_finance_audit_row();
+drop trigger if exists crm_finance_fx_rates_audit_trigger on public.crm_finance_fx_rates;
+create trigger crm_finance_fx_rates_audit_trigger after insert or update or delete on public.crm_finance_fx_rates for each row execute function private.crm_finance_audit_row();
+drop trigger if exists crm_finance_payable_payments_audit_trigger on public.crm_finance_payable_payments;
+create trigger crm_finance_payable_payments_audit_trigger after insert or update or delete on public.crm_finance_payable_payments for each row execute function private.crm_finance_audit_row();
+drop trigger if exists crm_finance_receipt_batches_audit_trigger on public.crm_finance_receipt_batches;
+create trigger crm_finance_receipt_batches_audit_trigger after insert or update or delete on public.crm_finance_receipt_batches for each row execute function private.crm_finance_audit_row();
+drop trigger if exists crm_finance_receipt_allocations_audit_trigger on public.crm_finance_receipt_allocations;
+create trigger crm_finance_receipt_allocations_audit_trigger after insert or update or delete on public.crm_finance_receipt_allocations for each row execute function private.crm_finance_audit_row();
+
 create or replace view public.crm_finance_project_profit_report
 with (security_invoker=true) as
 select
@@ -473,7 +508,8 @@ select
   (coalesce(ap.payable_cost_cny,0)+coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_cost_cny,
   (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_profit_cny,
   coalesce(ap.fx_gain_loss_cny,0)::numeric(16,2) as payable_fx_gain_loss_cny,
-  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0)+coalesce(ap.fx_gain_loss_cny,0))::numeric(16,2) as actual_profit_after_fx_cny
+  coalesce(rx.fx_gain_loss_cny,0)::numeric(16,2) as customer_fx_gain_loss_cny,
+  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0)+coalesce(ap.fx_gain_loss_cny,0)+coalesce(rx.fx_gain_loss_cny,0))::numeric(16,2) as actual_profit_after_fx_cny
 from public.crm_finance_projects p
 left join public.crm_orders o on o.id=p.order_id
 left join lateral (
@@ -484,6 +520,13 @@ left join lateral (
          else 0 end) as fx_gain_loss_cny
   from public.crm_finance_payables pay where pay.project_id=p.id or pay.order_id=p.order_id
 ) ap on true
+left join lateral (
+  select sum(a.amount_cny_snapshot - (pmt.amount_cny_snapshot*a.allocated_amount/nullif(pmt.amount,0))) as fx_gain_loss_cny
+  from public.crm_finance_receipt_allocations a
+  join public.crm_finance_receipt_batches b on b.id=a.batch_id and b.status='verified'
+  join public.crm_order_payments pmt on pmt.id=a.order_payment_id
+  where pmt.order_id=p.order_id
+) rx on true
 left join lateral (
   select sum(amount_cny) as expense_cost_cny
   from public.crm_finance_expenses e
