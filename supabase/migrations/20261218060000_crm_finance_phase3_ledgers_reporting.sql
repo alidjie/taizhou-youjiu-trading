@@ -225,7 +225,7 @@ create or replace function private.crm_finance_payable_guard()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare v_ledger_update boolean;
 begin
   v_ledger_update := coalesce(current_setting('app.crm_finance_payment_ledger',true),'off')='on';
@@ -243,7 +243,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 drop trigger if exists crm_finance_payable_guard_trigger on public.crm_finance_payables;
 create trigger crm_finance_payable_guard_trigger
 before update on public.crm_finance_payables
@@ -275,7 +275,7 @@ begin
   perform set_config('app.crm_finance_payment_ledger','off',true);
   return new;
 end;
-$;
+$$;
 drop trigger if exists crm_finance_payable_payment_after_insert_trigger on public.crm_finance_payable_payments;
 create trigger crm_finance_payable_payment_after_insert_trigger
 after insert on public.crm_finance_payable_payments
@@ -468,7 +468,7 @@ create or replace function private.crm_finance_expense_guard()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if old.status <> 'submitted' then
     if new.amount is distinct from old.amount
@@ -487,7 +487,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 drop trigger if exists crm_finance_expense_guard_trigger on public.crm_finance_expenses;
 create trigger crm_finance_expense_guard_trigger
 before update on public.crm_finance_expenses
