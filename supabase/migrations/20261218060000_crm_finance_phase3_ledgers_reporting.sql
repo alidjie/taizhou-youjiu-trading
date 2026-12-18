@@ -21,7 +21,7 @@ create or replace function private.crm_finance_project_order_guard()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare v_project_order_id uuid;
 begin
   if new.project_id is not null and new.order_id is not null then
@@ -32,7 +32,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 drop trigger if exists crm_finance_payables_project_order_guard on public.crm_finance_payables;
 create trigger crm_finance_payables_project_order_guard
 before insert or update on public.crm_finance_payables
@@ -497,7 +497,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare v_entity_id uuid;
 begin
   if tg_op='DELETE' then v_entity_id:=old.id; else v_entity_id:=new.id; end if;
@@ -508,7 +508,7 @@ begin
   if tg_op='DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 revoke all on function private.crm_finance_audit_row() from public,anon,authenticated;
 
 drop trigger if exists crm_finance_projects_audit_trigger on public.crm_finance_projects;
