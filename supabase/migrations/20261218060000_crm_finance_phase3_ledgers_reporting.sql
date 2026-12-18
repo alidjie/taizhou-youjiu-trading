@@ -104,7 +104,10 @@ begin
   select * into v_batch from public.crm_finance_receipt_batches where id = new.batch_id;
   select * into v_payment from public.crm_order_payments where id = new.order_payment_id;
   if v_batch.id is null or v_payment.id is null then raise exception 'Receipt batch or receivable milestone not found'; end if;
-  if v_batch.currency <> v_payment.currency then raise exception 'Receipt currency must match the receivable currency'; end if;\n  if abs(new.amount_cny_snapshot - round(new.allocated_amount * v_batch.fx_rate_to_cny,2)) > 0.01 then\n    raise exception 'Allocation CNY snapshot must match the remittance FX rate';\n  end if;
+  if v_batch.currency <> v_payment.currency then raise exception 'Receipt currency must match the receivable currency'; end if;
+  if abs(new.amount_cny_snapshot - round(new.allocated_amount * v_batch.fx_rate_to_cny,2)) > 0.01 then
+    raise exception 'Allocation CNY snapshot must match the remittance FX rate';
+  end if;
   select customer_id, owner_id into v_customer_id, v_owner_id
   from public.crm_orders where id = v_payment.order_id;
   if v_customer_id is distinct from v_batch.customer_id then raise exception 'Allocation order customer must match the remittance customer'; end if;
