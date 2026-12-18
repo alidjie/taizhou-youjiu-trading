@@ -516,6 +516,15 @@ left join public.crm_finance_projects fp on fp.order_id=o.id;
 
 grant select on public.crm_finance_fx_profit_report to authenticated;
 
+-- Finance needs read-only customer identity fields to reconcile remittances and project profitability.
+drop policy if exists crm_customers_read on public.crm_customers;
+create policy crm_customers_read on public.crm_customers
+for select to authenticated
+using (
+  (select private.crm_current_role()) in ('admin','finance')
+  or ((select private.crm_current_role())='sales' and owner_id=(select auth.uid()))
+);
+
 -- Replace the old SECURITY DEFINER finance directory view with an invoker-safe view.
 drop policy if exists crm_profiles_read_self_or_admin on public.crm_user_profiles;
 create policy crm_profiles_read_self_or_admin on public.crm_user_profiles
