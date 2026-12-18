@@ -20,7 +20,10 @@ DECLARE
   v_valid boolean;
   v_item record;
   v_amount numeric(16,2);
+  v_cny_amount numeric(16,2);
+  v_fx_rate numeric(18,8);
   v_allocated numeric(16,2) := 0;
+  v_cny_allocated numeric(16,2) := 0;
   v_inserted integer := 0;
 BEGIN
   v_role := private.crm_current_role();
@@ -79,6 +82,14 @@ BEGIN
     RAISE EXCEPTION 'Order total for the selected currency must be greater than zero';
   END IF;
 
+  IF p_currency = 'CNY' THEN
+    v_fx_rate := 1;
+  ELSIF v_order.total_cny IS NOT NULL AND v_order.total_cny > 0 THEN
+    v_fx_rate := v_order.total_cny / v_order.total_usd;
+  ELSE
+    v_fx_rate := NULL;
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM public.crm_order_payments
@@ -108,22 +119,37 @@ BEGIN
       RAISE EXCEPTION 'Installment amount rounded to zero; adjust the percentage distribution';
     END IF;
 
+    IF p_currency = 'CNY' THEN
+      v_cny_amount := v_amount;
+    ELSIF v_order.total_cny IS NOT NULL AND v_order.total_cny > 0 THEN
+      IF v_item.ordinality = v_count THEN
+        v_cny_amount := round(v_order.total_cny - v_cny_allocated, 2);
+      ELSE
+        v_cny_amount := round(v_order.total_cny * v_item.amount_percent / 100, 2);
+      END IF;
+    ELSE
+      v_cny_amount := NULL;
+    END IF;
+
     INSERT INTO public.crm_order_payments (
       order_id, payment_type, amount, currency, status, due_date,
       reference, created_by, fx_rate_to_cny, amount_cny_snapshot
     ) VALUES (
       p_order_id, v_item.payment_type, v_amount, p_currency, 'pending',
-      v_item.due_date, v_item.stage_label, auth.uid(),
-      CASE WHEN p_currency = 'CNY' THEN 1 ELSE NULL END,
-      CASE WHEN p_currency = 'CNY' THEN v_amount ELSE NULL END
+      v_item.due_date, v_item.stage_label, auth.uid(), v_fx_rate, v_cny_amount
     );
 
     v_allocated := v_allocated + v_amount;
+    v_cny_allocated := v_cny_allocated + coalesce(v_cny_amount, 0);
     v_inserted := v_inserted + 1;
   END LOOP;
 
   IF v_allocated <> v_total THEN
     RAISE EXCEPTION 'Payment plan total does not reconcile to the order total';
+  END IF;
+  IF p_currency = 'USD' AND v_order.total_cny IS NOT NULL
+     AND v_order.total_cny > 0 AND v_cny_allocated <> round(v_order.total_cny, 2) THEN
+    RAISE EXCEPTION 'Payment plan CNY baseline does not reconcile to the order CNY total';
   END IF;
 
   RETURN v_inserted;
