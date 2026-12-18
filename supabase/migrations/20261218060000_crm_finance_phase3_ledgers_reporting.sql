@@ -564,6 +564,47 @@ left join lateral (
 
 grant select on public.crm_finance_project_profit_report to authenticated;
 
+create or replace view public.crm_finance_order_profit_report
+with (security_invoker=true) as
+select
+  o.id as order_id,o.order_no,o.owner_id,o.buyer_snapshot->>'company_name' as customer_name,
+  p.id as project_id,p.project_code,
+  coalesce(p.estimated_revenue_cny,o.total_cny,0)::numeric(16,2) as expected_revenue_cny,
+  coalesce(p.estimated_cost_cny,0)::numeric(16,2) as expected_cost_cny,
+  (coalesce(p.estimated_revenue_cny,o.total_cny,0)-coalesce(p.estimated_cost_cny,0))::numeric(16,2) as expected_profit_cny,
+  coalesce(o.total_cny,0)::numeric(16,2) as actual_revenue_cny,
+  (coalesce(ap.payable_cost_cny,0)+coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_cost_cny,
+  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0))::numeric(16,2) as actual_profit_cny,
+  coalesce(ap.fx_gain_loss_cny,0)::numeric(16,2) as payable_fx_gain_loss_cny,
+  coalesce(rx.fx_gain_loss_cny,0)::numeric(16,2) as customer_fx_gain_loss_cny,
+  (coalesce(o.total_cny,0)-coalesce(ap.payable_cost_cny,0)-coalesce(ex.expense_cost_cny,0)+coalesce(ap.fx_gain_loss_cny,0)+coalesce(rx.fx_gain_loss_cny,0))::numeric(16,2) as actual_profit_after_fx_cny
+from public.crm_orders o
+left join public.crm_finance_projects p on p.order_id=o.id
+left join lateral (
+  select
+    sum(case when pay.status in ('approved','partially_paid','paid') then coalesce(pay.amount_cny_snapshot,pay.amount*coalesce(pay.fx_rate_to_cny,1)) else 0 end) as payable_cost_cny,
+    sum(case when pay.status in ('partially_paid','paid') then
+      (coalesce(pay.amount_cny_snapshot,pay.amount*coalesce(pay.fx_rate_to_cny,1))*least(pay.paid_amount,pay.amount)/nullif(pay.amount,0))
+      - coalesce((select sum(pp.amount_cny_snapshot) from public.crm_finance_payable_payments pp where pp.payable_id=pay.id),0)
+    else 0 end) as fx_gain_loss_cny
+  from public.crm_finance_payables pay
+  where pay.order_id=o.id or pay.project_id=p.id
+) ap on true
+left join lateral (
+  select sum(e.amount_cny) as expense_cost_cny
+  from public.crm_finance_expenses e
+  where (e.order_id=o.id or e.project_id=p.id) and e.status in ('approved','paid')
+) ex on true
+left join lateral (
+  select sum(a.amount_cny_snapshot-(pmt.amount_cny_snapshot*a.allocated_amount/nullif(pmt.amount,0))) as fx_gain_loss_cny
+  from public.crm_finance_receipt_allocations a
+  join public.crm_finance_receipt_batches b on b.id=a.batch_id and b.status='verified'
+  join public.crm_order_payments pmt on pmt.id=a.order_payment_id
+  where pmt.order_id=o.id
+) rx on true;
+
+grant select on public.crm_finance_order_profit_report to authenticated;
+
 create or replace view public.crm_finance_fx_profit_report
 with (security_invoker=true) as
 select 'supplier_payment'::text as source_type,
