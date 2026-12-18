@@ -221,6 +221,35 @@ create trigger crm_finance_receipt_allocation_guard_trigger
 before insert or update on public.crm_finance_receipt_allocations
 for each row execute function private.crm_finance_receipt_allocation_guard();
 
+create or replace function private.crm_finance_payable_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+declare v_ledger_update boolean;
+begin
+  v_ledger_update := coalesce(current_setting('app.crm_finance_payment_ledger',true),'off')='on';
+  if new.paid_amount is distinct from old.paid_amount and not v_ledger_update then
+    raise exception 'paid_amount is derived from immutable supplier payment ledger entries';
+  end if;
+  if new.status is distinct from old.status then
+    if old.status='pending_approval' and new.status in ('approved','rejected') then
+      null;
+    elsif v_ledger_update and old.status in ('approved','partially_paid') and new.status in ('partially_paid','paid') then
+      null;
+    else
+      raise exception 'Invalid supplier payable status transition';
+    end if;
+  end if;
+  return new;
+end;
+$;
+drop trigger if exists crm_finance_payable_guard_trigger on public.crm_finance_payables;
+create trigger crm_finance_payable_guard_trigger
+before update on public.crm_finance_payables
+for each row execute function private.crm_finance_payable_guard();
+revoke all on function private.crm_finance_payable_guard() from public,anon,authenticated;
+
 create or replace function private.crm_finance_payable_payment_after_insert()
 returns trigger
 language plpgsql
@@ -237,14 +266,16 @@ begin
   if v_payable.currency <> new.currency then raise exception 'Supplier payment currency must match the payable currency'; end if;
   select coalesce(sum(amount),0) into v_paid from public.crm_finance_payable_payments where payable_id=new.payable_id;
   if v_paid > v_payable.amount then raise exception 'Supplier payments exceed the approved payable amount'; end if;
+  perform set_config('app.crm_finance_payment_ledger','on',true);
   update public.crm_finance_payables
   set paid_amount=v_paid,
       status=case when v_paid >= amount then 'paid' else 'partially_paid' end,
       updated_at=now()
   where id=new.payable_id;
+  perform set_config('app.crm_finance_payment_ledger','off',true);
   return new;
 end;
-$$;
+$;
 drop trigger if exists crm_finance_payable_payment_after_insert_trigger on public.crm_finance_payable_payments;
 create trigger crm_finance_payable_payment_after_insert_trigger
 after insert on public.crm_finance_payable_payments
