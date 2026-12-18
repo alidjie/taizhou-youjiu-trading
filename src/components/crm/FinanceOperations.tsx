@@ -14,6 +14,14 @@ type Batch={id:string;customer_id:string;remittance_amount:number;received_amoun
 type Allocation={id:string;batch_id:string;order_payment_id:string;allocated_amount:number;amount_cny_snapshot:number};
 type Payment={id:string;payable_id:string;amount:number;currency:string;fx_rate_to_cny:number;amount_cny_snapshot:number;paid_date:string;bank_reference:string|null;proof_url:string|null};
 type Report={project_id:string;project_code:string;project_name:string;project_type:string;status:string;expected_revenue_cny:number;expected_cost_cny:number;expected_profit_cny:number;actual_revenue_cny:number;actual_cost_cny:number;actual_profit_cny:number;payable_fx_gain_loss_cny:number;customer_fx_gain_loss_cny:number;actual_profit_after_fx_cny:number};
+type OrderPaymentNode={id:string;order_id:string;payment_type:string;amount:number;currency:string;status:string;due_date:string|null};
+type OwnedOrderRef={id:string;order_no:string;customer_id:string;owner_id:string};
+type FinanceReceivable=OrderPaymentNode;
+type CustomerRow={id:string;company_name:string};
+type LegacyReceiptRow={order_payment_id:string;amount:number;currency:string;status:string};
+type FxProfitRow={transaction_id:string;source_type:string;transaction_date:string;currency:string;amount:number;fx_rate_to_cny:number;amount_cny_snapshot:number;fx_gain_loss_cny:number};
+type OrderProfitRow={order_id:string;order_no:string;customer_name:string|null;project_id:string|null;project_code:string|null;expected_revenue_cny:number;expected_cost_cny:number;expected_profit_cny:number;actual_revenue_cny:number;actual_cost_cny:number;actual_profit_cny:number;actual_profit_after_fx_cny:number};
+type VerifyBatchResult={batch_id:string;allocated_amount:number;unallocated_overpayment:number;bank_fee_amount:number;currency:string};
 const money=(v:number|undefined|null,c="CNY")=>new Intl.NumberFormat("zh-CN",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(v||0));
 const input="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 const btn="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40";
@@ -22,8 +30,8 @@ const currencies=["USD","CNY","EUR","PKR","AED"];
 const categories=[["domestic_transport","国内运输"],["packing","包装"],["inspection","验货/检测"],["customs","报关/关税"],["port_charges","港口杂费"],["ocean_freight","海运费"],["insurance","保险"],["bank_fee","银行手续费"],["commission","佣金"],["local_assembly","当地组装"],["local_logistics","当地物流"],["travel","差旅"],["marketing","市场推广"],["other","其他"]];
 async function api<T>(token:string,path:string,init:RequestInit={}):Promise<T>{
  const response=await fetch(API+"/rest/v1/"+path,{...init,headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",...(init.headers as Record<string,string> || {})},cache:"no-store"});
- const raw=await response.text();let payload:any=null;try{payload=raw?JSON.parse(raw):null;}catch{payload=raw;}
- if(!response.ok)throw new Error(payload?.message||payload?.details||raw||"财务操作失败");
+ const raw=await response.text();let payload:unknown=null;try{payload=raw?JSON.parse(raw):null;}catch{payload=raw;}
+ if(!response.ok){const detail=payload&&typeof payload==="object"?payload as {message?:unknown;details?:unknown}:{};throw new Error(typeof detail.message==="string"?detail.message:typeof detail.details==="string"?detail.details:raw||"财务操作失败");}
  return payload as T;
 }
 async function uploadProof(token:string,userId:string,file:File,prefix:string){
@@ -40,7 +48,7 @@ export function OrderReceiptBatchForm({accessToken,userId,orderId}:{accessToken:
  const [allocations,setAllocations]=useState<Record<string,string>>({});
  const [draft,setDraft]=useState({remittance_amount:"",received_amount:"",bank_fee_amount:"0",currency:"USD",fx_rate_to_cny:"",payer_name:"",payer_date:"",bank_reference:"",remittance_reference:"",payment_method:"bank_transfer"});
  const [proof,setProof]=useState<File|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const load=useCallback(async()=>{try{const o=await api<OrderRow[]>(accessToken,"crm_orders?select=id,order_no,customer_id,owner_id,total_usd,total_cny,buyer_snapshot&id=eq."+orderId+"&limit=1");const current=o[0];setOrder(current||null);if(!current)return;const related=await api<OrderRow[]>(accessToken,"crm_orders?select=id,order_no,customer_id,owner_id&customer_id=eq."+current.customer_id+"&owner_id=eq."+userId+"&order=created_at.desc");const ids=related.map(x=>x.id);if(!ids.length){setNodes([]);return;}const p=await api<any[]>(accessToken,"crm_order_payments?select=id,order_id,payment_type,amount,currency,status,due_date&order_id=in.("+ids.join(",")+")&status=neq.cancelled&order=due_date.asc");const names=new Map(related.map(x=>[x.id,x.order_no]));setNodes((p||[]).map(x=>({...x,order_no:names.get(x.order_id)||current.order_no})));}catch(e){setError(e instanceof Error?e.message:"订单应收节点加载失败");}},[accessToken,orderId,userId]);
+ const load=useCallback(async()=>{try{const o=await api<OrderRow[]>(accessToken,"crm_orders?select=id,order_no,customer_id,owner_id,total_usd,total_cny,buyer_snapshot&id=eq."+orderId+"&limit=1");const current=o[0];setOrder(current||null);if(!current)return;const related=await api<OwnedOrderRef[]>(accessToken,"crm_orders?select=id,order_no,customer_id,owner_id&customer_id=eq."+current.customer_id+"&owner_id=eq."+userId+"&order=created_at.desc");const ids=related.map(x=>x.id);if(!ids.length){setNodes([]);return;}const p=await api<OrderPaymentNode[]>(accessToken,"crm_order_payments?select=id,order_id,payment_type,amount,currency,status,due_date&order_id=in.("+ids.join(",")+")&status=neq.cancelled&order=due_date.asc");const names=new Map(related.map(x=>[x.id,x.order_no]));setNodes((p||[]).map(x=>({...x,order_no:names.get(x.order_id)||current.order_no})));}catch(e){setError(e instanceof Error?e.message:"订单应收节点加载失败");}},[accessToken,orderId,userId]);
  useEffect(()=>{void load();},[load]);
  const currency=nodes[0]?.currency||"USD";
  const selected=nodes.filter(n=>Number(allocations[n.id]||0)>0);
@@ -87,7 +95,7 @@ export function OrderReceiptBatchForm({accessToken,userId,orderId}:{accessToken:
 
 export default function FinanceOperations({accessToken,userId,role}:{accessToken:string;userId:string;role:Role}){
  const [tab,setTab]=useState<"projects"|"payables"|"expenses"|"rates"|"receipts"|"reports">("projects");
- const [orders,setOrders]=useState<OrderRow[]>([]),[projects,setProjects]=useState<Project[]>([]),[payables,setPayables]=useState<Payable[]>([]),[expenses,setExpenses]=useState<Expense[]>([]),[rates,setRates]=useState<Rate[]>([]),[batches,setBatches]=useState<Batch[]>([]),[allocations,setAllocations]=useState<Allocation[]>([]),[payments,setPayments]=useState<Payment[]>([]),[profit,setProfit]=useState<Report[]>([]),[fx,setFx]=useState<any[]>([]),[receivables,setReceivables]=useState<any[]>([]),[customers,setCustomers]=useState<any[]>([]),[legacyReceipts,setLegacyReceipts]=useState<any[]>([]),[orderProfit,setOrderProfit]=useState<any[]>([]);
+ const [orders,setOrders]=useState<OrderRow[]>([]),[projects,setProjects]=useState<Project[]>([]),[payables,setPayables]=useState<Payable[]>([]),[expenses,setExpenses]=useState<Expense[]>([]),[rates,setRates]=useState<Rate[]>([]),[batches,setBatches]=useState<Batch[]>([]),[allocations,setAllocations]=useState<Allocation[]>([]),[payments,setPayments]=useState<Payment[]>([]),[profit,setProfit]=useState<Report[]>([]),[fx,setFx]=useState<FxProfitRow[]>([]),[receivables,setReceivables]=useState<FinanceReceivable[]>([]),[customers,setCustomers]=useState<CustomerRow[]>([]),[legacyReceipts,setLegacyReceipts]=useState<LegacyReceiptRow[]>([]),[orderProfit,setOrderProfit]=useState<OrderProfitRow[]>([]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [projectDraft,setProjectDraft]=useState({project_code:"",project_name:"",project_type:"trade",order_id:"",country:"",status:"planning",estimated_revenue_cny:"",estimated_cost_cny:"",description:""});
  const [payableDraft,setPayableDraft]=useState({project_id:"",order_id:"",supplier_name:"",supplier_invoice_no:"",payment_label:"货款",amount:"",currency:"CNY",fx_rate_to_cny:"1",fx_rate_date:new Date().toISOString().slice(0,10),due_date:"",notes:""});
@@ -107,11 +115,11 @@ export default function FinanceOperations({accessToken,userId,role}:{accessToken
    api<Allocation[]>(accessToken,"crm_finance_receipt_allocations?select=*"),
    api<Payment[]>(accessToken,"crm_finance_payable_payments?select=*&order=paid_date.desc"),
    api<Report[]>(accessToken,"crm_finance_project_profit_report?select=*"),
-   api<any[]>(accessToken,"crm_finance_fx_profit_report?select=*"),
-   api<any[]>(accessToken,"crm_order_payments?select=id,order_id,payment_type,amount,currency,status,due_date&status=neq.cancelled"),
-   api<any[]>(accessToken,"crm_customers?select=id,company_name"),
-   api<any[]>(accessToken,"crm_finance_receipts?select=order_payment_id,amount,currency,status&status=eq.verified"),
-   api<any[]>(accessToken,"crm_finance_order_profit_report?select=*")
+   api<FxProfitRow[]>(accessToken,"crm_finance_fx_profit_report?select=*"),
+   api<FinanceReceivable[]>(accessToken,"crm_order_payments?select=id,order_id,payment_type,amount,currency,status,due_date&status=neq.cancelled"),
+   api<CustomerRow[]>(accessToken,"crm_customers?select=id,company_name"),
+   api<LegacyReceiptRow[]>(accessToken,"crm_finance_receipts?select=order_payment_id,amount,currency,status&status=eq.verified"),
+   api<OrderProfitRow[]>(accessToken,"crm_finance_order_profit_report?select=*")
   ]);
   setOrders(o||[]);setProjects(p||[]);setPayables(ap||[]);setExpenses(ex||[]);setRates(rt||[]);setBatches(b||[]);setAllocations(a||[]);setPayments(pp||[]);setProfit(pr||[]);setFx(fr||[]);setReceivables(rc||[]);setCustomers(cu||[]);setLegacyReceipts(lr||[]);setOrderProfit(orp||[]);
  }catch(e){setError(e instanceof Error?e.message:"财务模块加载失败；请先确认对应数据库迁移已执行。");}finally{setBusy(false);}},[accessToken]);
@@ -126,7 +134,7 @@ export default function FinanceOperations({accessToken,userId,role}:{accessToken
  async function changeProjectStatus(project:Project,status:string){setBusy(true);setError("");try{await api(accessToken,"crm_finance_projects?id=eq."+project.id,{method:"PATCH",headers,body:JSON.stringify({status,updated_at:new Date().toISOString()})});setNotice("项目状态已更新。");await load();}catch(e){setError(e instanceof Error?e.message:"项目状态更新失败");}finally{setBusy(false);}}
  async function reviewExpense(row:Expense,approve:boolean){setBusy(true);setError("");setNotice("");try{await api(accessToken,"crm_finance_expenses?id=eq."+row.id,{method:"PATCH",headers,body:JSON.stringify({status:approve?"approved":"rejected",reviewed_by:userId,reviewed_at:new Date().toISOString()})});setNotice(approve?"费用审核通过并计入实际成本。":"费用已退回。");await load();}catch(e){setError(e instanceof Error?e.message:"费用审核失败");}finally{setBusy(false);}}
  async function registerPayment(e:FormEvent){e.preventDefault();setBusy(true);setError("");setNotice("");try{const payable=payables.find(x=>x.id===paymentDraft.payable_id);if(!payable)throw new Error("请选择供应商应付申请");let proofPath:string|null=null;if(paymentProof)proofPath=await uploadProof(accessToken,userId,paymentProof,"supplier-payments");await api(accessToken,"crm_finance_payable_payments",{method:"POST",headers,body:JSON.stringify({...paymentDraft,amount:Number(paymentDraft.amount),currency:payable.currency,fx_rate_to_cny:Number(paymentDraft.fx_rate_to_cny),proof_url:proofPath,paid_by:userId})});setNotice("实际付款记录及凭证已登记，应付余额已自动更新。");setPaymentDraft(v=>({...v,amount:"",bank_reference:"",notes:""}));setPaymentProof(null);await load();}catch(e){setError(e instanceof Error?e.message:"实际付款登记失败");}finally{setBusy(false);}}
- async function reviewBatch(row:Batch,approve:boolean){setBusy(true);setError("");setNotice("");try{if(approve){const result=await api<any>(accessToken,"rpc/crm_finance_verify_receipt_batch",{method:"POST",body:JSON.stringify({p_batch_id:row.id})});setNotice("汇款已审核并核销分配节点；未分配金额 "+money(result?.unallocated_overpayment,row.currency)+" 已保留为客户溢付款。");}else{await api(accessToken,"crm_finance_receipt_batches?id=eq."+row.id,{method:"PATCH",headers,body:JSON.stringify({status:"rejected",reviewed_by:userId,reviewed_at:new Date().toISOString(),rejection_reason:window.prompt("请填写退回原因")||"资料不完整"})});setNotice("汇款已退回。");}await load();}catch(e){setError(e instanceof Error?e.message:"汇款审核失败");}finally{setBusy(false);}}
+ async function reviewBatch(row:Batch,approve:boolean){setBusy(true);setError("");setNotice("");try{if(approve){const result=await api<VerifyBatchResult>(accessToken,"rpc/crm_finance_verify_receipt_batch",{method:"POST",body:JSON.stringify({p_batch_id:row.id})});setNotice("汇款已审核并核销分配节点；未分配金额 "+money(result?.unallocated_overpayment,row.currency)+" 已保留为客户溢付款。");}else{await api(accessToken,"crm_finance_receipt_batches?id=eq."+row.id,{method:"PATCH",headers,body:JSON.stringify({status:"rejected",reviewed_by:userId,reviewed_at:new Date().toISOString(),rejection_reason:window.prompt("请填写退回原因")||"资料不完整"})});setNotice("汇款已退回。");}await load();}catch(e){setError(e instanceof Error?e.message:"汇款审核失败");}finally{setBusy(false);}}
  const allocatedByBatch=useMemo(()=>{const m=new Map<string,number>();for(const a of allocations)m.set(a.batch_id,(m.get(a.batch_id)||0)+Number(a.allocated_amount));return m;},[allocations]);
  const tabs:[typeof tab,string][]=[["projects","项目管理"],["payables","供应商应付"],["expenses","出口费用"],["rates","汇率管理"],["receipts","客户汇款分配"],["reports","利润与汇兑报表"]];
  return <div className="mt-5 space-y-4">
