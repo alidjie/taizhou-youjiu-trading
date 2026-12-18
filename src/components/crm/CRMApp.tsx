@@ -6,6 +6,7 @@ import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
 import OrderPaymentManager from "./OrderPaymentManager";
 import FinanceDashboard from "./FinanceDashboard";
+import FinanceOperations, { OrderReceiptBatchForm } from "./FinanceOperations";
 import WebsiteContentHub from "./WebsiteContentHub";
 import TrackOrderSecurityAlerts from "./TrackOrderSecurityAlerts";
 import type { CmsMarketingBlock } from "../../lib/cms";
@@ -1057,11 +1058,12 @@ function addQuoteLine(){
        </form>
        <div><h4 className="font-bold">交付进度时间线</h4><div className="mt-3 space-y-3">{orderUpdates.map(u=><div key={u.id} className="border-l-2 border-emerald-500 pl-3"><div className="flex flex-wrap justify-between gap-2 text-xs text-slate-400"><span>{u.status?labels[u.status]||u.status:"进度更新"}</span><span>{new Date(u.created_at).toLocaleString("zh-CN")}</span></div><p className="mt-1 whitespace-pre-wrap text-sm">{u.progress_description}</p>{u.expected_delivery_date&&<p className="mt-1 text-xs text-slate-500">预计交付：{d(u.expected_delivery_date)}</p>}{u.actual_delivery_date&&<p className="mt-1 text-xs text-emerald-700">实际交付：{d(u.actual_delivery_date)}</p>}</div>)}{!orderUpdates.length&&<p className="text-sm text-slate-400">暂无进度记录。</p>}</div></div>
        <div className="mt-5"><OrderPaymentManager accessToken={token} orderId={selectedOrder.id} userId={userId} role={profile.role}/></div>
+       {profile.role==="sales"&&<div className="mt-5"><OrderReceiptBatchForm accessToken={token} orderId={selectedOrder.id} userId={userId}/></div>}
       </div>
      </div>}
     </div>}
 
-    {module==="finance"&&(profile.role==="admin"||profile.role==="finance")&&<FinanceDashboard accessToken={token} userId={userId}/>}
+    {module==="finance"&&(profile.role==="admin"||profile.role==="finance")&&<><FinanceDashboard accessToken={token} userId={userId}/><FinanceOperations accessToken={token} userId={userId} role={profile.role}/></>}
 
     {module==="documents"&&profile.role!=="factory"&&<div className="space-y-4">
       <div className={panel}>
