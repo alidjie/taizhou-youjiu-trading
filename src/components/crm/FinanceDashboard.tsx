@@ -14,7 +14,9 @@ const money=(v:number,c:string)=>new Intl.NumberFormat("en-US",{style:"currency"
 export default function FinanceDashboard({accessToken,userId}:{accessToken:string;userId:string}){
  const [orders,setOrders]=useState<OrderRow[]>([]);
  const [installments,setInstallments]=useState<Installment[]>([]);
- const [receipts,setReceipts]=useState<Receipt[]>([]);\n const [batchReceipts,setBatchReceipts]=useState<Array<{id:string;status:string;currency:string}>>([]);\n const [batchAllocations,setBatchAllocations]=useState<Array<{batch_id:string;order_payment_id:string;allocated_amount:number}>>([]);
+ const [receipts,setReceipts]=useState<Receipt[]>([]);
+ const [batchReceipts,setBatchReceipts]=useState<Array<{id:string;status:string;currency:string}>>([]);
+ const [batchAllocations,setBatchAllocations]=useState<Array<{batch_id:string;order_payment_id:string;allocated_amount:number}>>([]);
  const [users,setUsers]=useState<FinanceUser[]>([]);
  const [planOrderId,setPlanOrderId]=useState("");
  const [planCurrency,setPlanCurrency]=useState<"USD"|"CNY">("USD");
@@ -30,7 +32,9 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
    const [o,p,r,b,a]=await Promise.all([
     fetch(API+"/rest/v1/crm_orders?select=id,order_no,owner_id,total_usd,total_cny,buyer_snapshot&order=created_at.desc",{headers,cache:"no-store"}),
     fetch(API+"/rest/v1/crm_order_payments?select=*&order=due_date.asc",{headers,cache:"no-store"}),
-    fetch(API+"/rest/v1/crm_finance_receipts?select=*&order=created_at.desc",{headers,cache:"no-store"}),\n    fetch(API+"/rest/v1/crm_finance_receipt_batches?select=id,status,currency",{headers,cache:"no-store"}),\n    fetch(API+"/rest/v1/crm_finance_receipt_allocations?select=batch_id,order_payment_id,allocated_amount",{headers,cache:"no-store"})
+    fetch(API+"/rest/v1/crm_finance_receipts?select=*&order=created_at.desc",{headers,cache:"no-store"}),
+    fetch(API+"/rest/v1/crm_finance_receipt_batches?select=id,status,currency",{headers,cache:"no-store"}),
+    fetch(API+"/rest/v1/crm_finance_receipt_allocations?select=batch_id,order_payment_id,allocated_amount",{headers,cache:"no-store"})
    ]);
    const u=await fetch(API+"/rest/v1/crm_finance_sales_directory?select=user_id,full_name,username",{headers,cache:"no-store"});
    const [oj,pj,rj,bj,aj,uj]=await Promise.all([o.json(),p.json(),r.json(),b.json(),a.json(),u.json()]);
@@ -40,7 +44,9 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   finally{setLoading(false);}
  },[headers]);
  useEffect(()=>{void load();},[load]);
- const verified=useMemo(()=>receipts.filter(x=>x.status==="verified"),[receipts]);\n const verifiedBatchIds=useMemo(()=>new Set(batchReceipts.filter(x=>x.status==="verified").map(x=>x.id)),[batchReceipts]);\n const verifiedAllocations=useMemo(()=>batchAllocations.filter(x=>verifiedBatchIds.has(x.batch_id)),[batchAllocations,verifiedBatchIds]);
+ const verified=useMemo(()=>receipts.filter(x=>x.status==="verified"),[receipts]);
+ const verifiedBatchIds=useMemo(()=>new Set(batchReceipts.filter(x=>x.status==="verified").map(x=>x.id)),[batchReceipts]);
+ const verifiedAllocations=useMemo(()=>batchAllocations.filter(x=>verifiedBatchIds.has(x.batch_id)),[batchAllocations,verifiedBatchIds]);
  const submitted=useMemo(()=>receipts.filter(x=>x.status==="submitted"),[receipts]);
  const totals=(currency:"USD"|"CNY")=>{
   const due=installments.filter(x=>x.currency===currency&&x.status!=="cancelled").reduce((s,x)=>s+Number(x.amount||0),0);
@@ -92,7 +98,8 @@ export default function FinanceDashboard({accessToken,userId}:{accessToken:strin
   const today=new Date().toISOString().slice(0,10);
   for(const order of orders){const owner=order.owner_id||"unassigned";if(!rows.has(owner))rows.set(owner,{owner_id:owner,name:names.get(owner)||"未分配",usd_due:0,usd_received:0,usd_overdue:0,cny_due:0,cny_received:0,cny_overdue:0,overdue_count:0});}
   const receivedByPayment=new Map<string,number>();
-  for(const receipt of verified)receivedByPayment.set(receipt.order_payment_id,(receivedByPayment.get(receipt.order_payment_id)||0)+Number(receipt.amount||0));\n  for(const allocation of verifiedAllocations)receivedByPayment.set(allocation.order_payment_id,(receivedByPayment.get(allocation.order_payment_id)||0)+Number(allocation.allocated_amount||0));
+  for(const receipt of verified)receivedByPayment.set(receipt.order_payment_id,(receivedByPayment.get(receipt.order_payment_id)||0)+Number(receipt.amount||0));
+  for(const allocation of verifiedAllocations)receivedByPayment.set(allocation.order_payment_id,(receivedByPayment.get(allocation.order_payment_id)||0)+Number(allocation.allocated_amount||0));
   for(const p of installments){const order=orders.find(o=>o.id===p.order_id);if(!order)continue;const row=rows.get(order.owner_id||"unassigned");if(!row)continue;const received=Math.min(Number(p.amount||0),receivedByPayment.get(p.id)||0);const outstanding=Math.max(0,Number(p.amount||0)-received);if(p.currency==="USD"){row.usd_due+=Number(p.amount||0);row.usd_received+=received;if(outstanding>0&&p.status!=="cancelled"&&p.due_date&&p.due_date<today)row.usd_overdue+=outstanding;}else{row.cny_due+=Number(p.amount||0);row.cny_received+=received;if(outstanding>0&&p.status!=="cancelled"&&p.due_date&&p.due_date<today)row.cny_overdue+=outstanding;}if(outstanding>0&&p.status!=="cancelled"&&p.due_date&&p.due_date<today)row.overdue_count++;}
   return [...rows.values()].sort((a,b)=>(b.usd_overdue+b.cny_overdue)-(a.usd_overdue+a.cny_overdue));
  },[users,orders,installments,verified,verifiedAllocations]);
