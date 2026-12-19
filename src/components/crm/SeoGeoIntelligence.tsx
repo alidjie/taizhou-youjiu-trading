@@ -119,7 +119,7 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
         get("crm_seo_keyword_targets?select=id,keyword,locale,target_market,priority,target_url&is_active=eq.true&limit=500"),
         get("crm_seo_ga4_daily?select=data_date,landing_page,sessions,total_users,page_views,conversions&data_date=gte."+since+"&limit=10000")
       ]);
-      setEvents(e);setIntegrations(i);setLogs(l);setPerformance(p);setIndexRows(ix);setGeoRows(g);setTasks(t);setKeywords(k);setGa4Rows(ga4);setUpdated(new Date().toLocaleString());
+      setEvents(e);setIntegrations(i);setLogs(l);setPerformance(p);setIndexRows(ix);setGeoRows(g);setTasks(t);setKeywords(k);setGa4Rows(ga4);const gsc=i.find(x=>x.provider==="google_search_console");if(gsc?.property_url)setSelectedSite(String(gsc.property_url));const ga=i.find(x=>x.provider==="google_analytics");if(ga?.property_id)setSelectedProperty(String(ga.property_id));setUpdated(new Date().toLocaleString());
     } catch(e) { setError(e instanceof Error?e.message:"SEO/GEO 数据读取失败。"); }
     finally { setBusy(false); }
   },[accessToken]);
