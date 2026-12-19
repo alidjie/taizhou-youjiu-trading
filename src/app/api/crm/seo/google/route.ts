@@ -116,7 +116,7 @@ async function writeSyncLog(provider: string, syncType: string, status: string, 
     metadata: { initiated_by: initiatedBy }
   }) });
 }
-async function syncSearchConsole(integration: Integration) {
+async function syncSearchConsole(integration: Integration, initiatedBy = "manual_admin_sync") {
   if (!integration.property_url) throw new Error("先选择并绑定一个 Search Console 站点。");
   const accessToken = await googleToken(integration);
   const end = new Date(Date.now() - 3 * 86400000);
@@ -162,10 +162,10 @@ async function syncSearchConsole(integration: Integration) {
     last_synced_at:new Date().toISOString(),last_sync_status:rowsRead>=100000?"partial":"success",
     last_error:null,updated_at:new Date().toISOString()
   })});
-  await writeSyncLog("google_search_console","manual_90_day",rowsRead>=100000?"partial":"success",rowsRead,rowsWritten,rowsRead>=100000?"GSC API row cap reached; run another sync or narrow the date range.":null);
+  await writeSyncLog("google_search_console",initiatedBy === "scheduled_cron" ? "scheduled_90_day" : "manual_90_day",rowsRead>=100000?"partial":"success",rowsRead,rowsWritten,rowsRead>=100000?"GSC API row cap reached; run another sync or narrow the date range.":null,initiatedBy);
   return { rows_read:rowsRead,rows_written:rowsWritten,start_date:startDate,end_date:endDate,partial:rowsRead>=100000 };
 }
-async function syncAnalytics(integration: Integration) {
+async function syncAnalytics(integration: Integration, initiatedBy = "manual_admin_sync") {
   if (!integration.property_id) throw new Error("先选择并绑定一个 GA4 Property。");
   const accessToken = await googleToken(integration);
   const response = await fetch("https://analyticsdata.googleapis.com/v1beta/"+integration.property_id+":runReport", {
@@ -207,7 +207,7 @@ async function syncAnalytics(integration: Integration) {
   await db("crm_seo_integrations?id=eq."+integration.id,{method:"PATCH",body:JSON.stringify({
     last_synced_at:new Date().toISOString(),last_sync_status:"success",last_error:null,updated_at:new Date().toISOString()
   })});
-  await writeSyncLog("google_analytics","manual_90_day","success",rows.length,rowsWritten);
+  await writeSyncLog("google_analytics",initiatedBy === "scheduled_cron" ? "scheduled_90_day" : "manual_90_day","success",rows.length,rowsWritten,null,initiatedBy);
   return {rows_read:rows.length,rows_written:rowsWritten,reported_row_count:result.rowCount||rows.length};
 }
 
@@ -223,8 +223,7 @@ export async function GET(request: NextRequest) {
     try {
       integration = await getIntegration(provider);
       if (!integration?.settings.google_oauth_encrypted) throw new Error("Google account is not connected.");
-      const result = provider === "google_search_console" ? await syncSearchConsole(integration) : await syncAnalytics(integration);
-      await writeSyncLog(provider, syncType, "success", Number(result.rows_read || 0), Number(result.rows_written || 0), null, "scheduled_cron");
+      const result = provider === "google_search_console" ? await syncSearchConsole(integration, "scheduled_cron") : await syncAnalytics(integration, "scheduled_cron");
       results.push({ provider, status: "success", ...result });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Scheduled Google sync failed.";
