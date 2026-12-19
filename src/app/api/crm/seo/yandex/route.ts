@@ -191,7 +191,7 @@ export async function POST(request: NextRequest) {
         yandex_oauth_encrypted: encrypt(token), yandex_user_id: userId,
         token_connected_at: new Date().toISOString(), api_version: "v4"
       };
-      await saveIntegration(admin.id, safeSettings, null, null);
+      const existing = await getIntegration();\n      await saveIntegration(admin.id, safeSettings, existing?.property_url || null, existing?.property_id || null);
       return NextResponse.json({
         success: true, sites: hosts.map(host => ({ host_id: String(host.host_id || ""), url: String(host.ascii_host_url || host.unicode_host_url || ""), verified: host.verified !== false })),
         suggested_host_id: matching?.host_id || null
