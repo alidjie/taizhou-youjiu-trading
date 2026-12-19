@@ -18,7 +18,7 @@ function fail(message: string, status = 400) {
 }
 
 async function adminFromRequest(request: NextRequest): Promise<Admin | null> {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || !SERVICE_KEY || !SUPABASE_KEY) return null;
   const userResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
     headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + token }, cache: "no-store"
@@ -78,7 +78,7 @@ function unwrap(value: unknown): unknown[] {
 
 function parseBingDate(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const dotNet = value.match(/^\\/Date\\((\\d+)/);
+  const dotNet = value.match(/^\/Date\((\d+)/);
   const date = dotNet ? new Date(Number(dotNet[1])) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 }
@@ -184,10 +184,10 @@ export async function POST(request: NextRequest) {
       }
       const sites = unwrap(await bingGet("GetUserSites"));
       const allowed = sites.some(value => {
-        if (typeof value === "string") return value.replace(/\\/$/, "") === siteUrl.replace(/\\/$/, "");
+        if (typeof value === "string") return value.replace(/\/$/, "") === siteUrl.replace(/\/$/, "");
         if (value && typeof value === "object") {
           const row = value as Record<string, unknown>;
-          return String(row.Url ?? row.SiteUrl ?? row.url ?? row.siteUrl ?? "").replace(/\\/$/, "") === siteUrl.replace(/\\/$/, "");
+          return String(row.Url ?? row.SiteUrl ?? row.url ?? row.siteUrl ?? "").replace(/\/$/, "") === siteUrl.replace(/\/$/, "");
         }
         return false;
       });
