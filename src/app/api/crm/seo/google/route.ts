@@ -228,7 +228,7 @@ async function syncAnalytics(integration: Integration) {
       page_views:Math.round(numeric(2)),conversions:numeric(3),fetched_at:new Date().toISOString(),
       raw_metrics:{sessions:numeric(0),totalUsers:numeric(1),screenPageViews:numeric(2),conversions:numeric(3),dimensions}
     };
-  }).filter(row=>/^\\d{4}-\\d{2}-\\d{2}$/.test(row.data_date));
+  }).filter(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.data_date));
   if (!payload.length) {
     throw new Error("GA4 returned " + rows.length + " rows, but none contained a valid YYYYMMDD date dimension. No records were written.");
   }
