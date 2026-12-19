@@ -275,6 +275,7 @@ export async function POST(request: NextRequest) {
       const token = await tokenRes.json() as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; token_type?: string; error_description?: string };
       if (!tokenRes.ok || !token.access_token) return jsonError(token.error_description || "Google token exchange failed.", 502);
       const old = await getIntegration("google_search_console");
+      const oldAnalytics = await getIntegration("google_analytics");
       let oldStored: Record<string, unknown> = {};
       if (old?.settings.google_oauth_encrypted) { try { oldStored = decrypt(old.settings.google_oauth_encrypted); } catch { oldStored = {}; } }
       if (!token.refresh_token && !oldStored.refresh_token) return jsonError("Google did not issue an offline refresh token. Revoke the existing YOUJIU app access in your Google Account and reconnect with consent.", 502);
@@ -282,8 +283,8 @@ export async function POST(request: NextRequest) {
       const sitesRes = await fetch("https://www.googleapis.com/webmasters/v3/sites", { headers: { Authorization: "Bearer " + token.access_token }, cache: "no-store" });
       const sites = await sitesRes.json() as { siteEntry?: Array<{ siteUrl: string; permissionLevel: string }> };
       if (!sitesRes.ok) return jsonError("Google authorized successfully, but Search Console site discovery failed.", 502);
-      await saveIntegration("google_search_console", null, null, { google_oauth_encrypted: encrypt(stored), discovered_sites: sites.siteEntry || [] }, admin.id);
-      await saveIntegration("google_analytics", null, null, { google_oauth_encrypted: encrypt(stored), discovered_properties: [] }, admin.id);
+      await saveIntegration("google_search_console", old?.property_url || null, null, { ...(old?.settings || {}), google_oauth_encrypted: encrypt(stored), discovered_sites: sites.siteEntry || [] }, admin.id);
+      await saveIntegration("google_analytics", oldAnalytics?.property_url || null, oldAnalytics?.property_id || null, { ...(oldAnalytics?.settings || {}), google_oauth_encrypted: encrypt(stored), discovered_properties: oldAnalytics?.settings.discovered_properties || [] }, admin.id);
       const response = NextResponse.json({ success: true, sites: sites.siteEntry || [] });
       response.cookies.set(COOKIE, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/api/crm/seo/google", maxAge: 0 });
       response.headers.set("Cache-Control", "no-store");
