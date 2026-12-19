@@ -168,34 +168,71 @@ async function syncSearchConsole(integration: Integration) {
 async function syncAnalytics(integration: Integration) {
   if (!integration.property_id) throw new Error("先选择并绑定一个 GA4 Property。");
   const accessToken = await googleToken(integration);
-  const response = await fetch("https://analyticsdata.googleapis.com/v1beta/"+integration.property_id+":runReport", {
-    method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
-    body:JSON.stringify({
-      dateRanges:[{startDate:"90daysAgo",endDate:"yesterday"}],
-      dimensions:[{name:"date"},{name:"landingPagePlusQueryString"}],
-      metrics:[{name:"sessions"},{name:"totalUsers"},{name:"screenPageViews"},{name:"conversions"}],
-      limit:"100000"
-    }),cache:"no-store"
-  });
-  const result=await response.json() as {
-    rows?:Array<{dimensionValues?:Array<{value?:string}>;metricValues?:Array<{value?:string}>}>;
-    rowCount?:number; error?:{message?:string}
+
+  // GA4 reporting data can lag behind Realtime. Include today, then retry
+  // with progressively simpler dimensions so a landing-page dimension does
+  // not make otherwise available property data appear empty.
+  const report = async (dimensions: string[]) => {
+    const response = await fetch("https://analyticsdata.googleapis.com/v1beta/"+integration.property_id+":runReport", {
+      method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+      body:JSON.stringify({
+        dateRanges:[{startDate:"90daysAgo",endDate:"today"}],
+        ...(dimensions.length ? {dimensions:dimensions.map(name=>({name}))} : {}),
+        metrics:[{name:"sessions"},{name:"totalUsers"},{name:"screenPageViews"},{name:"conversions"}],
+        limit:"100000"
+      }),cache:"no-store"
+    });
+    const result=await response.json() as {
+      rows?:Array<{dimensionValues?:Array<{value?:string}>;metricValues?:Array<{value?:string}>}>;
+      rowCount?:number; error?:{message?:string;status?:string}
+    };
+    if(!response.ok) throw new Error(result.error?.message||"GA4 Data API runReport failed.");
+    return result;
   };
-  if(!response.ok) throw new Error(result.error?.message||"GA4 Data API runReport failed.");
-  const rows=result.rows||[];
-  if(rows.length===0) throw new Error("GA4 Data API returned 0 report rows for the selected property and date range. Verify that the almcp.com web stream is receiving events and that this Google account can read its reports.");
+
+  let dimensions = ["date","landingPagePlusQueryString"];
+  let result = await report(dimensions);
+  let rows = result.rows || [];
+  let fallbackUsed = false;
+  if (!rows.length) {
+    dimensions = ["date","landingPage"];
+    result = await report(dimensions);
+    rows = result.rows || [];
+    fallbackUsed = true;
+  }
+  if (!rows.length) {
+    dimensions = ["date"];
+    result = await report(dimensions);
+    rows = result.rows || [];
+    fallbackUsed = true;
+  }
+  if (!rows.length) {
+    throw new Error(
+      "GA4 Data API returned no rows for property " + integration.property_id +
+      " over 90daysAgo through today, including date-only fallback. " +
+      "The CRM connection is authorized, but this property currently returns no reportable rows to the API. " +
+      "Confirm the selected GA4 property is the one whose standard Reports contain almcp.com traffic; Realtime data alone may not yet be available in standard reports."
+    );
+  }
+
   const payload=rows.map(row=>{
     const date=String(row.dimensionValues?.[0]?.value||"");
-    const landing=String(row.dimensionValues?.[1]?.value||"(not set)");
+    const landing=dimensions.length>1
+      ? String(row.dimensionValues?.[1]?.value||"(not set)")
+      : "(all landing pages)";
     const metrics=row.metricValues||[];
     const numeric=(i:number)=>Number(metrics[i]?.value||0);
     return {
       property_id:integration.property_id,data_date:date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8),
       landing_page:landing,sessions:Math.round(numeric(0)),total_users:Math.round(numeric(1)),
       page_views:Math.round(numeric(2)),conversions:numeric(3),fetched_at:new Date().toISOString(),
-      raw_metrics:{sessions:numeric(0),totalUsers:numeric(1),screenPageViews:numeric(2),conversions:numeric(3)}
+      raw_metrics:{sessions:numeric(0),totalUsers:numeric(1),screenPageViews:numeric(2),conversions:numeric(3),dimensions}
     };
   }).filter(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.data_date));
+  if (!payload.length) {
+    throw new Error("GA4 returned " + rows.length + " rows, but none contained a valid YYYYMMDD date dimension. No records were written.");
+  }
+
   let rowsWritten=0;
   for(let i=0;i<payload.length;i+=500){
     const batch=payload.slice(i,i+500);
@@ -205,10 +242,12 @@ async function syncAnalytics(integration: Integration) {
     rowsWritten+=batch.length;
   }
   await db("crm_seo_integrations?id=eq."+integration.id,{method:"PATCH",body:JSON.stringify({
-    last_synced_at:new Date().toISOString(),last_sync_status:"success",last_error:null,updated_at:new Date().toISOString()
+    last_synced_at:new Date().toISOString(),last_sync_status:fallbackUsed?"partial":"success",
+    last_error:fallbackUsed?"GA4 landing-page dimension fallback was used; data was saved by date.":null,updated_at:new Date().toISOString()
   })});
-  await writeSyncLog("google_analytics","manual_90_day","success",rows.length,rowsWritten);
-  return {rows_read:rows.length,rows_written:rowsWritten,reported_row_count:result.rowCount||rows.length};
+  await writeSyncLog("google_analytics","manual_90_day",fallbackUsed?"partial":"success",rows.length,rowsWritten,
+    fallbackUsed?"GA4 returned no rows for landingPagePlusQueryString; saved available data using a simpler dimension.":null);
+  return {rows_read:rows.length,rows_written:rowsWritten,reported_row_count:result.rowCount||rows.length,fallback_used:fallbackUsed,dimensions_used:dimensions};
 }
 
 export async function POST(request: NextRequest) {
