@@ -34,6 +34,6 @@ export default function Footer() {
       <div><h3 className="text-xs tracking-[.18em] font-bold mb-5">{text.products}</h3><ul className="space-y-3">{productCategories.map(c=><li key={c.id}><Link className="text-sm text-slate-400 hover:text-[#b8ed36]" href={`/products/${c.id}`}>{text.categories[c.id]||c.name}</Link></li>)}</ul></div>
       <div><h3 className="text-xs tracking-[.18em] font-bold mb-5">{text.contact}</h3><p className="text-sm text-slate-400 mb-3">{text.sales}</p><a className="text-sm text-[#b8ed36]" href={`mailto:${companyInfo.email}`}>{companyInfo.email}</a><p className="text-xs text-slate-500 mt-5">{text.inquiry}</p></div>
     </div>
-    <div className="container border-t border-white/10 pt-6 flex flex-wrap justify-between gap-3 text-[10px] text-slate-500"><span>© {new Date().getFullYear()} YOUJIU. {text.rights}</span><span>{text.tagline}</span></div>
+    <div className="container border-t border-white/10 pt-6 flex flex-wrap items-center justify-between gap-4 text-[10px] text-slate-500"><span>© {new Date().getFullYear()} YOUJIU. {text.rights}</span><span>{text.tagline}</span><nav aria-label="Legal" className="flex flex-wrap items-center gap-5"><Link className="hover:text-[#b8ed36]" href="/privacy-policy">Privacy Policy</Link><Link className="hover:text-[#b8ed36]" href="/terms">Terms of Service</Link></nav></div>
   </footer>;
 }
