@@ -243,6 +243,7 @@ export async function POST(request: NextRequest) {
       const old = await getIntegration("google_search_console");
       let oldStored: Record<string, unknown> = {};
       if (old?.settings.google_oauth_encrypted) { try { oldStored = decrypt(old.settings.google_oauth_encrypted); } catch { oldStored = {}; } }
+      if (!token.refresh_token && !oldStored.refresh_token) return jsonError("Google did not issue an offline refresh token. Revoke the existing YOUJIU app access in your Google Account and reconnect with consent.", 502);
       const stored = { access_token: token.access_token, refresh_token: token.refresh_token || oldStored.refresh_token || "", expires_at: Date.now() + Number(token.expires_in || 3600) * 1000, scope: token.scope || SCOPES, connected_at: new Date().toISOString() };
       const sitesRes = await fetch("https://www.googleapis.com/webmasters/v3/sites", { headers: { Authorization: "Bearer " + token.access_token }, cache: "no-store" });
       const sites = await sitesRes.json() as { siteEntry?: Array<{ siteUrl: string; permissionLevel: string }> };
