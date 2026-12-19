@@ -109,11 +109,11 @@ async function googleToken(integration: Integration) {
 }
 
 
-async function writeSyncLog(provider: string, syncType: string, status: string, rowsRead: number, rowsWritten: number, errorMessage: string | null = null) {
+async function writeSyncLog(provider: string, syncType: string, status: string, rowsRead: number, rowsWritten: number, errorMessage: string | null = null, initiatedBy = "manual_admin_sync") {
   await db("crm_seo_sync_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
     provider, sync_type: syncType, status, finished_at: new Date().toISOString(),
     rows_read: rowsRead, rows_written: rowsWritten, error_message: errorMessage,
-    metadata: { initiated_by: "manual_admin_sync" }
+    metadata: { initiated_by: initiatedBy }
   }) });
 }
 async function syncSearchConsole(integration: Integration) {
@@ -211,12 +211,46 @@ async function syncAnalytics(integration: Integration) {
   return {rows_read:rows.length,rows_written:rowsWritten,reported_row_count:result.rowCount||rows.length};
 }
 
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET || "";
+  const authorization = request.headers.get("authorization") || "";
+  if (!secret || !safeEqual(authorization, "Bearer " + secret)) return jsonError("Unauthorized cron request.", 401);
+  if (!CLIENT_ID || !CLIENT_SECRET || !ENCRYPTION_KEY || !SERVICE_KEY) return jsonError("Google sync server configuration is incomplete.", 503);
+  const results: Array<Record<string, unknown>> = [];
+  for (const provider of ["google_search_console", "google_analytics"]) {
+    const syncType = "scheduled_90_day";
+    let integration: Integration | null = null;
+    try {
+      integration = await getIntegration(provider);
+      if (!integration?.settings.google_oauth_encrypted) throw new Error("Google account is not connected.");
+      const result = provider === "google_search_console" ? await syncSearchConsole(integration) : await syncAnalytics(integration);
+      await writeSyncLog(provider, syncType, "success", Number(result.rows_read || 0), Number(result.rows_written || 0), null, "scheduled_cron");
+      results.push({ provider, status: "success", ...result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Scheduled Google sync failed.";
+      if (integration) await db("crm_seo_integrations?id=eq." + integration.id, { method: "PATCH", body: JSON.stringify({ last_sync_status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString() }) });
+      await writeSyncLog(provider, syncType, "error", 0, 0, message.slice(0, 500), "scheduled_cron");
+      results.push({ provider, status: "error", error: message });
+    }
+  }
+  const failed = results.some(item => item.status === "error");
+  return NextResponse.json({ success: !failed, initiated_by: "scheduled_cron", results }, { status: failed ? 207 : 200, headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const admin = await adminFromRequest(request);
     if (!admin) return jsonError("Active CRM administrator access required.", 403);
     if (!CLIENT_ID || !CLIENT_SECRET || !STATE_SECRET || !ENCRYPTION_KEY || !SERVICE_KEY) return jsonError("Google OAuth or server encryption environment is incomplete.", 503);
     const body = await request.json() as { action?: string; code?: string; state?: string; siteUrl?: string; propertyId?: string };
+    if (body.action === "status") {
+      const [gsc, ga4] = await Promise.all([getIntegration("google_search_console"), getIntegration("google_analytics")]);
+      const encrypted = Boolean(gsc?.settings.google_oauth_encrypted || ga4?.settings.google_oauth_encrypted);
+      let tokenValid = false;
+      let tokenError: string | null = null;
+      if (encrypted && gsc) { try { await googleToken(gsc); tokenValid = true; } catch (error) { tokenError = error instanceof Error ? error.message : "Google token refresh failed."; } }
+      return NextResponse.json({ connected: tokenValid, token_error: tokenError, site: gsc?.property_url || null, property: ga4?.property_id || null, site_bound: Boolean(gsc?.property_url), property_bound: Boolean(ga4?.property_id) }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (body.action === "connect") {
       const state = randomBytes(32).toString("hex");
       const response = NextResponse.json({ authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
