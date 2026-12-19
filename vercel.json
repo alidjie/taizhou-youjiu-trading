@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/seo-google-sync",
+      "schedule": "0 1 * * *"
+    }
+  ]
+}
