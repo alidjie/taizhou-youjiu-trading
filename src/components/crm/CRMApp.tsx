@@ -60,6 +60,7 @@ export default function CRMApp(){
  const [email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [module,setModule]=useState<Module>("dashboard"),[drawer,setDrawer]=useState(false);
+ useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get("module")==="seo"&&params.has("seo_google_code"))setModule("seo");},[]);
  useEffect(()=>{if(profile?.role==="factory")setModule("products");},[profile?.role]);
  const [customers,setCustomers]=useState<Customer[]>([]),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("all");
  const [selected,setSelected]=useState<Customer|null>(null),[followups,setFollowups]=useState<Followup[]>([]);
