@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     response.cookies.set(COOKIE, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/api/crm/seo/google", maxAge: 0 });
     return response;
   }
-  const response = NextResponse.redirect(new URL("/crm?seo_google_code=" + encodeURIComponent(code) + "&seo_google_state=" + encodeURIComponent(state), request.url));
+  const response = NextResponse.redirect(new URL("/crm?module=seo&seo_google_code=" + encodeURIComponent(code) + "&seo_google_state=" + encodeURIComponent(state), request.url));
   response.headers.set("Cache-Control", "no-store");
   response.cookies.set(COOKIE, cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/api/crm/seo/google", maxAge: 600 });
   return response;
