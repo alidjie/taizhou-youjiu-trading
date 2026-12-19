@@ -45,7 +45,7 @@ export default function YandexWebmasterConnector({ accessToken }: Props) {
     try {
       const result = await post({ action: "connect", token: oauthToken });
       setOauthToken("");
-      setStatus(current => ({ configured: true, connected: false, site: current?.site || null, sites: result.sites || [] }));
+      setStatus(current => ({ configured: true, connected: Boolean(current?.site), site: current?.site || null, sites: result.sites || [] }));
       setSelectedHost(result.suggested_host_id || result.sites?.find(site => site.url.toLowerCase().includes("almcp.com"))?.host_id || "");
       setMessage("Yandex OAuth Token 验证成功。请选择已验证的 almcp.com 站点并绑定。");
     } catch (error) {
