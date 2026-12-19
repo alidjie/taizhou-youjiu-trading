@@ -158,3 +158,12 @@ begin
   end loop;
 end $$;
 grant usage, select on sequence public.crm_seo_search_performance_id_seq to authenticated;
+
+
+-- Allow active CRM administrators to read first-party site analytics from this control center.
+-- Preserve access for legacy CMS administrators.
+drop policy if exists "CMS admins can read website analytics" on public.site_analytics_events;
+drop policy if exists "CRM admins can read website analytics" on public.site_analytics_events;
+create policy "CRM admins can read website analytics"
+on public.site_analytics_events for select to authenticated
+using (public.is_cms_admin() or coalesce(private.crm_current_role(), '') = 'admin');
