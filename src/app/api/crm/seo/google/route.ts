@@ -162,7 +162,7 @@ async function syncSearchConsole(integration: Integration) {
     last_synced_at:new Date().toISOString(),last_sync_status:rowsRead>=100000?"partial":"success",
     last_error:null,updated_at:new Date().toISOString()
   })});
-  await writeSyncLog("google_search_console","manual_90_day","success",rowsRead,rowsWritten);
+  await writeSyncLog("google_search_console","manual_90_day",rowsRead>=100000?"partial":"success",rowsRead,rowsWritten,rowsRead>=100000?"GSC API row cap reached; run another sync or narrow the date range.":null);
   return { rows_read:rowsRead,rows_written:rowsWritten,start_date:startDate,end_date:endDate,partial:rowsRead>=100000 };
 }
 async function syncAnalytics(integration: Integration) {
