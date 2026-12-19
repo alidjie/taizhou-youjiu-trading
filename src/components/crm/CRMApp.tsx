@@ -10,6 +10,7 @@ import FinanceOperations, { OrderReceiptBatchForm } from "./FinanceOperations";
 import WebsiteContentHub from "./WebsiteContentHub";
 import SeoGeoIntelligence from "./SeoGeoIntelligence";
 import IndexNowSubmission from "./IndexNowSubmission";
+import GeoVisibilityRecorder from "./GeoVisibilityRecorder";
 import TrackOrderSecurityAlerts from "./TrackOrderSecurityAlerts";
 import type { CmsMarketingBlock } from "../../lib/cms";
 import { useCRMAuth, type CRMProfile } from "./auth/CRMAuthProvider";
@@ -1232,7 +1233,7 @@ function addQuoteLine(){
       </form>
      </div>}
 
-    {module==="seo"&&profile.role==="admin"&&<><SeoGeoIntelligence accessToken={token}/><IndexNowSubmission accessToken={token}/></>}
+    {module==="seo"&&profile.role==="admin"&&<><SeoGeoIntelligence accessToken={token}/><IndexNowSubmission accessToken={token}/><GeoVisibilityRecorder accessToken={token}/></>}
     {module==="website"&&profile.role==="admin"&&<WebsiteContentHub accessToken={token} userId={userId} onOpenProducts={()=>go("products")}/>}
     {module==="password"&&<form onSubmit={changePassword} className={panel+" max-w-xl"}><h2 className="text-xl font-black">修改登录密码</h2><label className="mt-5 block text-sm font-semibold">新密码<input required minLength={8} type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} className={input+" mt-1.5"}/></label><label className="mt-4 block text-sm font-semibold">确认新密码<input required minLength={8} type="password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={input+" mt-1.5"}/></label><button disabled={busy} className={btn+" mt-5"}>更新密码</button></form>}
     <div className="text-center text-xs text-slate-400">YOUJIU Trade CRM · Supabase authenticated · Role-based access control</div>
