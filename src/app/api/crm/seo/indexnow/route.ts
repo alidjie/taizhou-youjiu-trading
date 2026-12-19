@@ -17,7 +17,7 @@ function error(message: string, status = 400) {
 }
 
 async function adminFromRequest(request: NextRequest): Promise<Admin | null> {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || !SERVICE_KEY || !SUPABASE_KEY) return null;
   const userResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
     headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + token }, cache: "no-store"
