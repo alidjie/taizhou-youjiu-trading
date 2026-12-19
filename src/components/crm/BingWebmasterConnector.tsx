@@ -20,7 +20,9 @@ export default function BingWebmasterConnector({ accessToken }: Props) {
       const result = await response.json() as Status & { error?: string };
       if (!response.ok) throw new Error(result.error || "Bing Webmaster status check failed.");
       setStatus(result);
-      setSelectedSite(result.site || result.sites.find(site => new URL(site).hostname === "www.almcp.com") || result.sites.find(site => new URL(site).hostname === "almcp.com") || "");
+      const preferred = result.sites.find(site => { try { return new URL(site).hostname === "www.almcp.com"; } catch { return false; } })
+        || result.sites.find(site => { try { return new URL(site).hostname === "almcp.com"; } catch { return false; } });
+      setSelectedSite(result.site || preferred || "");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Bing Webmaster status check failed.");
     } finally { setBusy(false); }
