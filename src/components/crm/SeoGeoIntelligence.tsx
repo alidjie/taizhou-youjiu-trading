@@ -26,8 +26,8 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
 
   const load = useCallback(async () => {
     setBusy(true); setError("");
-    const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
     const headers = { apikey: key || "", Authorization: "Bearer " + accessToken };
     async function get(path:string):Promise<Row[]> {
       const response = await fetch(base + "/rest/v1/" + path,{headers,cache:"no-store"});
@@ -36,8 +36,9 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
     }
     try {
       const since = new Date(Date.now()-90*86400000).toISOString().slice(0,10);
+      const since30 = new Date(Date.now()-30*86400000).toISOString();
       const [e,i,l,p,ix,g,t,k] = await Promise.all([
-        get("site_analytics_events?select=event_type,path,country,created_at&order=created_at.desc&limit=5000"),
+        get("site_analytics_events?select=event_type,path,country,created_at&created_at=gte."+encodeURIComponent(since30)+"&order=created_at.desc&limit=5000"),
         get("crm_seo_integrations?select=provider,property_url,connection_status,last_synced_at,last_sync_status,last_error"),
         get("crm_seo_sync_logs?select=provider,sync_type,status,started_at,rows_written,error_message&order=started_at.desc&limit=20"),
         get("crm_seo_search_performance?select=provider,data_date,query,page_url,country,clicks,impressions,average_position&data_date=gte."+since+"&limit=10000"),
@@ -57,6 +58,10 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
   const impressions=performance.reduce((s,r)=>s+Number(r.impressions||0),0);
   const mentions=geoRows.filter(r=>r.brand_mentioned===true).length;
   const citations=geoRows.filter(r=>r.domain_cited===true).length;
+  const groupBy=(field:string)=>{const map=new Map<string,{clicks:number;impressions:number;positionTotal:number;positionCount:number}>();for(const row of performance){const key=String(row[field]||"");if(!key)continue;const current=map.get(key)||{clicks:0,impressions:0,positionTotal:0,positionCount:0};current.clicks+=Number(row.clicks||0);current.impressions+=Number(row.impressions||0);if(row.average_position!==null&&row.average_position!==undefined){current.positionTotal+=Number(row.average_position);current.positionCount++;}map.set(key,current);}return [...map].map(([name,v])=>({name,...v,position:v.positionCount?v.positionTotal/v.positionCount:null})).sort((a,b)=>b.clicks-a.clicks||b.impressions-a.impressions).slice(0,10);};
+  const topQueries=groupBy("query");
+  const topPages=groupBy("page_url");
+  const topCountries=(()=>{const map=new Map<string,number>();for(const row of events){const country=String(row.country||"Unknown");map.set(country,(map.get(country)||0)+1);}return [...map].map(([country,count])=>({country,count})).sort((a,b)=>b.count-a.count).slice(0,8);})();
   const card="rounded-xl border border-slate-200 bg-white p-4";
   const metric=(label:string,value:string,desc:string)=><div className={card}><div className="text-xs text-slate-500">{label}</div><div className="mt-2 text-2xl font-black">{value}</div><div className="mt-1 text-xs text-slate-400">{desc}</div></div>;
 
@@ -65,7 +70,7 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
     <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">数据更新时间：{updated||"尚未成功读取"}。搜索平台数据按官方接口更新周期显示；AI 数据属于抽样监测，不代表平台全部回答。</div>
     {error&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {metric("网站访问事件",n(events.length),"现有第一方事件记录；非搜索点击")}
+      {metric("网站访问事件 · 近 30 天",n(events.length),"现有第一方事件记录；非搜索点击")}
       {metric("自然搜索点击",n(clicks),"已同步的搜索平台数据")}
       {metric("自然搜索曝光",n(impressions),"已同步的搜索平台数据")}
       {metric("AI 品牌提及率",geoRows.length?(mentions/geoRows.length*100).toFixed(1)+"%":"—",`抽样 ${geoRows.length} 次；域名引用 ${citations} 次`)}
@@ -78,6 +83,11 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
       <section className={card}><h3 className="font-bold">核心关键词库 <span className="text-xs font-normal text-slate-400">({keywords.length})</span></h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-slate-400"><tr><th className="py-2">关键词</th><th>市场</th><th>优先级</th></tr></thead><tbody>{keywords.slice(0,30).map(r=><tr key={String(r.id)} className="border-t border-slate-100"><td className="py-2 font-semibold">{String(r.keyword)}</td><td>{String(r.target_market)}</td><td>{String(r.priority)}</td></tr>)}</tbody></table>{!keywords.length&&<p className="py-3 text-xs text-slate-400">尚未建立关键词库。</p>}</div></section>
       <section className={card}><h3 className="font-bold">最近同步记录</h3><div className="mt-3 space-y-2">{logs.slice(0,10).map((r,i)=><div key={i} className="border-t border-slate-100 pt-2 text-xs"><b>{providers[String(r.provider)]||String(r.provider)}</b> · {String(r.status)} · 写入 {String(r.rows_written||0)} 条<div className="mt-1 text-slate-400">{String(r.started_at)}</div>{r.error_message&&<div className="text-red-600">{String(r.error_message)}</div>}</div>)}{!logs.length&&<p className="text-xs text-slate-400">尚无同步记录。</p>}</div></section>
     </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <section className={card}><h3 className="font-bold">自然搜索关键词表现 · 近 90 天</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-slate-400"><tr><th className="py-2">搜索词</th><th>点击</th><th>曝光</th><th>平均位置</th></tr></thead><tbody>{topQueries.map(r=><tr key={r.name} className="border-t border-slate-100"><td className="max-w-56 truncate py-2 font-semibold">{r.name}</td><td>{n(r.clicks)}</td><td>{n(r.impressions)}</td><td>{r.position===null?"—":r.position.toFixed(1)}</td></tr>)}</tbody></table>{!topQueries.length&&<p className="py-4 text-xs text-slate-400">尚未同步搜索词数据。</p>}</div></section>
+      <section className={card}><h3 className="font-bold">自然搜索落地页 · 近 90 天</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-slate-400"><tr><th className="py-2">页面</th><th>点击</th><th>曝光</th><th>平均位置</th></tr></thead><tbody>{topPages.map(r=><tr key={r.name} className="border-t border-slate-100"><td className="max-w-56 truncate py-2">{r.name}</td><td>{n(r.clicks)}</td><td>{n(r.impressions)}</td><td>{r.position===null?"—":r.position.toFixed(1)}</td></tr>)}</tbody></table>{!topPages.length&&<p className="py-4 text-xs text-slate-400">尚未同步搜索落地页数据。</p>}</div></section>
+    </div>
+    <div className={card}><h3 className="font-bold">网站访问国家 · 近 30 天</h3><div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{topCountries.map(r=><div key={r.country} className="flex justify-between rounded-lg bg-slate-50 p-3 text-sm"><span>{r.country}</span><b>{n(r.count)}</b></div>)}{!topCountries.length&&<p className="text-xs text-slate-400">暂无访问国家数据。</p>}</div></div>
     <p className="text-xs text-slate-400">当前搜索排名与收录数据仅在完成平台授权和同步后显示。没有数据时保持空白，不生成估算或虚拟排名。</p>
   </div>;
 }
