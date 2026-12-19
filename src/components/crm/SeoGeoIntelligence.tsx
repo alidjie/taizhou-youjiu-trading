@@ -30,6 +30,9 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
   const [selectedSite,setSelectedSite] = useState("");
   const [selectedProperty,setSelectedProperty] = useState("");
   const [googleBusy,setGoogleBusy] = useState(false);
+  const [googleConnected,setGoogleConnected] = useState(false);
+  const [boundSite,setBoundSite] = useState("");
+  const [boundProperty,setBoundProperty] = useState("");
   const [googleMessage,setGoogleMessage] = useState("");
   const googleAction = useCallback(async (action:string, extra:Record<string,string> = {}) => {
     const response = await fetch("/api/crm/seo/google", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer "+accessToken }, body:JSON.stringify({action,...extra}), cache:"no-store" });
@@ -50,26 +53,55 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
     if(properties.length && !selectedProperty) setSelectedProperty(properties[0].property);
   },[googleAction,selectedProperty]);
   useEffect(() => {
+    let active = true;
+    void googleAction("status").then(async status => {
+      if (!active) return;
+      const savedSite = String(status.site || "");
+      const savedProperty = String(status.property || "");
+      setGoogleConnected(Boolean(status.connected));
+      setBoundSite(savedSite);
+      setBoundProperty(savedProperty);
+      if (!status.connected) {
+        if (status.token_error) setGoogleMessage("Google 授权需要重新连接：" + String(status.token_error));
+        return;
+      }
+      const [sitesResult, propertiesResult] = await Promise.all([googleAction("sites"), googleAction("properties")]);
+      if (!active) return;
+      const sites = (sitesResult.sites || []) as Array<{siteUrl:string;permissionLevel:string}>;
+      const properties = (propertiesResult.properties || []) as Array<{property:string;display_name:string;property_type:string}>;
+      setGoogleSites(sites);
+      setGoogleProperties(properties);
+      setSelectedSite(savedSite || (sites[0]?.siteUrl || ""));
+      setSelectedProperty(savedProperty || (properties[0]?.property || ""));
+    }).catch(e => { if (active) setGoogleMessage(e instanceof Error ? e.message : "Google 连接状态读取失败。"); });
+    return () => { active = false; };
+  }, [googleAction]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("seo_google_code");
     const stateValue = params.get("seo_google_state");
     const errorCode = params.get("seo_google_error");
-    if (errorCode) { setGoogleMessage("Google 授权未完成："+errorCode); window.history.replaceState({}, "", window.location.pathname); return; }
+    if (errorCode) { setGoogleMessage("Google 授权未完成：" + errorCode); window.history.replaceState({}, "", window.location.pathname); return; }
     if (!code || !stateValue) return;
     let active = true;
     setGoogleBusy(true);
-    void googleAction("exchange",{code,state:stateValue}).then(async result => {
+    void googleAction("exchange", {code, state:stateValue}).then(async result => {
       if (!active) return;
-      setGoogleMessage("Google 账号已授权；正在读取可访问站点和 GA4 属性。");
       window.history.replaceState({}, "", window.location.pathname);
-      const sites = (result.sites||[]) as Array<{siteUrl:string;permissionLevel:string}>;
+      const sites = (result.sites || []) as Array<{siteUrl:string;permissionLevel:string}>;
       setGoogleSites(sites);
-      if(sites.length) setSelectedSite(sites[0].siteUrl);
-      await loadGoogleProperties();
+      setGoogleConnected(true);
+      if (sites.length) setSelectedSite(sites[0].siteUrl);
+      const propertiesResult = await googleAction("properties");
+      const properties = (propertiesResult.properties || []) as Array<{property:string;display_name:string;property_type:string}>;
+      setGoogleProperties(properties);
+      if (properties.length) setSelectedProperty(properties[0].property);
+      setGoogleMessage("Google 账号已连接；请确认站点和 GA4 属性绑定。");
     }).catch(e => { if(active) setGoogleMessage(e instanceof Error?e.message:"Google 授权失败。"); })
       .finally(()=>{if(active)setGoogleBusy(false);});
     return ()=>{active=false;};
-  },[googleAction,loadGoogleProperties]);
+  }, [googleAction]);
   const connectGoogle = async () => {
     setGoogleBusy(true);setGoogleMessage("");
     try { const result=await googleAction("connect"); const url=String(result.authorization_url||""); if(!url) throw new Error("Google 授权地址未生成。"); window.location.assign(url); }
@@ -77,13 +109,13 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
   };
   const chooseGoogleSite = async () => {
     setGoogleBusy(true);setGoogleMessage("");
-    try { await googleAction("select-site",{siteUrl:selectedSite});setGoogleMessage("Search Console 站点已绑定："+selectedSite);await load(); }
+    try { await googleAction("select-site",{siteUrl:selectedSite});setBoundSite(selectedSite);setGoogleMessage("Search Console 站点已绑定："+selectedSite);await load(); }
     catch(e) { setGoogleMessage(e instanceof Error?e.message:"站点绑定失败。"); }
     finally { setGoogleBusy(false); }
   };
   const chooseGoogleProperty = async () => {
     setGoogleBusy(true);setGoogleMessage("");
-    try { const result=await googleAction("select-property",{propertyId:selectedProperty});setGoogleMessage("GA4 属性已绑定："+String(result.property||selectedProperty));await load(); }
+    try { const result=await googleAction("select-property",{propertyId:selectedProperty});setBoundProperty(selectedProperty);setGoogleMessage("GA4 属性已绑定："+String(result.property||selectedProperty));await load(); }
     catch(e) { setGoogleMessage(e instanceof Error?e.message:"GA4 属性绑定失败。"); }
     finally { setGoogleBusy(false); }
   };
@@ -141,19 +173,19 @@ export default function SeoGeoIntelligence({ accessToken }: Props) {
     <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-xs font-bold tracking-widest text-emerald-700">SEARCH & AI VISIBILITY</div><h2 className="mt-1 text-xl font-black">SEO & GEO Intelligence</h2><p className="mt-1 text-sm text-slate-500">搜索引擎表现、网站访问、收录、AI 可见度和优化任务。</p></div><button onClick={()=>void load()} disabled={busy} className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white">{busy?"读取中…":"刷新数据"}</button></div>
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">Google 官方数据源接入</h3><p className="mt-1 text-xs text-slate-500">仅申请 Search Console 与 Analytics 只读权限；授权令牌只保存在服务端加密字段。</p></div>
-      <button onClick={()=>void connectGoogle()} disabled={googleBusy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white">{googleBusy?"处理中…":"连接 Google 账号"}</button></div>
+      <button onClick={()=>void connectGoogle()} disabled={googleBusy} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white">{googleBusy?"处理中…":googleConnected?"Google 已连接 · 重新授权":"连接 Google 账号"}</button></div>
       {googleMessage&&<p role="status" className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{googleMessage}</p>}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div className="rounded-lg border border-slate-200 p-3"><b className="text-sm">Google Search Console</b><div className="mt-2 flex flex-wrap gap-2">
-          <button onClick={()=>void loadGoogleSites().catch(e=>setGoogleMessage(e.message))} disabled={googleBusy} className="rounded border px-3 py-2 text-xs">读取可用站点</button>
+          <button onClick={()=>void loadGoogleSites().catch(e=>setGoogleMessage(e.message))} disabled={googleBusy} className="rounded border px-3 py-2 text-xs">刷新站点列表</button>
           <select value={selectedSite} onChange={e=>setSelectedSite(e.target.value)} className="min-w-0 flex-1 rounded border px-2 py-2 text-xs"><option value="">选择站点</option>{googleSites.map(s=><option key={s.siteUrl} value={s.siteUrl}>{s.siteUrl} · {s.permissionLevel}</option>)}</select>
-          <button onClick={()=>void chooseGoogleSite()} disabled={googleBusy||!selectedSite} className="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">绑定站点</button>
+          <button onClick={()=>void chooseGoogleSite()} disabled={googleBusy||!selectedSite} className="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">{selectedSite && selectedSite===boundSite?"已绑定":"绑定站点"}</button>
           <button onClick={()=>void syncGoogle("sync-gsc")} disabled={googleBusy||!selectedSite} className="rounded border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">同步近90天</button>
         </div></div>
         <div className="rounded-lg border border-slate-200 p-3"><b className="text-sm">Google Analytics 4</b><div className="mt-2 flex flex-wrap gap-2">
-          <button onClick={()=>void loadGoogleProperties().catch(e=>setGoogleMessage(e.message))} disabled={googleBusy} className="rounded border px-3 py-2 text-xs">读取 GA4 属性</button>
+          <button onClick={()=>void loadGoogleProperties().catch(e=>setGoogleMessage(e.message))} disabled={googleBusy} className="rounded border px-3 py-2 text-xs">刷新属性列表</button>
           <select value={selectedProperty} onChange={e=>setSelectedProperty(e.target.value)} className="min-w-0 flex-1 rounded border px-2 py-2 text-xs"><option value="">选择 GA4 属性</option>{googleProperties.map(p=><option key={p.property} value={p.property}>{p.display_name} · {p.property}</option>)}</select>
-          <button onClick={()=>void chooseGoogleProperty()} disabled={googleBusy||!selectedProperty} className="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">绑定属性</button>
+          <button onClick={()=>void chooseGoogleProperty()} disabled={googleBusy||!selectedProperty} className="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">{selectedProperty && selectedProperty===boundProperty?"已绑定":"绑定属性"}</button>
           <button onClick={()=>void syncGoogle("sync-ga4")} disabled={googleBusy||!selectedProperty} className="rounded border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800">同步近90天</button>
         </div></div>
       </div>
