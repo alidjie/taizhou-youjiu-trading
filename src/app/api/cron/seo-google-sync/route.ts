@@ -9,13 +9,22 @@ export async function GET(request: NextRequest) {
   if (!secret || authorization !== "Bearer " + secret) {
     return Response.json({ error: "Unauthorized cron request." }, { status: 401 });
   }
-  const response = await fetch(new URL("/api/crm/seo/google", request.url), {
-    method: "GET",
-    headers: { authorization },
-    cache: "no-store"
-  });
-  return new Response(await response.text(), {
-    status: response.status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
-  });
+  const providers = ["google", "bing", "yandex"];
+  const results = await Promise.all(providers.map(async provider => {
+    try {
+      const response = await fetch(new URL("/api/crm/seo/" + provider, request.url), {
+        method: "GET", headers: { authorization }, cache: "no-store"
+      });
+      const text = await response.text();
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(text) as Record<string, unknown>; } catch { data = { error: text.slice(0, 300) }; }
+      return { provider, http_status: response.status, ...data };
+    } catch (error) {
+      return { provider, http_status: 502, success: false, error: error instanceof Error ? error.message : "Provider sync request failed." };
+    }
+  }));
+  const failed = results.some(result => result.success === false || result.http_status >= 500 || result.http_status === 207);
+  return Response.json({
+    success: !failed, initiated_by: "scheduled_cron", providers: results
+  }, { status: failed ? 207 : 200, headers: { "Cache-Control": "no-store" } });
 }
