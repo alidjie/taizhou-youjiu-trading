@@ -8,6 +8,7 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulag
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const ENCRYPTION_KEY = process.env.SEO_TOKEN_ENCRYPTION_KEY || "";
+const CRON_SECRET = process.env.CRON_SECRET || "";
 const API = "https://api.webmaster.yandex.net/v4";
 
 type Admin = { id: string };
@@ -96,14 +97,14 @@ function day(value: unknown): string | null {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 }
-async function writeLog(status: string, read: number, written: number, error: string | null, host: string) {
+async function writeLog(status: string, read: number, written: number, error: string | null, host: string, initiatedBy = "manual_admin_sync") {
   await db("crm_seo_sync_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-    provider: "yandex_webmaster", sync_type: "manual_daily_query_history", status,
+    provider: "yandex_webmaster", sync_type: initiatedBy === "scheduled_cron" ? "scheduled_daily_query_history" : "manual_daily_query_history", status,
     finished_at: new Date().toISOString(), rows_read: read, rows_written: written,
-    error_message: error, metadata: { initiated_by: "manual_admin_sync", property_url: host }
+    error_message: error, metadata: { initiated_by: initiatedBy, property_url: host }
   }) });
 }
-async function sync(token: string, integration: Integration) {
+async function sync(token: string, integration: Integration, initiatedBy = "manual_admin_sync") {
   if (!integration.property_id || !integration.property_url) throw new Error("请先绑定已验证的 almcp.com 站点。");
   const current = new Date();
   const end = new Date(current.getTime() - 3 * 86400000);
@@ -150,10 +151,29 @@ async function sync(token: string, integration: Integration) {
   await db("crm_seo_integrations?id=eq." + integration.id, { method: "PATCH", body: JSON.stringify({
     last_synced_at: new Date().toISOString(), last_sync_status: "success", last_error: null, updated_at: new Date().toISOString()
   }) });
-  await writeLog("success", shows.length, payload.length, null, integration.property_url);
+  await writeLog("success", shows.length, payload.length, null, integration.property_url, initiatedBy);
   return { rows_read: shows.length, rows_written: payload.length, date_from: dateFrom, date_to: dateTo };
 }
 export async function GET(request: NextRequest) {
+  const authorization = request.headers.get("authorization") || "";
+  if (CRON_SECRET && authorization === "Bearer " + CRON_SECRET) {
+    let integration: Integration | null = null;
+    try {
+      integration = await getIntegration();
+      if (!integration?.settings.yandex_oauth_encrypted) return NextResponse.json({ provider: "yandex_webmaster", success: true, skipped: true, reason: "Yandex Webmaster is not connected." });
+      if (!integration.property_id || !integration.property_url) return NextResponse.json({ provider: "yandex_webmaster", success: true, skipped: true, reason: "No verified Yandex site is bound yet." });
+      const token = decrypt(integration.settings.yandex_oauth_encrypted);
+      const result = await sync(token, integration, "scheduled_cron");
+      return NextResponse.json({ provider: "yandex_webmaster", success: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Scheduled Yandex sync failed.";
+      if (integration) await db("crm_seo_integrations?id=eq." + integration.id, { method: "PATCH", body: JSON.stringify({
+        last_sync_status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString()
+      }) }).catch(() => null);
+      if (integration?.property_url) await writeLog("error", 0, 0, message.slice(0, 500), integration.property_url, "scheduled_cron").catch(() => null);
+      return fail(message, 502);
+    }
+  }
   const admin = await adminFromRequest(request);
   if (!admin) return fail("Active CRM administrator access required.", 403);
   try {

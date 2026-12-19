@@ -29,3 +29,8 @@ Never paste the token into chat, email, issue comments, or source code. The CRM 
 - User's sites: https://yandex.com/dev/webmaster/doc/en/reference/hosts
 - All search-query history and indicators: https://yandex.com/dev/webmaster/doc/en/reference/host-search-queries-history-all
 - Yandex OAuth code flow: https://yandex.com/dev/id/doc/en/codes/code-url
+
+## Scheduled reporting
+- The existing daily 09:00 Asia/Shanghai cron now fans out to Google Search Console, GA4, Bing Webmaster, and Yandex Webmaster.
+- Bing and Yandex are skipped cleanly until a verified site is bound; a missing optional provider does not block the other providers.
+- Scheduled provider failures are recorded in `crm_seo_sync_logs` and the corresponding integration status. The scheduler reuses the existing single Vercel Cron schedule; no additional schedule is created.

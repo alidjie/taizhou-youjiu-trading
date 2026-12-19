@@ -8,6 +8,7 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulag
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const BING_API_KEY = process.env.BING_WEBMASTER_API_KEY || "";
+const CRON_SECRET = process.env.CRON_SECRET || "";
 const BING_API = "https://ssl.bing.com/webmaster/api.svc/json";
 
 type Admin = { id: string; email?: string };
@@ -98,7 +99,7 @@ async function saveIntegration(propertyUrl: string, userId: string) {
   }
 }
 
-async function syncBing(propertyUrl: string, userId: string) {
+async function syncBing(propertyUrl: string, userId: string, initiatedBy = "manual_admin_sync") {
   const result = await bingGet("GetRankAndTrafficStats", { siteUrl: propertyUrl });
   const rows = unwrap(result) as Array<Record<string, unknown>>;
   const payload = rows.map(row => {
@@ -138,16 +139,36 @@ async function syncBing(propertyUrl: string, userId: string) {
   await db("crm_seo_sync_logs", {
     method: "POST", headers: { Prefer: "return=minimal" },
     body: JSON.stringify({
-      provider: "bing_webmaster", sync_type: "manual_daily_traffic",
+      provider: "bing_webmaster", sync_type: initiatedBy === "scheduled_cron" ? "scheduled_daily_traffic" : "manual_daily_traffic",
       status: "success", finished_at: new Date().toISOString(),
       rows_read: rows.length, rows_written: payload.length, error_message: null,
-      metadata: { initiated_by: "manual_admin_sync", property_url: propertyUrl, api_mode: "json_http_rest" }
+      metadata: { initiated_by: initiatedBy, property_url: propertyUrl, api_mode: "json_http_rest" }
     })
   });
   return { rows_read: rows.length, rows_written: payload.length, property_url: propertyUrl };
 }
 
 export async function GET(request: NextRequest) {
+  const authorization = request.headers.get("authorization") || "";
+  if (CRON_SECRET && authorization === "Bearer " + CRON_SECRET) {
+    let integration: Integration | null = null;
+    try {
+      if (!BING_API_KEY) return NextResponse.json({ provider: "bing_webmaster", success: true, skipped: true, reason: "BING_WEBMASTER_API_KEY is not configured." });
+      integration = await getIntegration();
+      if (!integration?.property_url) return NextResponse.json({ provider: "bing_webmaster", success: true, skipped: true, reason: "No verified Bing site is bound yet." });
+      const result = await syncBing(integration.property_url, "scheduled_cron", "scheduled_cron");
+      return NextResponse.json({ provider: "bing_webmaster", success: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Scheduled Bing sync failed.";
+      if (integration) await db("crm_seo_integrations?id=eq." + integration.id, { method: "PATCH", body: JSON.stringify({ last_sync_status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString() }) }).catch(() => null);
+      await db("crm_seo_sync_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        provider: "bing_webmaster", sync_type: "scheduled_daily_traffic", status: "error",
+        finished_at: new Date().toISOString(), rows_read: 0, rows_written: 0,
+        error_message: message.slice(0, 500), metadata: { initiated_by: "scheduled_cron" }
+      }) }).catch(() => null);
+      return fail(message, 502);
+    }
+  }
   const admin = await adminFromRequest(request);
   if (!admin) return fail("Active CRM administrator access required.", 403);
   try {
