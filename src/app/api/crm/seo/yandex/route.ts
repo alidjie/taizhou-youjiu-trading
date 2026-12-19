@@ -38,7 +38,7 @@ function decrypt(value: unknown): string {
   return Buffer.concat([decipher.update(Buffer.from(item.data, "base64")), decipher.final()]).toString("utf8");
 }
 async function adminFromRequest(request: NextRequest): Promise<Admin | null> {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || !SERVICE_KEY || !SUPABASE_KEY) return null;
   const userResponse = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + token }, cache: "no-store" });
   if (!userResponse.ok) return null;
@@ -91,7 +91,7 @@ async function userAndHosts(token: string) {
 }
 function day(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const match = value.match(/^\\d{4}-\\d{2}-\\d{2}/);
+  const match = value.match(/^\d{4}-\d{2}-\d{2}/);
   if (match) return match[0];
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest) {
       if (!token || token.length > 4096) return fail("请输入有效的 Yandex OAuth Token。");
       const { userId, hosts } = await userAndHosts(token);
       const matching = hosts.find(host => {
-        const url = String(host.ascii_host_url || host.unicode_host_url || "").toLowerCase().replace(/\\/$/, "");
+        const url = String(host.ascii_host_url || host.unicode_host_url || "").toLowerCase().replace(/\/$/, "");
         return url === "https://www.almcp.com" || url === "https://almcp.com" || url === "http://www.almcp.com" || url === "http://almcp.com";
       });
       const safeSettings = {
@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
       const { userId, hosts } = await userAndHosts(token);
       const host = hosts.find(item => String(item.host_id || "") === String(body.hostId || ""));
       if (!host) return fail("所选站点不属于当前 Yandex Webmaster 授权账号。", 409);
-      const siteUrl = String(host.ascii_host_url || host.unicode_host_url || "").toLowerCase().replace(/\\/$/, "");
+      const siteUrl = String(host.ascii_host_url || host.unicode_host_url || "").toLowerCase().replace(/\/$/, "");
       if (!["https://www.almcp.com", "https://almcp.com", "http://www.almcp.com", "http://almcp.com"].includes(siteUrl)) return fail("只能绑定 almcp.com 已验证站点。", 400);
       if (host.verified === false) return fail("Yandex Webmaster 尚未验证该站点所有权。", 409);
       await saveIntegration(admin.id, { ...integration.settings, yandex_user_id: userId }, siteUrl, String(host.host_id));
