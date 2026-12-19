@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -108,6 +108,108 @@ async function googleToken(integration: Integration) {
   return accessToken;
 }
 
+
+async function writeSyncLog(provider: string, syncType: string, status: string, rowsRead: number, rowsWritten: number, errorMessage: string | null = null) {
+  await db("crm_seo_sync_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    provider, sync_type: syncType, status, finished_at: new Date().toISOString(),
+    rows_read: rowsRead, rows_written: rowsWritten, error_message: errorMessage,
+    metadata: { initiated_by: "manual_admin_sync" }
+  }) });
+}
+async function syncSearchConsole(integration: Integration) {
+  if (!integration.property_url) throw new Error("先选择并绑定一个 Search Console 站点。");
+  const accessToken = await googleToken(integration);
+  const end = new Date(Date.now() - 3 * 86400000);
+  const start = new Date(Date.now() - 90 * 86400000);
+  const iso = (d: Date) => d.toISOString().slice(0,10);
+  const startDate = iso(start), endDate = iso(end);
+  let startRow = 0, rowsRead = 0, rowsWritten = 0;
+  const all: Array<Record<string, unknown>> = [];
+  do {
+    const url = "https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(integration.property_url) + "/searchAnalytics/query";
+    const response = await fetch(url, {
+      method: "POST", headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ startDate, endDate, dimensions: ["date","query","page","country","device"], rowLimit: 25000, startRow }),
+      cache: "no-store"
+    });
+    const result = await response.json() as { rows?: Array<{ keys: string[]; clicks: number; impressions: number; ctr: number; position: number }>; error?: { message?: string } };
+    if (!response.ok) throw new Error(result.error?.message || "Search Console Search Analytics API failed.");
+    const rows = result.rows || [];
+    rowsRead += rows.length;
+    for (const row of rows) {
+      const [date, query, page, country, device] = row.keys || [];
+      const identity = [integration.property_url,date,query,page,country,device];
+      const hash = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+      all.push({
+        provider: "google_search_console", property_url: integration.property_url, data_date: date,
+        query, page_url: page, country, device, clicks: Math.round(row.clicks || 0),
+        impressions: Math.round(row.impressions || 0), ctr: row.ctr || 0,
+        average_position: row.position || null, source_row_hash: hash,
+        raw_dimensions: { date, query, page, country, device }
+      });
+    }
+    startRow += rows.length;
+    if (rows.length < 25000 || startRow >= 100000) break;
+  } while (true);
+  for (let i=0;i<all.length;i+=500) {
+    const batch=all.slice(i,i+500);
+    await db("crm_seo_search_performance?on_conflict=source_row_hash", {
+      method:"POST", headers:{ Prefer:"resolution=merge-duplicates,return=minimal" }, body:JSON.stringify(batch)
+    });
+    rowsWritten += batch.length;
+  }
+  await db("crm_seo_integrations?id=eq."+integration.id, { method:"PATCH", body:JSON.stringify({
+    last_synced_at:new Date().toISOString(),last_sync_status:rowsRead>=100000?"partial":"success",
+    last_error:null,updated_at:new Date().toISOString()
+  })});
+  await writeSyncLog("google_search_console","manual_90_day","success",rowsRead,rowsWritten);
+  return { rows_read:rowsRead,rows_written:rowsWritten,start_date:startDate,end_date:endDate,partial:rowsRead>=100000 };
+}
+async function syncAnalytics(integration: Integration) {
+  if (!integration.property_id) throw new Error("先选择并绑定一个 GA4 Property。");
+  const accessToken = await googleToken(integration);
+  const response = await fetch("https://analyticsdata.googleapis.com/v1beta/"+integration.property_id+":runReport", {
+    method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+    body:JSON.stringify({
+      dateRanges:[{startDate:"90daysAgo",endDate:"yesterday"}],
+      dimensions:[{name:"date"},{name:"landingPagePlusQueryString"}],
+      metrics:[{name:"sessions"},{name:"totalUsers"},{name:"screenPageViews"},{name:"conversions"}],
+      limit:"100000"
+    }),cache:"no-store"
+  });
+  const result=await response.json() as {
+    rows?:Array<{dimensionValues?:Array<{value?:string}>;metricValues?:Array<{value?:string}>}>;
+    rowCount?:number; error?:{message?:string}
+  };
+  if(!response.ok) throw new Error(result.error?.message||"GA4 Data API runReport failed.");
+  const rows=result.rows||[];
+  const payload=rows.map(row=>{
+    const date=String(row.dimensionValues?.[0]?.value||"");
+    const landing=String(row.dimensionValues?.[1]?.value||"(not set)");
+    const metrics=row.metricValues||[];
+    const numeric=(i:number)=>Number(metrics[i]?.value||0);
+    return {
+      property_id:integration.property_id,data_date:date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8),
+      landing_page:landing,sessions:Math.round(numeric(0)),total_users:Math.round(numeric(1)),
+      page_views:Math.round(numeric(2)),conversions:numeric(3),fetched_at:new Date().toISOString(),
+      raw_metrics:{sessions:numeric(0),totalUsers:numeric(1),screenPageViews:numeric(2),conversions:numeric(3)}
+    };
+  }).filter(row=>/^\\d{4}-\\d{2}-\\d{2}$/.test(row.data_date));
+  let rowsWritten=0;
+  for(let i=0;i<payload.length;i+=500){
+    const batch=payload.slice(i,i+500);
+    await db("crm_seo_ga4_daily?on_conflict=property_id,data_date,landing_page",{
+      method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(batch)
+    });
+    rowsWritten+=batch.length;
+  }
+  await db("crm_seo_integrations?id=eq."+integration.id,{method:"PATCH",body:JSON.stringify({
+    last_synced_at:new Date().toISOString(),last_sync_status:"success",last_error:null,updated_at:new Date().toISOString()
+  })});
+  await writeSyncLog("google_analytics","manual_90_day","success",rows.length,rowsWritten);
+  return {rows_read:rows.length,rows_written:rowsWritten,reported_row_count:result.rowCount||rows.length};
+}
+
 export async function POST(request: NextRequest) {
   try {
     const admin = await adminFromRequest(request);
@@ -187,6 +289,21 @@ export async function POST(request: NextRequest) {
       const property = await verify.json() as { displayName?: string };
       await saveIntegration("google_analytics", property.displayName || body.propertyId, body.propertyId, integration.settings, admin.id);
       return NextResponse.json({ success: true, property: property.displayName || body.propertyId });
+    }
+
+    if (body.action === "sync-gsc" || body.action === "sync-ga4") {
+      const provider = body.action === "sync-gsc" ? "google_search_console" : "google_analytics";
+      const integration = await getIntegration(provider);
+      if (!integration?.settings.google_oauth_encrypted) return jsonError("Google account is not connected.", 409);
+      try {
+        const result = body.action === "sync-gsc" ? await syncSearchConsole(integration) : await syncAnalytics(integration);
+        return NextResponse.json({ success:true, provider, ...result }, { headers:{ "Cache-Control":"no-store" } });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Google data sync failed.";
+        await db("crm_seo_integrations?id=eq."+integration.id,{method:"PATCH",body:JSON.stringify({last_sync_status:"error",last_error:message.slice(0,500),updated_at:new Date().toISOString()})});
+        await writeSyncLog(provider,"manual_90_day","error",0,0,message.slice(0,500));
+        return jsonError(message,502);
+      }
     }
     return jsonError("Unknown Google SEO action.");
   } catch (error) {
