@@ -16,7 +16,7 @@ const COOKIE = "youjiu_seo_google_state";
 const SCOPES = [
   "https://www.googleapis.com/auth/webmasters.readonly",
   "https://www.googleapis.com/auth/analytics.readonly",
-  "https://www.googleapis.com/auth/analytics.edit"
+  "https://www.googleapis.com/auth/analytics.readonly"
 ].join(" ");
 
 type Admin = { id: string; email?: string };
