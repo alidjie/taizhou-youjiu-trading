@@ -109,14 +109,14 @@ async function googleToken(integration: Integration) {
 }
 
 
-async function writeSyncLog(provider: string, syncType: string, status: string, rowsRead: number, rowsWritten: number, errorMessage: string | null = null) {
+async function writeSyncLog(provider: string, syncType: string, status: string, rowsRead: number, rowsWritten: number, errorMessage: string | null = null, initiatedBy = "manual_admin_sync") {
   await db("crm_seo_sync_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
     provider, sync_type: syncType, status, finished_at: new Date().toISOString(),
     rows_read: rowsRead, rows_written: rowsWritten, error_message: errorMessage,
-    metadata: { initiated_by: "manual_admin_sync" }
+    metadata: { initiated_by: initiatedBy }
   }) });
 }
-async function syncSearchConsole(integration: Integration) {
+async function syncSearchConsole(integration: Integration, initiatedBy = "manual_admin_sync") {
   if (!integration.property_url) throw new Error("先选择并绑定一个 Search Console 站点。");
   const accessToken = await googleToken(integration);
   const end = new Date(Date.now() - 3 * 86400000);
@@ -162,10 +162,10 @@ async function syncSearchConsole(integration: Integration) {
     last_synced_at:new Date().toISOString(),last_sync_status:rowsRead>=100000?"partial":"success",
     last_error:null,updated_at:new Date().toISOString()
   })});
-  await writeSyncLog("google_search_console","manual_90_day",rowsRead>=100000?"partial":"success",rowsRead,rowsWritten,rowsRead>=100000?"GSC API row cap reached; run another sync or narrow the date range.":null);
+  await writeSyncLog("google_search_console",initiatedBy === "scheduled_cron" ? "scheduled_90_day" : "manual_90_day",rowsRead>=100000?"partial":"success",rowsRead,rowsWritten,rowsRead>=100000?"GSC API row cap reached; run another sync or narrow the date range.":null,initiatedBy);
   return { rows_read:rowsRead,rows_written:rowsWritten,start_date:startDate,end_date:endDate,partial:rowsRead>=100000 };
 }
-async function syncAnalytics(integration: Integration) {
+async function syncAnalytics(integration: Integration, initiatedBy = "manual_admin_sync") {
   if (!integration.property_id) throw new Error("先选择并绑定一个 GA4 Property。");
   const accessToken = await googleToken(integration);
   const response = await fetch("https://analyticsdata.googleapis.com/v1beta/"+integration.property_id+":runReport", {
@@ -207,8 +207,33 @@ async function syncAnalytics(integration: Integration) {
   await db("crm_seo_integrations?id=eq."+integration.id,{method:"PATCH",body:JSON.stringify({
     last_synced_at:new Date().toISOString(),last_sync_status:"success",last_error:null,updated_at:new Date().toISOString()
   })});
-  await writeSyncLog("google_analytics","manual_90_day","success",rows.length,rowsWritten);
+  await writeSyncLog("google_analytics",initiatedBy === "scheduled_cron" ? "scheduled_90_day" : "manual_90_day","success",rows.length,rowsWritten,null,initiatedBy);
   return {rows_read:rows.length,rows_written:rowsWritten,reported_row_count:result.rowCount||rows.length};
+}
+
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET || "";
+  const authorization = request.headers.get("authorization") || "";
+  if (!secret || !safeEqual(authorization, "Bearer " + secret)) return jsonError("Unauthorized cron request.", 401);
+  if (!CLIENT_ID || !CLIENT_SECRET || !ENCRYPTION_KEY || !SERVICE_KEY) return jsonError("Google sync server configuration is incomplete.", 503);
+  const results: Array<Record<string, unknown>> = [];
+  for (const provider of ["google_search_console", "google_analytics"]) {
+    const syncType = "scheduled_90_day";
+    let integration: Integration | null = null;
+    try {
+      integration = await getIntegration(provider);
+      if (!integration?.settings.google_oauth_encrypted) throw new Error("Google account is not connected.");
+      const result = provider === "google_search_console" ? await syncSearchConsole(integration, "scheduled_cron") : await syncAnalytics(integration, "scheduled_cron");
+      results.push({ provider, status: "success", ...result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Scheduled Google sync failed.";
+      if (integration) await db("crm_seo_integrations?id=eq." + integration.id, { method: "PATCH", body: JSON.stringify({ last_sync_status: "error", last_error: message.slice(0, 500), updated_at: new Date().toISOString() }) });
+      await writeSyncLog(provider, syncType, "error", 0, 0, message.slice(0, 500), "scheduled_cron");
+      results.push({ provider, status: "error", error: message });
+    }
+  }
+  const failed = results.some(item => item.status === "error");
+  return NextResponse.json({ success: !failed, initiated_by: "scheduled_cron", results }, { status: failed ? 207 : 200, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: NextRequest) {
@@ -217,6 +242,14 @@ export async function POST(request: NextRequest) {
     if (!admin) return jsonError("Active CRM administrator access required.", 403);
     if (!CLIENT_ID || !CLIENT_SECRET || !STATE_SECRET || !ENCRYPTION_KEY || !SERVICE_KEY) return jsonError("Google OAuth or server encryption environment is incomplete.", 503);
     const body = await request.json() as { action?: string; code?: string; state?: string; siteUrl?: string; propertyId?: string };
+    if (body.action === "status") {
+      const [gsc, ga4] = await Promise.all([getIntegration("google_search_console"), getIntegration("google_analytics")]);
+      const encrypted = Boolean(gsc?.settings.google_oauth_encrypted || ga4?.settings.google_oauth_encrypted);
+      let tokenValid = false;
+      let tokenError: string | null = null;
+      if (encrypted && gsc) { try { await googleToken(gsc); tokenValid = true; } catch (error) { tokenError = error instanceof Error ? error.message : "Google token refresh failed."; } }
+      return NextResponse.json({ connected: tokenValid, token_error: tokenError, site: gsc?.property_url || null, property: ga4?.property_id || null, site_bound: Boolean(gsc?.property_url), property_bound: Boolean(ga4?.property_id) }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (body.action === "connect") {
       const state = randomBytes(32).toString("hex");
       const response = NextResponse.json({ authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
@@ -242,6 +275,7 @@ export async function POST(request: NextRequest) {
       const token = await tokenRes.json() as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; token_type?: string; error_description?: string };
       if (!tokenRes.ok || !token.access_token) return jsonError(token.error_description || "Google token exchange failed.", 502);
       const old = await getIntegration("google_search_console");
+      const oldAnalytics = await getIntegration("google_analytics");
       let oldStored: Record<string, unknown> = {};
       if (old?.settings.google_oauth_encrypted) { try { oldStored = decrypt(old.settings.google_oauth_encrypted); } catch { oldStored = {}; } }
       if (!token.refresh_token && !oldStored.refresh_token) return jsonError("Google did not issue an offline refresh token. Revoke the existing YOUJIU app access in your Google Account and reconnect with consent.", 502);
@@ -249,8 +283,8 @@ export async function POST(request: NextRequest) {
       const sitesRes = await fetch("https://www.googleapis.com/webmasters/v3/sites", { headers: { Authorization: "Bearer " + token.access_token }, cache: "no-store" });
       const sites = await sitesRes.json() as { siteEntry?: Array<{ siteUrl: string; permissionLevel: string }> };
       if (!sitesRes.ok) return jsonError("Google authorized successfully, but Search Console site discovery failed.", 502);
-      await saveIntegration("google_search_console", null, null, { google_oauth_encrypted: encrypt(stored), discovered_sites: sites.siteEntry || [] }, admin.id);
-      await saveIntegration("google_analytics", null, null, { google_oauth_encrypted: encrypt(stored), discovered_properties: [] }, admin.id);
+      await saveIntegration("google_search_console", old?.property_url || null, null, { ...(old?.settings || {}), google_oauth_encrypted: encrypt(stored), discovered_sites: sites.siteEntry || [] }, admin.id);
+      await saveIntegration("google_analytics", oldAnalytics?.property_url || null, oldAnalytics?.property_id || null, { ...(oldAnalytics?.settings || {}), google_oauth_encrypted: encrypt(stored), discovered_properties: oldAnalytics?.settings.discovered_properties || [] }, admin.id);
       const response = NextResponse.json({ success: true, sites: sites.siteEntry || [] });
       response.cookies.set(COOKIE, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/api/crm/seo/google", maxAge: 0 });
       response.headers.set("Cache-Control", "no-store");
