@@ -226,12 +226,12 @@ export async function POST(request: NextRequest) {
       response.headers.set("Cache-Control", "no-store");
       return response;
     }
-    const cookie = request.cookies.get(COOKIE)?.value || "";
-    const [cookieState, cookieSig] = cookie.split(".");
-    if (!body.state || !cookieState || !cookieSig || !safeEqual(cookieState, body.state) || !safeEqual(cookieSig, signState(cookieState))) {
-      return jsonError("OAuth state validation failed. Start Google connection again.", 403);
-    }
     if (body.action === "exchange") {
+      const cookie = request.cookies.get(COOKIE)?.value || "";
+      const [cookieState, cookieSig] = cookie.split(".");
+      if (!body.state || !cookieState || !cookieSig || !safeEqual(cookieState, body.state) || !safeEqual(cookieSig, signState(cookieState))) {
+        return jsonError("OAuth state validation failed. Start Google connection again.", 403);
+      }
       if (!body.code) return jsonError("Google authorization code is missing.");
       const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
