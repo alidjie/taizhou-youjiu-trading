@@ -173,6 +173,41 @@ export async function POST(request: NextRequest) {
     const productCategory = String(body.product_category || "").slice(0, 80);
     const productName = String(body.product_name || "").slice(0, 200);
     const quantity = String(body.quantity || "").slice(0, 100);
+    const phoneRaw = String(body.whatsapp || "").trim();
+    const normalizedPhone = phoneRaw ? (phoneRaw.startsWith("+") ? "+" : "") + phoneRaw.replace(/[^0-9]/g, "") : "";
+    const emailDomain = email.includes("@") ? email.split("@").pop()!.toLowerCase() : "";
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!serviceKey) {
+      console.error("Inquiry blacklist check unavailable: SUPABASE_SERVICE_ROLE_KEY is not configured.");
+      return NextResponse.json({ error: "Inquiry service is temporarily unavailable. Please try again later." }, { status: 503 });
+    }
+    const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+    const blacklistChecks: Array<{ type: "email" | "phone" | "domain"; value: string }> = [
+      { type: "email", value: email },
+      ...(normalizedPhone.length >= 7 ? [{ type: "phone" as const, value: normalizedPhone }] : []),
+      ...(emailDomain ? [{ type: "domain" as const, value: emailDomain }] : [])
+    ];
+    let blacklistMatch: { id: string; entry_type: string; normalized_value: string } | null = null;
+    const blacklistCheckTime = new Date().toISOString();
+    for (const candidate of blacklistChecks) {
+      const check = await fetch(url + "/rest/v1/crm_inquiry_blacklist?select=id,entry_type,normalized_value&entry_type=eq." + candidate.type + "&normalized_value=eq." + encodeURIComponent(candidate.value) + "&is_active=eq.true&or=(expires_at.is.null,expires_at.gt." + encodeURIComponent(blacklistCheckTime) + ")&limit=1", { headers: serviceHeaders, cache: "no-store" });
+      if (!check.ok) {
+        console.error("Inquiry blacklist lookup failed:", check.status, await check.text());
+        return NextResponse.json({ error: "Inquiry service is temporarily unavailable. Please try again later." }, { status: 503 });
+      }
+      const rows = await check.json() as Array<{ id: string; entry_type: string; normalized_value: string }>;
+      if (rows[0]) { blacklistMatch = rows[0]; break; }
+    }
+    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("cf-connecting-ip") || "";
+    const ipHash = forwarded ? await sha256(forwarded + ":" + (process.env.INQUIRY_IP_HASH_SALT || "youjiu-inquiry-v1")) : null;
+    if (blacklistMatch) {
+      const valueHash = await sha256(blacklistMatch.entry_type + ":" + blacklistMatch.normalized_value);
+      await fetch(url + "/rest/v1/crm_inquiry_block_events", {
+        method: "POST", headers: { ...serviceHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ entry_type: blacklistMatch.entry_type, value_hash: valueHash, matched_blacklist_id: blacklistMatch.id, ip_hash: ipHash })
+      }).catch(error => console.error("Could not write inquiry block audit:", error));
+      return NextResponse.json({ ok: false, blocked: true, error: "We are unable to process this inquiry. Please check your contact information or contact us through another verified channel." }, { status: 403 });
+    }
 
     let review = heuristicReview(message, email, name);
     let aiReviewStatus: "pending" | "clean" | "suspicious" | "blocked" | "error" = review.is_spam ? "blocked" : "pending";
@@ -189,8 +224,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("cf-connecting-ip") || "";
-    const ipHash = forwarded ? await sha256(forwarded + ":" + (process.env.INQUIRY_IP_HASH_SALT || "youjiu-inquiry-v1")) : null;
     const enquiry = {
       name, email, company, country,
       whatsapp: String(body.whatsapp || "").slice(0, 100),
