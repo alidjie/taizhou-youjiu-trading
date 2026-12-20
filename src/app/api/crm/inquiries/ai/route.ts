@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
     for (const product of productRows) {
       const value = String(product.category || "").trim();
       if (!value) continue;
-      const current = categoryMap.get(value) || {value,label:value.replace(/[-_]/g," ").replace(/\\b\\w/g,x=>x.toUpperCase()),products:[]};
+      const current = categoryMap.get(value) || {value,label:value.replace(/[-_]/g," ").replace(/\b\w/g,x=>x.toUpperCase()),products:[]};
       if (product.name && !current.products.includes(product.name)) current.products.push(product.name);
       categoryMap.set(value,current);
     }
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
       const raw = String(value || "").trim();
       if (!raw) return;
       if (raw.length <= 64) keywordSet.add(raw);
-      raw.split(/[;,，、|\\n]+/).map(x=>x.trim()).filter(x=>x.length>=2&&x.length<=48).forEach(x=>keywordSet.add(x));
+      raw.split(/[;,，、|\n]+/).map(x=>x.trim()).filter(x=>x.length>=2&&x.length<=48).forEach(x=>keywordSet.add(x));
     };
     for (const product of productRows) {
       addTerms(product.name); addTerms(product.model_code); addTerms(product.category);
