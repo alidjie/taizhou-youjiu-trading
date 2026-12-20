@@ -7,13 +7,12 @@ import ImageMigrationManager from "../admin/ImageMigrationManager";
 import VisitorMonitor from "../admin/VisitorMonitor";
 import PublicationHistory from "../admin/PublicationHistory";
 import TranslationManager from "./TranslationManager";
-import WebsiteInquiryInbox from "./WebsiteInquiryInbox";
 import CRMMediaPicker from "./CRMMediaPicker";
 
 const API = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 
-type Tab = "content" | "blog" | "faqs" | "translations" | "inquiries" | "images" | "visitors" | "publication";
+type Tab = "content" | "blog" | "faqs" | "translations" | "images" | "visitors" | "publication";
 type ContentBlock = { key:string; page:string; label:string; content:Record<string,unknown>; published:boolean; sort_order:number; updated_at?:string };
 
 const contentLabels:Record<string,string> = {
@@ -82,7 +81,6 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
     {id:"blog",label:"Blog",desc:"文章编辑、图片、SEO 与发布"},
     {id:"faqs",label:"FAQ",desc:"常见问题、来源核实与审核发布"},
     {id:"translations",label:"多语言",desc:"AI 翻译、人工校对与多语言发布"},
-    {id:"inquiries",label:"网站询盘",desc:"询盘处理、状态跟进与转入 CRM 客户"},
     {id:"images",label:"图片迁移",desc:"旧图片迁移与整理工具"},
     {id:"visitors",label:"网站访客",desc:"访问行为与实时访客监控"},
     {id:"publication",label:"发布记录",desc:"Blog / FAQ 自动发布执行记录"}
@@ -109,7 +107,6 @@ export default function WebsiteContentHub({accessToken,userId,onOpenProducts}:{a
     {tab==="blog"&&<BlogManager accessToken={accessToken}/>}
     {tab==="faqs"&&<FAQManager accessToken={accessToken}/>}
     {tab==="translations"&&<TranslationManager accessToken={accessToken}/> }
-    {tab==="inquiries"&&<WebsiteInquiryInbox accessToken={accessToken} userId={userId}/> }
     {tab==="images"&&<ImageMigrationManager accessToken={accessToken}/>}
     {tab==="visitors"&&<VisitorMonitor accessToken={accessToken}/>}
     {tab==="publication"&&<PublicationHistory accessToken={accessToken}/>}
