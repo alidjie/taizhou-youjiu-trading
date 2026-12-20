@@ -39,7 +39,7 @@ export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=
  useEffect(()=>{void load();},[load]);
 
  const linkedIds=new Set(links.map(x=>x.source_inquiry_id).filter((x):x is string=>Boolean(x)));\n async function assignInquiry(item:Inquiry,assigned_to:string){setBusyId(item.id);setError("");setNotice("");try{const response=await fetch(API+"/rest/v1/inquiries?id=eq."+encodeURIComponent(item.id),{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({assigned_to:assigned_to||null})});if(!response.ok)throw new Error(await response.text()||"分配询盘失败。");setItems(rows=>rows.map(row=>row.id===item.id?{...row,assigned_to:assigned_to||null}:row));setNotice("询盘负责人已更新。");}catch(e){setError(e instanceof Error?e.message:"分配询盘失败。");}finally{setBusyId("");}}
- const filtered=items.filter(item=>(filter==="all"||item.status===filter)&&(!search||[item.name,item.email,item.company||"",item.country,item.product_name||"",item.message].join(" ").toLowerCase().includes(search.toLowerCase())));
+ const filtered=items.filter(item=>(filter==="spam"?item.is_spam:(filter==="all"||item.status===filter))&&(!search||[item.name,item.email,item.company||"",item.country,item.product_name||"",item.message].join(" ").toLowerCase().includes(search.toLowerCase())));
 
  async function updateStatus(item:Inquiry,status:Inquiry["status"]){
   setBusyId(item.id);setError("");setNotice("");
@@ -66,7 +66,7 @@ export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=
    const noteParts=["Website inquiry",item.message,item.product_name?"Product: "+item.product_name:"",item.product_category?"Category: "+item.product_category:"",item.quantity?"Quantity: "+item.quantity:""].filter(Boolean);
    const response=await fetch(API+"/rest/v1/crm_customers",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({
     company_name:companyName,contact_name:item.name,email:item.email||null,phone:item.phone||null,
-    country:item.country||"Unknown",owner_id:userId,source:"website_inquiry",source_inquiry_id:item.id,
+    country:item.country||"Unknown",owner_id:item.assigned_to||userId,source:"website_inquiry",source_inquiry_id:item.id,
     status:"prospect",tags:["website-inquiry"],notes:noteParts.join("\n")
    })});
    if(!response.ok){
@@ -98,7 +98,7 @@ export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=
   <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-black">网站询盘收件箱</h2><p className="mt-1 text-xs text-slate-500">网站表单提交的询盘集中进入这里，可直接转换为 CRM 客户档案。</p></div><button type="button" onClick={()=>void load()} disabled={loading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">{loading?"刷新中…":"刷新询盘"}</button></div>
    <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">全部询盘</div><div className="mt-1 text-2xl font-black">{items.length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">待处理</div><div className="mt-1 text-2xl font-black">{items.filter(x=>x.status==="new").length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">已关联 CRM</div><div className="mt-1 text-2xl font-black">{linkedIds.size}</div></div></div>
-   <div className="mt-4 flex flex-wrap gap-3"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索客户、邮箱、国家或产品" className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm"/><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">全部状态</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="closed">Closed</option></select></div>
+   <div className="mt-4 flex flex-wrap gap-3"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索客户、邮箱、国家或产品" className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm"/><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="all">全部状态</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="closed">Closed</option><option value="spam">疑似垃圾</option></select></div>
   </div>
   {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
   {notice&&<div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
