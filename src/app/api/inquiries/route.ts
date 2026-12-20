@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
     const productName = String(body.product_name || "").slice(0, 200);
     const quantity = String(body.quantity || "").slice(0, 100);
     const phoneRaw = String(body.whatsapp || "").trim();
-    const normalizedPhone = phoneRaw ? (phoneRaw.startsWith("+") ? "+" : "") + phoneRaw.replace(/\\D/g, "") : "";
+    const normalizedPhone = phoneRaw ? (phoneRaw.startsWith("+") ? "+" : "") + phoneRaw.replace(/[^0-9]/g, "") : "";
     const emailDomain = email.includes("@") ? email.split("@").pop()!.toLowerCase() : "";
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceKey) {
@@ -188,8 +188,9 @@ export async function POST(request: NextRequest) {
       ...(emailDomain ? [{ type: "domain" as const, value: emailDomain }] : [])
     ];
     let blacklistMatch: { id: string; entry_type: string; normalized_value: string } | null = null;
+    const blacklistCheckTime = new Date().toISOString();
     for (const candidate of blacklistChecks) {
-      const check = await fetch(url + "/rest/v1/crm_inquiry_blacklist?select=id,entry_type,normalized_value&entry_type=eq." + candidate.type + "&normalized_value=eq." + encodeURIComponent(candidate.value) + "&is_active=eq.true&or=(expires_at.is.null,expires_at.gt.2026-12-20T14:28:26.107Z)&limit=1", { headers: serviceHeaders, cache: "no-store" });
+      const check = await fetch(url + "/rest/v1/crm_inquiry_blacklist?select=id,entry_type,normalized_value&entry_type=eq." + candidate.type + "&normalized_value=eq." + encodeURIComponent(candidate.value) + "&is_active=eq.true&or=(expires_at.is.null,expires_at.gt." + encodeURIComponent(blacklistCheckTime) + ")&limit=1", { headers: serviceHeaders, cache: "no-store" });
       if (!check.ok) {
         console.error("Inquiry blacklist lookup failed:", check.status, await check.text());
         return NextResponse.json({ error: "Inquiry service is temporarily unavailable. Please try again later." }, { status: 503 });
