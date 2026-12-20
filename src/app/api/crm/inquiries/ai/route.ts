@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { productCategories } from "@/data/company";
+import { SUPPORTED_LOCALES, localeNames } from "@/lib/i18n";
 
 export const runtime = "edge";
 
@@ -35,11 +37,47 @@ export async function GET(request: NextRequest) {
   const adminId = await requireAdmin(request);
   if (!adminId) return NextResponse.json({ error: "Admin authorization required." }, { status: 403 });
   try {
-    const [knowledge, settings] = await Promise.all([
+    const [knowledge, settings, products, faqs] = await Promise.all([
       db("crm_inquiry_ai_knowledge?select=*&order=updated_at.desc&limit=500"),
-      db("crm_inquiry_ai_settings?select=*&id=eq.true&limit=1")
+      db("crm_inquiry_ai_settings?select=*&id=eq.true&limit=1"),
+      db("products?select=id,name,category,model_code,short_description,seo_title,seo_description&order=name.asc&limit=2000"),
+      db("faqs?select=question,keywords,category,status&status=eq.published&limit=1000")
     ]);
-    return NextResponse.json({ knowledge, settings: settings?.[0] || { auto_reply_enabled: false, min_confidence: 75, acknowledgement_enabled: true, allowed_locales: ["en"] } });
+    const productRows = products as Array<{id:string;name:string;category:string;model_code?:string|null;short_description?:string|null;seo_title?:string|null;seo_description?:string|null}>;
+    const categoryMap = new Map<string,{value:string;label:string;products:string[]}>();
+    for (const category of productCategories) categoryMap.set(category.id,{value:category.id,label:category.name,products:[]});
+    for (const product of productRows) {
+      const value = String(product.category || "").trim();
+      if (!value) continue;
+      const current = categoryMap.get(value) || {value,label:value.replace(/[-_]/g," ").replace(/\b\w/g,x=>x.toUpperCase()),products:[]};
+      if (product.name && !current.products.includes(product.name)) current.products.push(product.name);
+      categoryMap.set(value,current);
+    }
+    const keywordSet = new Set<string>();
+    const addTerms = (value: unknown) => {
+      const raw = String(value || "").trim();
+      if (!raw) return;
+      if (raw.length <= 64) keywordSet.add(raw);
+      raw.split(/[;,，、|\n]+/).map(x=>x.trim()).filter(x=>x.length>=2&&x.length<=48).forEach(x=>keywordSet.add(x));
+    };
+    for (const product of productRows) {
+      addTerms(product.name); addTerms(product.model_code); addTerms(product.category);
+      addTerms(product.short_description); addTerms(product.seo_title); addTerms(product.seo_description);
+    }
+    for (const faq of faqs as Array<{question?:string;keywords?:string[];category?:string}>) {
+      addTerms(faq.question); addTerms(faq.category);
+      for (const keyword of faq.keywords || []) addTerms(keyword);
+    }
+    const locales = SUPPORTED_LOCALES.map(code=>({code,label:localeNames[code]}));
+    return NextResponse.json({
+      knowledge,
+      settings: settings?.[0] || { auto_reply_enabled: false, min_confidence: 75, acknowledgement_enabled: true, allowed_locales: ["en"] },
+      options: {
+        productCategories: [...categoryMap.values()].sort((a,b)=>a.label.localeCompare(b.label)),
+        keywords: [...keywordSet].sort((a,b)=>a.localeCompare(b)),
+        locales
+      }
+    });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load AI settings." }, { status: 500 });
   }
