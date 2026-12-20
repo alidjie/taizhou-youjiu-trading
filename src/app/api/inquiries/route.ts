@@ -189,7 +189,7 @@ export async function POST(request: NextRequest) {
     ];
     let blacklistMatch: { id: string; entry_type: string; normalized_value: string } | null = null;
     for (const candidate of blacklistChecks) {
-      const check = await fetch(url + "/rest/v1/crm_inquiry_blacklist?select=id,entry_type,normalized_value&entry_type=eq." + candidate.type + "&normalized_value=eq." + encodeURIComponent(candidate.value) + "&is_active=eq.true&limit=1", { headers: serviceHeaders, cache: "no-store" });
+      const check = await fetch(url + "/rest/v1/crm_inquiry_blacklist?select=id,entry_type,normalized_value&entry_type=eq." + candidate.type + "&normalized_value=eq." + encodeURIComponent(candidate.value) + "&is_active=eq.true&or=(expires_at.is.null,expires_at.gt.2026-12-20T14:28:26.107Z)&limit=1", { headers: serviceHeaders, cache: "no-store" });
       if (!check.ok) {
         console.error("Inquiry blacklist lookup failed:", check.status, await check.text());
         return NextResponse.json({ error: "Inquiry service is temporarily unavailable. Please try again later." }, { status: 503 });
