@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import InquiryAIKnowledgeManager from "./InquiryAIKnowledgeManager";
 
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
@@ -10,6 +11,7 @@ type CustomerLink={id:string;source_inquiry_id:string|null;company_name:string};
 type SalesUser={user_id:string;full_name:string;username:string};
 
 export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=[]}:{accessToken:string;userId:string;role:"admin"|"sales";salesUsers?:SalesUser[]}){
+ const [view,setView]=useState<"inbox"|"knowledge">("inbox");
  const [items,setItems]=useState<Inquiry[]>([]);
  const [links,setLinks]=useState<CustomerLink[]>([]);
  const [filter,setFilter]=useState("all");
@@ -97,6 +99,8 @@ export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=
  }
 
  return <section className="space-y-4">
+  {role==="admin"&&<div className="flex flex-wrap gap-2"><button onClick={()=>setView("inbox")} className={"rounded-lg px-4 py-2 text-sm font-bold "+(view==="inbox"?"bg-[#07111F] text-white":"border border-slate-300")}>询盘收件箱</button><button onClick={()=>setView("knowledge")} className={"rounded-lg px-4 py-2 text-sm font-bold "+(view==="knowledge"?"bg-[#07111F] text-white":"border border-slate-300")}>AI知识库与自动回复</button></div>}
+  {role==="admin"&&view==="knowledge"?<InquiryAIKnowledgeManager accessToken={accessToken}/>:<>
   <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-black">网站询盘收件箱</h2><p className="mt-1 text-xs text-slate-500">网站表单提交的询盘集中进入这里，可直接转换为 CRM 客户档案。</p></div><button type="button" onClick={()=>void load()} disabled={loading} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">{loading?"刷新中…":"刷新询盘"}</button></div>
    <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">全部询盘</div><div className="mt-1 text-2xl font-black">{items.length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">待处理</div><div className="mt-1 text-2xl font-black">{items.filter(x=>x.status==="new").length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">已关联 CRM</div><div className="mt-1 text-2xl font-black">{linkedIds.size}</div></div></div>
@@ -117,5 +121,6 @@ export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=
    })}
    {!filtered.length&&!loading&&<div className="p-10 text-center text-sm text-slate-500">没有符合条件的询盘记录。</div>}
   </div>
+  </>}
  </section>;
 }
