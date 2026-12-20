@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Entry={id:string;entry_type:"email"|"phone"|"domain";normalized_value:string;is_active:boolean;is_permanent:boolean;expires_at:string|null;reason:string;created_at:string};
 type BlockEvent={id:string;entry_type:string;blocked_at:string};
@@ -17,7 +17,7 @@ export default function InquiryBlacklistManager({accessToken}:{accessToken:strin
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
- const headers={apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"};
+ const headers=useMemo(()=>({apikey:KEY,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"}),[accessToken]);
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   try{
@@ -30,7 +30,7 @@ export default function InquiryBlacklistManager({accessToken}:{accessToken:strin
    setEntries(await a.json());setEvents(await b.json());
   }catch(e){setError(e instanceof Error?e.message:"读取黑名单失败");}
   finally{setLoading(false);}
- },[accessToken]);
+ },[headers]);
  useEffect(()=>{void load();},[load]);
  function normalize(input:string){
   const raw=input.trim();
