@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
       try {
         const autoReply = await runAutoReply({ inquiryId, name, email, company, country, productCategory, productName, quantity, message, reviewStatus: aiReviewStatus, isSpam: review.is_spam });
         aiReplyStatus = autoReply.status;
-        if (autoReply.status === "failed" || autoReply.status === "needs_human") {
+        if (autoReply.status !== "sent") {
           const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
           if (service) await fetch(url + "/rest/v1/inquiries?id=eq." + encodeURIComponent(inquiryId), { method: "PATCH", headers: { apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ ai_reply_status: autoReply.status, ai_reply_error: "error" in autoReply ? autoReply.error : null }) });
         }
