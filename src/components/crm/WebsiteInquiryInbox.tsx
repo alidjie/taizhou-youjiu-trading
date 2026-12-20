@@ -5,10 +5,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 const API=process.env.NEXT_PUBLIC_SUPABASE_URL||"https://fsqpeuulaglnnwfyxndj.supabase.co";
 const KEY=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
 
-type Inquiry={id:string;name:string;email:string;company:string|null;country:string;phone:string|null;product_category:string|null;product_name:string|null;quantity:string|null;message:string;status:"new"|"contacted"|"qualified"|"closed";created_at:string};
+type Inquiry={id:string;name:string;email:string;company:string|null;country:string;phone:string|null;product_category:string|null;product_name:string|null;quantity:string|null;message:string;status:"new"|"contacted"|"qualified"|"closed";created_at:string;assigned_to:string|null;ai_review_status:"pending"|"clean"|"suspicious"|"blocked"|"error";ai_risk_score:number;is_spam:boolean};
 type CustomerLink={id:string;source_inquiry_id:string|null;company_name:string};
+type SalesUser={user_id:string;full_name:string;username:string};
 
-export default function WebsiteInquiryInbox({accessToken,userId}:{accessToken:string;userId:string}){
+export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=[]}:{accessToken:string;userId:string;role:"admin"|"sales";salesUsers?:SalesUser[]}){
  const [items,setItems]=useState<Inquiry[]>([]);
  const [links,setLinks]=useState<CustomerLink[]>([]);
  const [filter,setFilter]=useState("all");
@@ -24,7 +25,7 @@ export default function WebsiteInquiryInbox({accessToken,userId}:{accessToken:st
   setLoading(true);setError("");
   try{
    const [inquiryResponse,customerResponse]=await Promise.all([
-    fetch(API+"/rest/v1/inquiries?select=id,name,email,company,country,phone,product_category,product_name,quantity,message,status,created_at&order=created_at.desc&limit=500",{headers,cache:"no-store"}),
+    fetch(API+"/rest/v1/inquiries?select=id,name,email,company,country,phone:whatsapp,product_category,product_name,quantity,message,status,created_at,assigned_to,ai_review_status,ai_risk_score,is_spam&order=created_at.desc&limit=500",{headers,cache:"no-store"}),
     fetch(API+"/rest/v1/crm_customers?select=id,source_inquiry_id,company_name&source_inquiry_id=not.is.null&limit=1000",{headers,cache:"no-store"})
    ]);
    if(!inquiryResponse.ok)throw new Error(await inquiryResponse.text()||"读取网站询盘失败。");
@@ -37,7 +38,7 @@ export default function WebsiteInquiryInbox({accessToken,userId}:{accessToken:st
 
  useEffect(()=>{void load();},[load]);
 
- const linkedIds=new Set(links.map(x=>x.source_inquiry_id).filter((x):x is string=>Boolean(x)));
+ const linkedIds=new Set(links.map(x=>x.source_inquiry_id).filter((x):x is string=>Boolean(x)));\n async function assignInquiry(item:Inquiry,assigned_to:string){setBusyId(item.id);setError("");setNotice("");try{const response=await fetch(API+"/rest/v1/inquiries?id=eq."+encodeURIComponent(item.id),{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({assigned_to:assigned_to||null})});if(!response.ok)throw new Error(await response.text()||"分配询盘失败。");setItems(rows=>rows.map(row=>row.id===item.id?{...row,assigned_to:assigned_to||null}:row));setNotice("询盘负责人已更新。");}catch(e){setError(e instanceof Error?e.message:"分配询盘失败。");}finally{setBusyId("");}}
  const filtered=items.filter(item=>(filter==="all"||item.status===filter)&&(!search||[item.name,item.email,item.company||"",item.country,item.product_name||"",item.message].join(" ").toLowerCase().includes(search.toLowerCase())));
 
  async function updateStatus(item:Inquiry,status:Inquiry["status"]){
@@ -106,9 +107,9 @@ export default function WebsiteInquiryInbox({accessToken,userId}:{accessToken:st
     const linked=linkedIds.has(item.id);
     return <article key={item.id} className="border-b border-slate-100 p-4 last:border-b-0 sm:p-5">
      <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="font-bold">{item.name} <span className="ml-2 text-xs font-normal text-slate-500">{item.company||"Individual buyer"}</span></div><div className="mt-1 text-xs text-slate-500">{item.email} · {item.country||"Country not supplied"} {item.phone?"· "+item.phone:""}</div></div><div className="flex flex-wrap items-center gap-2"><span className={"rounded-full px-2.5 py-1 text-[10px] font-bold "+(linked?"bg-emerald-50 text-emerald-700":"bg-amber-50 text-amber-700")}>{linked?"已关联 CRM":"未转换"}</span><select aria-label="Inquiry status" value={item.status} disabled={busyId===item.id} onChange={e=>void updateStatus(item,e.target.value as Inquiry["status"])} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="closed">Closed</option></select></div></div>
-     <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3"><div><span className="text-slate-400">Product: </span>{item.product_name||item.product_category||"General inquiry"}</div><div><span className="text-slate-400">Quantity: </span>{item.quantity||"—"}</div><div><span className="text-slate-400">Received: </span>{new Date(item.created_at).toLocaleString()}</div></div>
+     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs"><span className={"rounded-full px-2 py-1 font-bold "+(item.ai_review_status==="clean"?"bg-emerald-50 text-emerald-700":item.ai_review_status==="suspicious"||item.ai_review_status==="blocked"?"bg-red-50 text-red-700":"bg-amber-50 text-amber-700")}>AI审核：{item.ai_review_status||"pending"} · 风险 {item.ai_risk_score??0}/100</span>{item.is_spam&&<span className="rounded-full bg-red-100 px-2 py-1 font-bold text-red-700">疑似垃圾询盘</span>}</div>\n     <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3"><div><span className="text-slate-400">Product: </span>{item.product_name||item.product_category||"General inquiry"}</div><div><span className="text-slate-400">Quantity: </span>{item.quantity||"—"}</div><div><span className="text-slate-400">Received: </span>{new Date(item.created_at).toLocaleString()}</div></div>
      <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-700">{item.message}</p>
-     <div className="mt-3 flex flex-wrap items-center gap-2"><a href={"mailto:"+item.email} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">回复邮件</a>{!linked&&<button type="button" disabled={busyId===item.id} onClick={()=>void convertToCustomer(item)} className="rounded-lg bg-[#07111F] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId===item.id?"处理中…":"转换为 CRM 客户"}</button>}</div>
+     <div className="mt-3 flex flex-wrap items-center gap-2">{role==="admin"&&<label className="text-xs text-slate-500">负责人<select value={item.assigned_to||""} disabled={busyId===item.id} onChange={e=>void assignInquiry(item,e.target.value)} className="ml-2 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"><option value="">待分配</option>{salesUsers.map(user=><option key={user.user_id} value={user.user_id}>{user.full_name||user.username}</option>)}</select></label>}<a href={"mailto:"+item.email} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">回复邮件</a>{!linked&&<button type="button" disabled={busyId===item.id} onClick={()=>void convertToCustomer(item)} className="rounded-lg bg-[#07111F] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId===item.id?"处理中…":"转换为 CRM 客户"}</button>}</div>
     </article>;
    })}
    {!filtered.length&&!loading&&<div className="p-10 text-center text-sm text-slate-500">没有符合条件的询盘记录。</div>}
