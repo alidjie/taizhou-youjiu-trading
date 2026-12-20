@@ -46,7 +46,7 @@ export default function InquiryBlacklistManager({accessToken}:{accessToken:strin
   if(type==="phone"&&normalized.replace(/\D/g,"").length<7){setError("电话号码至少需要 7 位数字。");return;}
   setBusy(true);setError("");setNotice("");
   try{
-   const response=await fetch(API+"/rest/v1/crm_inquiry_blacklist",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({entry_type:type,normalized_value:normalized,is_active:true,is_permanent:permanent,expires_at:null,reason:reason.trim()})});
+   const response=await fetch(API+"/rest/v1/crm_inquiry_blacklist",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({entry_type:type,normalized_value:normalized,is_active:true,is_permanent:permanent,expires_at:permanent?null:new Date(Date.now()+30*24*60*60*1000).toISOString(),reason:reason.trim()})});
    if(!response.ok)throw new Error(await response.text()||"加入黑名单失败。");
    setValue("");setReason("");setNotice("已加入黑名单，后续匹配到该来源的询盘将在服务端直接拦截。");await load();
   }catch(e){setError(e instanceof Error?e.message:"加入黑名单失败。");}
@@ -69,7 +69,7 @@ export default function InquiryBlacklistManager({accessToken}:{accessToken:strin
    <input value={value} onChange={e=>setValue(e.target.value)} placeholder={type==="email"?"spam@example.com":type==="phone"?"+923001234567":"spam-domain.com"} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"/>
    <input value={reason} onChange={e=>setReason(e.target.value)} placeholder="拉黑原因（必填）" className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"/>
   </div>
-  <div className="flex flex-wrap items-center justify-between gap-3"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={permanent} onChange={e=>setPermanent(e.target.checked)}/>永久拉黑（取消勾选仍需后续设置有效期）</label><button onClick={()=>void add()} disabled={busy} className="rounded-lg bg-[#07111F] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy?"处理中…":"加入黑名单"}</button></div>
+  <div className="flex flex-wrap items-center justify-between gap-3"><label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={permanent} onChange={e=>setPermanent(e.target.checked)}/>永久拉黑（取消勾选则临时拉黑 30 天）</label><button onClick={()=>void add()} disabled={busy} className="rounded-lg bg-[#07111F] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy?"处理中…":"加入黑名单"}</button></div>
   {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
   {notice&&<div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
   <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">生效黑名单</div><div className="text-2xl font-black">{entries.filter(x=>x.is_active).length}</div></div><div className="rounded-lg bg-slate-50 p-3"><div className="text-xs text-slate-500">近期拦截记录（最多 100 条）</div><div className="text-2xl font-black">{events.length}</div></div></div>
