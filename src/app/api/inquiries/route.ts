@@ -86,6 +86,7 @@ async function runAutoReply(input: { inquiryId: string; name: string; email: str
   let confidence = 0;
   let usedIds: string[] = [];
   if (account && token && selected.length) {
+    try {
     const model = process.env.INQUIRY_AI_MODEL || "@cf/zai-org/glm-4.7-flash";
     const prompt = [
       "You are YOUJIU's B2B electric motorcycle and electric motor export sales assistant.",
@@ -111,6 +112,10 @@ async function runAutoReply(input: { inquiryId: string; name: string; email: str
     body = String(parsed.body || "").trim().slice(0, 5000);
     usedIds = selected.map(x=>x.id);
     if (!body || parsed.needs_human || confidence < (settings.min_confidence || 85)) body = "";
+    } catch (error) {
+      console.error("Cloudflare AI reply generation stopped; no provider fallback:", error);
+      body = "";
+    }
   }
   if (!body && !settings.acknowledgement_enabled) return { status: "needs_human" as const };
   if (!body) {
