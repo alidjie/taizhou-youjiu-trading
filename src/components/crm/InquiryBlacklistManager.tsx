@@ -46,7 +46,13 @@ export default function InquiryBlacklistManager({accessToken}:{accessToken:strin
   if(type==="phone"&&normalized.replace(/\D/g,"").length<7){setError("电话号码至少需要 7 位数字。");return;}
   setBusy(true);setError("");setNotice("");
   try{
-   const response=await fetch(API+"/rest/v1/crm_inquiry_blacklist",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({entry_type:type,normalized_value:normalized,is_active:true,is_permanent:permanent,expires_at:permanent?null:new Date(Date.now()+30*24*60*60*1000).toISOString(),reason:reason.trim()})});
+   const expiry=permanent?null:new Date(Date.now()+30*24*60*60*1000).toISOString();
+   const existingResponse=await fetch(API+"/rest/v1/crm_inquiry_blacklist?select=id&entry_type=eq."+type+"&normalized_value=eq."+encodeURIComponent(normalized)+"&is_active=eq.true&limit=1",{headers,cache:"no-store"});
+   if(!existingResponse.ok)throw new Error(await existingResponse.text()||"检查现有黑名单失败。");
+   const existingRows=await existingResponse.json() as Array<{id:string}>;
+   const response=existingRows[0]
+    ? await fetch(API+"/rest/v1/crm_inquiry_blacklist?id=eq."+encodeURIComponent(existingRows[0].id),{method:"PATCH",headers:{...headers,Prefer:"return=minimal"},body:JSON.stringify({is_active:true,is_permanent:permanent,expires_at:expiry,reason:reason.trim()})})
+    : await fetch(API+"/rest/v1/crm_inquiry_blacklist",{method:"POST",headers:{...headers,Prefer:"return=representation"},body:JSON.stringify({entry_type:type,normalized_value:normalized,is_active:true,is_permanent:permanent,expires_at:expiry,reason:reason.trim()})});
    if(!response.ok)throw new Error(await response.text()||"加入黑名单失败。");
    setValue("");setReason("");setNotice("已加入黑名单，后续匹配到该来源的询盘将在服务端直接拦截。");await load();
   }catch(e){setError(e instanceof Error?e.message:"加入黑名单失败。");}
