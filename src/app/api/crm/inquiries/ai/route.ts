@@ -83,6 +83,34 @@ export async function GET(request: NextRequest) {
   }
 }
 
+async function translateKnowledge(title: string, content: string, locale: string) {
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_AI_TOKEN;
+  if (!account || !token) throw new Error("多语言知识生成需要配置 Cloudflare Workers AI；未配置时不会降级到付费模型。");
+  const model = process.env.INQUIRY_AI_MODEL || "@cf/zai-org/glm-4.7-flash";
+  const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model, temperature: 0, max_tokens: 3000,
+      messages: [
+        { role: "system", content: "Translate the supplied B2B product and export knowledge into the requested language. Preserve every number, unit, model code, certification name, condition and limitation exactly. Do not add facts, promises or explanations. Return only JSON with string keys title and content." },
+        { role: "user", content: JSON.stringify({ target_language: localeNames[locale as keyof typeof localeNames] || locale, title, content }) }
+      ]
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(45000)
+  });
+  if (!response.ok) throw new Error("Cloudflare Workers AI 多语言生成失败（HTTP " + response.status + "）。");
+  const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+  const raw = payload.choices?.[0]?.message?.content || "";
+  const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")) as { title?: string; content?: string };
+  const translatedTitle = String(parsed.title || "").trim();
+  const translatedContent = String(parsed.content || "").trim();
+  if (translatedTitle.length < 3 || translatedContent.length < 20) throw new Error("AI 未返回完整的多语言知识内容，请重试。");
+  return { title: translatedTitle, content: translatedContent };
+}
+
 export async function POST(request: NextRequest) {
   const adminId = await requireAdmin(request);
   if (!adminId) return NextResponse.json({ error: "Admin authorization required." }, { status: 403 });
@@ -92,22 +120,41 @@ export async function POST(request: NextRequest) {
       const title = String(body.title || "").trim().slice(0, 200);
       const content = String(body.content || "").trim().slice(0, 12000);
       if (title.length < 3 || content.length < 20) return NextResponse.json({ error: "标题至少3个字符，知识内容至少20个字符。" }, { status: 400 });
-      const payload = {
-        title, content, category: String(body.category || "general").slice(0, 80),
-        product_categories: Array.isArray(body.product_categories) ? body.product_categories.map(String).slice(0, 20) : [],
-        keywords: Array.isArray(body.keywords) ? body.keywords.map(String).slice(0, 30) : [],
-        locale: String(body.locale || "en").slice(0, 12),
-        source_type: ["manual","faq","product","policy"].includes(String(body.source_type)) ? body.source_type : "manual",
-        status: body.status === "approved" ? "approved" : "draft",
-        updated_by: adminId, ...(body.status === "approved" ? { approved_by: adminId, approved_at: new Date().toISOString() } : {})
-      };
+      const category = String(body.category || "general").slice(0, 80);
+      const product_categories = Array.isArray(body.product_categories) ? body.product_categories.map(String).slice(0, 20) : [];
+      const keywords = Array.isArray(body.keywords) ? body.keywords.map(String).slice(0, 30) : [];
+      const source_type = ["manual","faq","product","policy"].includes(String(body.source_type)) ? body.source_type : "manual";
       const id = String(body.id || "");
-      const rows = await db("crm_inquiry_ai_knowledge" + (id ? "?id=eq." + encodeURIComponent(id) : ""), {
-        method: id ? "PATCH" : "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify(id ? payload : { ...payload, created_by: adminId })
+      const selectedLocales = [...new Set((Array.isArray(body.locales) ? body.locales : [body.locale || "en"]).map(String).filter(code => (SUPPORTED_LOCALES as readonly string[]).includes(code)))];
+      if (!selectedLocales.length) return NextResponse.json({ error: "请至少选择一种网站已启用语言。" }, { status: 400 });
+      const sourceLocale = String(body.source_locale || body.locale || "en");
+      if (!(SUPPORTED_LOCALES as readonly string[]).includes(sourceLocale)) return NextResponse.json({ error: "原文语言不在网站已启用语言范围内。" }, { status: 400 });
+      if (id) {
+        const locale = selectedLocales[0];
+        const payload = { title, content, category, product_categories, keywords, locale, source_type,
+          status: body.status === "approved" ? "approved" : "draft", updated_by: adminId,
+          ...(body.status === "approved" ? { approved_by: adminId, approved_at: new Date().toISOString() } : { approved_by: null, approved_at: null }) };
+        const rows = await db("crm_inquiry_ai_knowledge?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) });
+        return NextResponse.json({ item: Array.isArray(rows) ? rows[0] : rows, saved: 1, translated: 0 });
+      }
+      const generated: Array<{ locale: string; title: string; content: string; status: string }> = [];
+      for (const locale of selectedLocales) {
+        if (locale === sourceLocale) generated.push({ locale, title, content, status: body.status === "approved" ? "approved" : "draft" });
+        else {
+          const translated = await translateKnowledge(title, content, locale);
+          generated.push({ locale, ...translated, status: "draft" });
+        }
+      }
+      const now = new Date().toISOString();
+      const rows = await db("crm_inquiry_ai_knowledge", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify(generated.map(item => ({
+          ...item, category, product_categories, keywords, source_type, created_by: adminId, updated_by: adminId,
+          ...(item.status === "approved" ? { approved_by: adminId, approved_at: now } : {})
+        })))
       });
-      return NextResponse.json({ item: Array.isArray(rows) ? rows[0] : rows });
+      return NextResponse.json({ items: rows, saved: generated.length, translated: generated.filter(item => item.locale !== sourceLocale).length,
+        message: "已按所选语言分别生成知识记录。AI 翻译版本均保存为草稿，人工核对后再审核启用。" });
     }
     if (body.action === "delete_knowledge") {
       const id = String(body.id || "");
