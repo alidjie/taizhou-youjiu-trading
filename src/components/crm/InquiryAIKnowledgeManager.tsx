@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 
 type Knowledge = { id:string; title:string; content:string; category:string; product_categories:string[]; keywords:string[]; locale:string; source_type:string; source_ref:string|null; status:"draft"|"approved"|"archived"; updated_at:string };
-type Settings = { auto_reply_enabled:boolean; min_confidence:number; acknowledgement_enabled:boolean; allowed_locales:string[] };\ntype KnowledgeOptions = { productCategories:Array<{value:string;label:string;products:string[]}>; keywords:string[]; locales:Array<{code:string;label:string}> };
+type Settings = { auto_reply_enabled:boolean; min_confidence:number; acknowledgement_enabled:boolean; allowed_locales:string[] };
+type KnowledgeOptions = { productCategories:Array<{value:string;label:string;products:string[]}>; keywords:string[]; locales:Array<{code:string;label:string}> };
 
 export default function InquiryAIKnowledgeManager({accessToken}:{accessToken:string}) {
  const [items,setItems]=useState<Knowledge[]>([]);
  const [settings,setSettings]=useState<Settings>({auto_reply_enabled:false,min_confidence:85,acknowledgement_enabled:true,allowed_locales:["en"]});
- const [draft,setDraft]=useState({id:"",title:"",content:"",category:"general",product_categories:[] as string[],keywords:[] as string[],locale:"en",status:"draft" as "draft"|"approved"});\n const [options,setOptions]=useState<KnowledgeOptions>({productCategories:[],keywords:[],locales:[{code:"en",label:"English"}]});\n const [keywordSearch,setKeywordSearch]=useState("");\n const [customKeyword,setCustomKeyword]=useState("");
+ const [draft,setDraft]=useState({id:"",title:"",content:"",category:"general",product_categories:[] as string[],keywords:[] as string[],locale:"en",status:"draft" as "draft"|"approved"});
+ const [options,setOptions]=useState<KnowledgeOptions>({productCategories:[],keywords:[],locales:[{code:"en",label:"English"}]});
+ const [keywordSearch,setKeywordSearch]=useState("");
+ const [customKeyword,setCustomKeyword]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const headers={"Content-Type":"application/json",Authorization:"Bearer "+accessToken};
  const api=useCallback(async(method:"GET"|"POST",body?:Record<string,unknown>)=>{
