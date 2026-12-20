@@ -52,9 +52,9 @@ export default function WebsiteInquiryInbox({accessToken,userId,role,salesUsers=
  async function deleteInquiries(ids:string[]){
   if(role!=="admin"||!ids.length||deleting)return;
   const targets=items.filter(item=>ids.includes(item.id));
-  const summary=targets.slice(0,3).map(item=>item.name+" <"+item.email+">").join("\\n");
-  const extra=targets.length>3?"\\n以及另外 "+(targets.length-3)+" 条":"";
-  if(!window.confirm("确定永久删除 "+targets.length+" 条网站询盘吗？\\n此操作不可撤销。\\n"+summary+extra+"\\n已转换的 CRM 客户档案会保留，但会解除与询盘的来源关联。"))return;
+  const summary=targets.slice(0,3).map(item=>item.name+" <"+item.email+">").join("\n");
+  const extra=targets.length>3?"\n以及另外 "+(targets.length-3)+" 条":"";
+  if(!window.confirm("确定永久删除 "+targets.length+" 条网站询盘吗？\n此操作不可撤销。\n"+summary+extra+"\n已转换的 CRM 客户档案会保留，但会解除与询盘的来源关联。"))return;
   setDeleting(true);setError("");setNotice("");
   try{
    const filterIds="("+ids.map(id=>encodeURIComponent(id)).join(",")+")";
