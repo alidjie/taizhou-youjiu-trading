@@ -65,6 +65,7 @@ export default function CRMApp(){
  const [email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [module,setModule]=useState<Module>("dashboard"),[drawer,setDrawer]=useState(false);
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(false),[expandedNavGroups,setExpandedNavGroups]=useState<Record<string,boolean>>({workspace:true,sales:true,products:true,website:true,seo:true,orders:true,finance:true,settings:true});
  useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get("module")==="seo"&&params.has("seo_google_code"))setModule("seo");},[]);
  useEffect(()=>{if(profile?.role==="factory")setModule("products");},[profile?.role]);
  const [customers,setCustomers]=useState<Customer[]>([]),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("all");
@@ -722,6 +723,16 @@ function addQuoteLine(){
   {id:"branding",label:"Logo 与签章",icon:"◇",roles:["admin","factory"]},
   {id:"password",label:"修改密码",icon:"⌑",roles:["admin","sales","finance","factory"]}
  ];
+ const navGroups:Array<{id:string;label:string;icon:string;items:Module[]}>=[
+  {id:"workspace",label:"工作台",icon:"▦",items:["dashboard"]},
+  {id:"sales",label:"客户与销售",icon:"◎",items:["customers","inquiries","prospects"]},
+  {id:"products",label:"产品管理",icon:"▣",items:["products"]},
+  {id:"website",label:"网站运营",icon:"⌘",items:["website"]},
+  {id:"seo",label:"SEO / GEO",icon:"⌁",items:["seo"]},
+  {id:"orders",label:"订单与单据",icon:"▤",items:["quotes","orders","documents"]},
+  {id:"finance",label:"财务管理",icon:"￥",items:["finance"]},
+  {id:"settings",label:"系统设置",icon:"⚙",items:["accounts","branding","password"]}
+ ];
  const filteredAccounts=useMemo(()=>accounts.filter(a=>(accountRoleFilter==="all"||a.role===accountRoleFilter)&&(!accountSearch||[a.username,a.full_name,a.email].join(" ").toLowerCase().includes(accountSearch.toLowerCase()))),[accounts,accountRoleFilter,accountSearch]);
  const pageTitle=menu.find(x=>x.id===module)?.label||"CRM";
  const go=(id:Module)=>{setModule(id);setDrawer(false);setError("");setNotice("");};
@@ -747,12 +758,19 @@ function addQuoteLine(){
  return <div className="min-h-screen bg-[#f3f6f8] text-slate-900">
    <TrackOrderSecurityAlerts accessToken={token}/>
   {drawer&&<button aria-label="关闭菜单遮罩" onClick={()=>setDrawer(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden"/>}
-  <aside className={"fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#101923] text-white transition-transform lg:translate-x-0 "+(drawer?"translate-x-0":"-translate-x-full")}>
+  <aside className={"fixed inset-y-0 left-0 z-40 flex flex-col bg-[#101923] text-white transition-all duration-200 lg:translate-x-0 "+(sidebarCollapsed?"w-16":"w-64")+" "+(drawer?"translate-x-0":"-translate-x-full")}>
+   <div className={"flex h-16 items-center border-b border-white/10 "+(sidebarCollapsed?"justify-center px-2":"justify-between px-5")}><div className={sidebarCollapsed?"hidden":""}><div className="font-black tracking-widest">YOUJIU</div><div className="text-[10px] tracking-[.2em] text-slate-400">TRADE CRM</div></div><button onClick={()=>setDrawer(false)} aria-label="关闭菜单" className="text-slate-400 lg:hidden">✕</button></div>
+   <nav className="flex-1 space-y-2 overflow-y-auto p-2">{navGroups.map(group=>{const items=menu.filter(item=>group.items.includes(item.id)&&profile.role&&item.roles.includes(profile.role));if(!items.length)return null;const expanded=expandedNavGroups[group.id]||items.some(item=>item.id===module);return <section key={group.id} className="space-y-1">
+    <button type="button" title={sidebarCollapsed?group.label:undefined} aria-expanded={sidebarCollapsed?undefined:expanded} onClick={()=>{if(sidebarCollapsed){setSidebarCollapsed(false);setExpandedNavGroups(prev=>({...prev,[group.id]:true}));}else setExpandedNavGroups(prev=>({...prev,[group.id]:!prev[group.id]}));}} className={"flex w-full items-center rounded-lg py-2.5 text-left text-xs font-bold tracking-wide text-slate-300 hover:bg-white/10 "+(sidebarCollapsed?"justify-center px-1":"justify-between px-3")}><span className="flex items-center gap-3"><span className="w-5 text-center text-base">{group.icon}</span>{sidebarCollapsed?"":group.label}</span>{!sidebarCollapsed&&<span className="text-slate-500">{expanded?"⌄":"›"}</span>}</button>
+    {expanded&&!sidebarCollapsed&&<div className="ml-3 space-y-1 border-l border-white/10 pl-2">{items.map(item=><button key={item.id} type="button" onClick={()=>go(item.id)} className={"flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm "+(module===item.id?"bg-emerald-600 font-bold text-white":"text-slate-300 hover:bg-white/10")}><span className="w-5 text-center">{item.icon}</span>{item.label}</button>)}</div>}
+    {sidebarCollapsed&&items.some(item=>item.id===module)&&<div className="mx-auto h-1 w-5 rounded bg-[#A3E635]"/>}
+   </section>})}</nav>
+   <div className={"border-t border-white/10 p-3 "+(sidebarCollapsed?"text-center":"")}><div className={sidebarCollapsed?"hidden":"text-sm font-semibold"}>{profile.full_name}</div><div className={sidebarCollapsed?"hidden":"mt-1 text-xs text-slate-400"}>{roleLabels[profile.role]}</div><button onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?"展开侧边栏":"收缩侧边栏"} aria-label={sidebarCollapsed?"展开侧边栏":"收缩侧边栏"} className="mt-2 w-full rounded-lg border border-white/20 px-2 py-2 text-sm text-slate-200 hover:bg-white/10">{sidebarCollapsed?"»":"收缩菜单 «"}</button><button onClick={logout} className={"mt-2 w-full rounded-lg border border-white/20 px-2 py-2 text-sm text-slate-200 hover:bg-white/10 "+(sidebarCollapsed?"text-xs":"")}>{sidebarCollapsed?"退出":"退出登录"}</button></div>
+  </aside>
+  <div className={"min-h-screen transition-all duration-200 "+(sidebarCollapsed?"lg:pl-16":"lg:pl-64")}>
    <div className="flex h-16 items-center justify-between border-b border-white/10 px-5"><div><div className="font-black tracking-widest">YOUJIU</div><div className="text-[10px] tracking-[.2em] text-slate-400">TRADE CRM</div></div><button onClick={()=>setDrawer(false)} className="text-slate-400 lg:hidden">✕</button></div>
    <nav className="flex-1 space-y-1 overflow-y-auto p-3">{menu.filter(x=>profile.role&&x.roles.includes(profile.role)).map(item=><button key={item.id} onClick={()=>go(item.id)} className={"flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm "+(module===item.id?"bg-emerald-600 font-bold text-white":"text-slate-300 hover:bg-white/10")}><span className="w-5 text-center">{item.icon}</span>{item.label}</button>)}</nav>
-   <div className="border-t border-white/10 p-4"><div className="text-sm font-semibold">{profile.full_name}</div><div className="mt-1 text-xs text-slate-400">{roleLabels[profile.role]}</div><button onClick={logout} className="mt-4 w-full rounded-lg border border-white/20 px-3 py-2 text-sm text-slate-200 hover:bg-white/10">退出登录</button></div>
-  </aside>
-  <div className="min-h-screen lg:pl-64">
+
    <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7"><div className="flex items-center gap-3"><button onClick={()=>setDrawer(true)} className="rounded-lg border border-slate-200 px-3 py-2 lg:hidden">☰</button><div><div className="text-xs text-slate-400">YOUJIU / TRADE CRM</div><h1 className="font-bold">{pageTitle}</h1></div></div><div className="hidden text-right sm:block"><div className="text-sm font-semibold">{profile.full_name}</div><div className="text-xs text-slate-400">{profile.email}</div></div></header>
    <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-7">
     {error&&<div role="alert" className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}<button onClick={()=>setError("")} className="float-right font-bold">×</button></div>}
