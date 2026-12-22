@@ -208,7 +208,8 @@ export async function POST(request: NextRequest) {
             body:JSON.stringify({ title, content, category:String(item.category||"product").slice(0,80),
               product_categories:Array.isArray(item.product_categories)?item.product_categories.map(String).slice(0,20):[],
               keywords:Array.isArray(item.keywords)?item.keywords.map(String).slice(0,30):[],
-              locale:"en", source_type:/^image\//.test(mime)?"image":"document", source_ref:name + (evidence ? " | evidence: " + evidence : ""),
+              locale:"en", source_type:/^image\//.test(mime)?"image":"document", source_ref:name,
+              source_evidence:evidence || null, extraction_confidence:confidence,
               status:"draft", created_by:adminId, updated_by:adminId })
           });
           if (Array.isArray(rows) && rows[0]) extracted.push({title,content,category:String(item.category||"product"),
