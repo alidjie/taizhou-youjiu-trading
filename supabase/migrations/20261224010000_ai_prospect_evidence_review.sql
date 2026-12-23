@@ -142,9 +142,11 @@ begin
    evidence_confidence=case when v_confidence<>'unverified' then v_confidence else evidence_confidence end,
    status=case when status in ('rejected','converted','matched_customer','claimed') then status
                when verification_status='approved'
+                and not (v_confidence='low' or (v_new_score>0 and v_new_score<50))
                 and (case when v_new_score>0 then v_new_score else qualification_score end)>=50
                 and (case when v_confidence<>'unverified' then v_confidence else evidence_confidence end) in ('high','medium') then 'pool'
                else 'pending_review' end,
+   verification_status=case when verification_status='approved' and (v_confidence='low' or (v_new_score>0 and v_new_score<50)) then 'pending' else verification_status end,
    updated_at=now()
   where id=v_existing.id returning id into v_id;
   if v_new_score>0 or v_confidence<>'unverified' then
