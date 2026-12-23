@@ -139,12 +139,11 @@ begin
    last_scored_at=case when v_new_score>0 then now() else last_scored_at end,
    qualification_notes=coalesce(nullif(p_qualification_notes,''),qualification_notes),
    last_verified_at=now(),last_seen_at=now(),raw_research=case when v_raw<>'{}'::jsonb then v_raw else raw_research end,
-   evidence_confidence=case when v_confidence in ('high','medium') then v_confidence
-     when v_confidence='low' and verification_status<>'approved' then 'low' else evidence_confidence end,
+   evidence_confidence=case when v_confidence<>'unverified' then v_confidence else evidence_confidence end,
    status=case when status in ('rejected','converted','matched_customer','claimed') then status
                when verification_status='approved'
                 and (case when v_new_score>0 then v_new_score else qualification_score end)>=50
-                and (case when v_confidence in ('high','medium') then v_confidence else evidence_confidence end) in ('high','medium') then 'pool'
+                and (case when v_confidence<>'unverified' then v_confidence else evidence_confidence end) in ('high','medium') then 'pool'
                else 'pending_review' end,
    updated_at=now()
   where id=v_existing.id returning id into v_id;
