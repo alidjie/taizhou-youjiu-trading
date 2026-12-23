@@ -104,6 +104,33 @@ async function providerText(prompt: string, useSearch = false, maxOutputTokens =
   throw new Error("Unsupported BLOG_AI_PROVIDER. Use cloudflare or openai. No provider fallback is performed.");
 }
 function wordCount(text: string) { return (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) || []).length; }
+function normalizeSeoTitle(value: string) {
+  return value.trim()
+    .replace(/(?:\s*[|–—-]\s*YOUJIU\s*)+$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function readabilityMetrics(markdown: string) {
+  const prose = markdown.split("\n")
+    .filter(line => {
+      const value = line.trim();
+      return value && !/^#{1,6}\s/.test(value) && !/^[-*]\s/.test(value) &&
+        !/^\d+[.)]\s/.test(value) && !/^\|/.test(value) && !/^>/.test(value);
+    })
+    .join(" ");
+  const sentences = prose.split(/[.!?]+(?:\s|$)/).map(x => x.trim()).filter(Boolean);
+  const sentenceLengths = sentences.map(sentence => wordCount(sentence));
+  const averageSentenceWords = sentenceLengths.length
+    ? sentenceLengths.reduce((sum, count) => sum + count, 0) / sentenceLengths.length : 0;
+  const paragraphs = markdown.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean)
+    .filter(p => !/^#{1,6}\s/.test(p) && !/^[-*]\s/m.test(p) && !/^\|/.test(p));
+  const longParagraphs = paragraphs.filter(p => wordCount(p) > 100).length;
+  return {
+    averageSentenceWords,
+    longestSentenceWords: Math.max(0, ...sentenceLengths),
+    longParagraphs
+  };
+}
 function parseArticle(raw: string): Article {
   let cleaned = raw.trim();
   if (cleaned.startsWith("```")) {
@@ -123,16 +150,21 @@ function parseArticle(raw: string): Article {
   const title = typeof value.title === "string" ? value.title.trim() : "";
   const excerpt = typeof value.excerpt === "string" ? value.excerpt.trim() : "";
   const content = typeof value.content === "string" ? value.content : "";
-  const seoTitle = typeof value.seo_title === "string" ? value.seo_title.trim() : "";
+  const seoTitle = normalizeSeoTitle(typeof value.seo_title === "string" ? value.seo_title : "");
+  value.seo_title = seoTitle;
   const seoDescription = typeof value.seo_description === "string" ? value.seo_description.trim() : "";
   const imageAlt = typeof value.image_alt === "string" ? value.image_alt.trim() : "";
   const h2Count = content.split("\n").filter((line) => line.trim().startsWith("## ")).length;
   const contentWords = wordCount(content);
+  const readability = readabilityMetrics(content);
   if (title.length < 12) validationIssues.push("title_length");
   if (!value.slug) validationIssues.push("slug_empty");
   if (excerpt.length < 70) validationIssues.push("excerpt_length=" + excerpt.length);
   if (contentWords < 250) validationIssues.push("content_words=" + contentWords);
-  if (h2Count < 2) validationIssues.push("h2_count=" + h2Count);
+  if (h2Count < 3) validationIssues.push("h2_count=" + h2Count);
+  if (readability.averageSentenceWords > 25) validationIssues.push("average_sentence_words=" + readability.averageSentenceWords.toFixed(1));
+  if (readability.longestSentenceWords > 38) validationIssues.push("longest_sentence_words=" + readability.longestSentenceWords);
+  if (readability.longParagraphs > 0) validationIssues.push("paragraph_over_100_words=" + readability.longParagraphs);
   if (seoTitle.length < 10 || seoTitle.length > 70) validationIssues.push("seo_title_length=" + seoTitle.length);
   if (seoDescription.length < 70 || seoDescription.length > 170) validationIssues.push("seo_description_length=" + seoDescription.length);
   if (!imageAlt) validationIssues.push("image_alt_empty");
@@ -237,7 +269,7 @@ export async function POST(request: NextRequest) {
       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
-      "\n\nReturn ONLY valid JSON with keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-650 English words, at least three H2 headings, useful practical detail, and a final Sources section. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. Ensure excerpt is at least 90 characters, SEO title 10-70 characters, SEO description 90-160 characters, and image_alt is non-empty containing 3-8 clickable markdown links chosen from supplied sources. Include a concise comparison/checklist table where it adds value. seo_title 10-70 chars; seo_description 70-170 chars; excerpt at least 70 chars; tags and seo_keywords arrays max 12. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
+      "\n\nReturn ONLY valid JSON with keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-600 English words, at least four clear H2 headings, useful practical detail, and a final Sources section. Write for international B2B buyers whose first language may not be English. Keep most sentences between 12 and 22 words; never exceed 38 words per sentence. Use short paragraphs of 2-3 sentences and keep each prose paragraph under 100 words. Prefer plain English over jargon; explain a technical term briefly the first time it appears. Use descriptive H2/H3 headings, numbered steps, bullet lists, and a concise checklist/table where useful. Avoid long introductory passages, repeated ideas, filler, and complex nested clauses. Make the article easy to scan on mobile. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. Ensure excerpt is at least 90 characters, SEO title 35-60 characters WITHOUT the brand name YOUJIU or any brand suffix, SEO description 90-160 characters, and image_alt is plain descriptive alt text of 80-125 characters, with no Markdown, links, URLs, or keyword stuffing. Put source links only in the article's Sources section. Include a concise comparison/checklist table where it adds value. seo_title 35-60 chars and must not contain a trailing YOUJIU brand suffix; seo_description 70-170 chars; excerpt at least 70 chars; tags and seo_keywords arrays max 12. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
     );
     const article = parseArticle(drafting.text);
     const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
