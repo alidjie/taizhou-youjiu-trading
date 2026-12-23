@@ -81,12 +81,12 @@ begin
     raise exception 'Only an authenticated CRM administrator can review prospect leads';
   end if;
 
-  if p_decision not in ('approve','reject') then
+  if p_decision is null or p_decision not in ('approve','reject') then
     raise exception 'Decision must be approve or reject';
   end if;
 
   if p_decision = 'approve' then
-    if p_confidence_level not in ('high','medium') then
+    if p_confidence_level is null or p_confidence_level not in ('high','medium') then
       raise exception 'Approved leads must have high or medium confidence';
     end if;
     v_next_status := 'approved';
