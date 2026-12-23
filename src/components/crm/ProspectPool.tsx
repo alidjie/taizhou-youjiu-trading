@@ -10,7 +10,8 @@ type Prospect = {
  company_type:string; product_categories:string[]; company_profile:string|null; estimated_scale:string|null;
  import_evidence:string|null; contacts:Array<Record<string,string>>; source_urls:Array<Record<string,string>>;
  qualification_score:number; qualification_notes:string|null; discovered_at:string; last_verified_at:string|null;
- status:string; claimed_by:string|null; claim_expires_at:string|null;
+ status:string; claimed_by:string|null; claim_expires_at:string|null; evidence_confidence:string; verification_status:string;
+ verification_notes:string|null; verified_at:string|null; last_scored_at:string|null;
 };
 type Alert = {id:string;customer_id:string;company_name:string;summary:string;contact_updates:Array<Record<string,string>>;source_urls:Array<Record<string,string>>;discovered_at:string;is_read:boolean};
 type Props = {token:string;userId:string;role:"admin"|"sales"|"factory";onOpenCustomer?:(id:string)=>void};
@@ -21,7 +22,7 @@ const contactLabel=(c:Record<string,string>)=>[c.name,c.title,c.department].filt
 export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
  const [rows,setRows]=useState<Prospect[]>([]);
  const [alerts,setAlerts]=useState<Alert[]>([]);
- const [tab,setTab]=useState<"pool"|"mine"|"alerts">("pool");
+ const [tab,setTab]=useState<"pool"|"mine"|"alerts"|"review">("pool");
  const [query,setQuery]=useState("");
  const [country,setCountry]=useState("");
  const [category,setCategory]=useState("all");
@@ -56,7 +57,7 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
  }),[rows,query,country,category]);
  const available=filtered.filter(row=>row.status==="pool"||(row.status==="claimed"&&row.claim_expires_at&&new Date(row.claim_expires_at)<new Date()));
  const mine=filtered.filter(row=>row.status==="claimed"&&row.claimed_by===userId&&(!row.claim_expires_at||new Date(row.claim_expires_at)>new Date()));
- const unread=alerts.filter(a=>!a.is_read).length;
+ const unread=alerts.filter(a=>!a.is_read).length;\n const pendingReview=filtered.filter(row=>row.status==="pending_review"&&row.verification_status==="pending");
 
  async function claim(id:string){
   setBusyId(id);setError("");setNotice("");
@@ -67,7 +68,7 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
   }catch(e){setError(e instanceof Error?e.message:"认领失败");}
   finally{setBusyId("");}
  }
- async function renew(id:string){
+ async function review(id:string,decision:"approve"|"reject",confidence?:"high"|"medium"){\n  setBusyId(id);setError("");setNotice("");\n  try{\n   await request("rpc/crm_review_ai_prospect",{method:"POST",body:JSON.stringify({p_lead_id:id,p_decision:decision,p_confidence:confidence||null,p_notes:decision==="approve"?"管理员核验证据后批准进入公海。":"管理员审核后拒绝进入公海。"})});\n   setNotice(decision==="approve"?"审核通过，线索已进入正式公海。":"线索已拒绝并从待审核队列移出。");await load();\n  }catch(e){setError(e instanceof Error?e.message:"审核操作失败");}\n  finally{setBusyId("");}\n }\n async function renew(id:string){
   setBusyId(id);setError("");setNotice("");
   try{await request("rpc/crm_renew_ai_prospect_claim",{method:"POST",body:JSON.stringify({p_lead_id:id})});setNotice("认领有效期已续期 30 天。");await load();}
   catch(e){setError(e instanceof Error?e.message:"续期失败");}
@@ -97,7 +98,7 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
   <div className="flex flex-wrap gap-2">
    <button onClick={()=>setTab("pool")} className={tab==="pool"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>公共公海（{available.length}）</button>
    <button onClick={()=>setTab("mine")} className={tab==="mine"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>我的认领（{mine.length}）</button>
-   <button onClick={()=>setTab("alerts")} className={tab==="alerts"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>已有客户提醒（{unread}）</button>
+   <button onClick={()=>setTab("alerts")} className={tab==="alerts"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>已有客户提醒（{unread}）</button>\n   {role==="admin"&&<button onClick={()=>setTab("review")} className={tab==="review"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>待审核（{pendingReview.length}）</button>}
   </div>
   {error&&<div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
   {notice&&<div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</div>}
@@ -106,8 +107,8 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
    <input value={country} onChange={e=>setCountry(e.target.value)} placeholder="国家筛选" className={input+" w-36"}/>
    <select value={category} onChange={e=>setCategory(e.target.value)} className={input}><option value="all">全部产品</option><option value="electric_motorcycle">两轮电动摩托车</option><option value="electric_tricycle">三轮电动摩托车</option><option value="low_speed_four_wheeler">低速四轮电动车</option><option value="bldc_motor">BLDC 电机</option></select>
   </div>}
-  {tab==="pool"&&<div className="space-y-3">{available.map(row=><article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4">
-   <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="text-lg font-black">{row.company_name}</h3><p className="mt-1 text-sm text-slate-500">{row.country}{row.city?", "+row.city:""} · {row.company_type}</p></div><div className="flex items-center gap-3"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">匹配度 {row.qualification_score}/100</span><button onClick={()=>void claim(row.id)} disabled={busyId===row.id} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busyId===row.id?"处理中…":"认领客户"}</button></div></div>
+  {tab==="review"&&role==="admin"&&<div className="space-y-3">{pendingReview.map(row=><article key={row.id} className="rounded-xl border border-amber-200 bg-white p-4">\n   <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-black">{row.company_name}</h3><p className="mt-1 text-sm text-slate-500">{row.country}{row.city?", "+row.city:""} · 待审核 · 评分 {row.qualification_score}/100</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">可信度：{row.evidence_confidence==="unverified"?"未核验":row.evidence_confidence}</span></div>\n   {row.website&&<p className="mt-2 text-sm"><a href={row.website.startsWith("http")?row.website:"https://"+row.website} target="_blank" rel="noreferrer" className="text-emerald-700 underline">{row.website}</a></p>}\n   <p className="mt-3 text-sm leading-6">{row.company_profile||"暂无企业简介"}</p>\n   {row.import_evidence&&<p className="mt-3 text-sm"><strong>采购/进口证据：</strong>{row.import_evidence}</p>}\n   {row.qualification_notes&&<p className="mt-2 text-xs text-slate-500">评分说明：{row.qualification_notes}</p>}\n   <div className="mt-3 flex flex-wrap gap-2 text-xs">{sourceLinks(row.source_urls)}</div>\n   <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3"><span className="self-center text-xs text-slate-500">确认可信度后批准：</span><button disabled={busyId===row.id} onClick={()=>void review(row.id,"approve","high")} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">高可信度 · 批准</button><button disabled={busyId===row.id} onClick={()=>void review(row.id,"approve","medium")} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">中可信度 · 批准</button><button disabled={busyId===row.id} onClick={()=>void review(row.id,"reject")} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">拒绝</button></div>\n  </article>)}{!pendingReview.length&&<div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">当前没有待审核线索。</div>}</div>}\n  {tab==="pool"&&<div className="space-y-3">{available.map(row=><article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4">
+   <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="text-lg font-black">{row.company_name}</h3><p className="mt-1 text-sm text-slate-500">{row.country}{row.city?", "+row.city:""} · {row.company_type}</p><p className="mt-1 text-xs text-emerald-700">审核通过 · {row.evidence_confidence==="high"?"高可信度":"中可信度"}</p></div><div className="flex items-center gap-3"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">匹配度 {row.qualification_score}/100</span><button onClick={()=>void claim(row.id)} disabled={busyId===row.id} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busyId===row.id?"处理中…":"认领客户"}</button></div></div>
    {row.website&&<a href={row.website.startsWith("http")?row.website:"https://"+row.website} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-emerald-700 underline">{row.website}</a>}
    <p className="mt-3 text-sm leading-6 text-slate-700">{row.company_profile||"暂无企业简介"}</p>
    <div className="mt-3 flex flex-wrap gap-2">{row.product_categories.map(cat=><span key={cat} className="rounded bg-slate-100 px-2 py-1 text-xs">{cat}</span>)}<span className="rounded bg-slate-100 px-2 py-1 text-xs">发现：{fmt(row.discovered_at)}</span></div>
