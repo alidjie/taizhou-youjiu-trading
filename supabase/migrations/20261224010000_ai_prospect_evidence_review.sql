@@ -167,15 +167,12 @@ begin
   coalesce(nullif(p_company_type,''),'unknown'),coalesce(p_product_categories,'{}'),p_company_profile,p_estimated_scale,
   p_import_evidence,coalesce(p_contacts,'[]'::jsonb),coalesce(p_source_urls,'[]'::jsonb),v_new_score,p_qualification_notes,
   now(),v_key,v_raw,v_confidence,
-  case when v_new_score>=50 and v_confidence in ('high','medium') and nullif(trim(p_import_evidence),'') is not null
-        and jsonb_array_length(coalesce(p_source_urls,'[]'::jsonb))>0 then 'approved' else 'pending' end,
-  case when v_new_score>=50 and v_confidence in ('high','medium') and nullif(trim(p_import_evidence),'') is not null
-        and jsonb_array_length(coalesce(p_source_urls,'[]'::jsonb))>0 then 'pool' else 'pending_review' end,
+  'pending','pending_review',
   case when v_new_score>0 then now() else null end
  ) returning id into v_id;
  insert into public.crm_ai_prospect_audit_log(lead_id,event_type,new_score,new_confidence,evidence_snapshot,actor_id)
  values(v_id,'ingested',v_new_score,v_confidence,jsonb_build_object('source_urls',coalesce(p_source_urls,'[]'::jsonb),'import_evidence',p_import_evidence,'raw_research',v_raw),auth.uid());
- return jsonb_build_object('result',case when v_new_score>=50 and v_confidence in ('high','medium') and nullif(trim(p_import_evidence),'') is not null and jsonb_array_length(coalesce(p_source_urls,'[]'::jsonb))>0 then 'new_public_pool_lead' else 'new_pending_review_lead' end,'lead_id',v_id);
+ return jsonb_build_object('result','new_pending_review_lead','lead_id',v_id);
 end;
 $function$;
 
