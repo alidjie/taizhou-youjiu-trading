@@ -13,8 +13,8 @@ type Props={params:Promise<{slug:string}>};
 
 function normalizeSeoTitle(value: string) {
   return value.trim()
-    .replace(/(?:\\s*[|–—-]\\s*YOUJIU\\s*)+$/i, "")
-    .replace(/\\s+/g, " ")
+    .replace(/(?:\s*[|–—-]\s*YOUJIU\s*)+$/i, "")
+    .replace(/\s+/g, " ")
     .trim();
 }
 export const dynamic="force-dynamic";
