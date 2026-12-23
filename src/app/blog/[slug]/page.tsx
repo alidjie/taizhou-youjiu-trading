@@ -10,6 +10,13 @@ import { blogStaticCopy } from "../../../lib/blog-copy";
 
 const siteUrl = "https://www.almcp.com";
 type Props={params:Promise<{slug:string}>};
+
+function normalizeSeoTitle(value: string) {
+  return value.trim()
+    .replace(/(?:\\s*[|–—-]\\s*YOUJIU\\s*)+$/i, "")
+    .replace(/\\s+/g, " ")
+    .trim();
+}
 export const dynamic="force-dynamic";
 
 export async function generateMetadata({params}:Props):Promise<Metadata>{
@@ -23,23 +30,24 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
   const canonicalPath = isFallback || locale === "en" ? `/blog/${slug}` : `/${locale}/blog/${slug}`;
   const languages: Record<string,string> = { en: `${siteUrl}/blog/${slug}`, "x-default": `${siteUrl}/blog/${slug}` };
   for (const code of availableLocales) languages[code] = `${siteUrl}/${code}/blog/${slug}`;
+  const seoTitle = normalizeSeoTitle(localized.seo_title || localized.title);
   const image=localized.cover_image||localized.image||undefined;
   return {
-    title:localized.seo_title||localized.title,
+    title:seoTitle,
     description:localized.seo_description||localized.excerpt,
     alternates:{canonical:canonicalPath,languages},
     robots:isFallback?{index:false,follow:true}:{index:true,follow:true},
     openGraph:{
       type:"article",
       url:`${siteUrl}${canonicalPath}`,
-      title:localized.seo_title||localized.title,
+      title:seoTitle,
       description:localized.seo_description||localized.excerpt,
       publishedTime:localized.published_at||localized.date||undefined,
       modifiedTime:localized.updated_at||undefined,
       authors:[localized.author||"YOUJIU Editorial Team"],
       images:image?[image]:[]
     },
-    twitter:{card:image?"summary_large_image":"summary",title:localized.seo_title||localized.title,description:localized.seo_description||localized.excerpt,images:image?[image]:[]}
+    twitter:{card:image?"summary_large_image":"summary",title:seoTitle,description:localized.seo_description||localized.excerpt,images:image?[image]:[]}
   };
 }
 
