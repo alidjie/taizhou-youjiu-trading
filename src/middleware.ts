@@ -57,6 +57,17 @@ export function middleware(request: NextRequest) {
 
   if (hostCandidates.includes("crm.almcp.com")) {
     if (isInfrastructurePath(pathname)) return NextResponse.next();
+
+    // Public Blog content belongs to the main website, not the CRM app.
+    // Redirect Blog links opened from the CRM subdomain to the canonical site
+    // while preserving the full path and query string.
+    if (/^\/(?:blog|(?:fr|de|es|ar|ru|pt)\/blog)(?:\/|$)/i.test(pathname)) {
+      const publicDestination = request.nextUrl.clone();
+      publicDestination.protocol = "https:";
+      publicDestination.hostname = "www.almcp.com";
+      return NextResponse.redirect(publicDestination, 308);
+    }
+
     const destination = request.nextUrl.clone();
     if (pathname === "/") destination.pathname = "/crm";
     else if (!pathname.startsWith("/crm")) destination.pathname = `/crm${pathname}`;
