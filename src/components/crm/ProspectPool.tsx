@@ -58,7 +58,7 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
  const available=filtered.filter(row=>row.status==="pool"||(row.status==="claimed"&&row.claim_expires_at&&new Date(row.claim_expires_at)<new Date()));
  const mine=filtered.filter(row=>row.status==="claimed"&&row.claimed_by===userId&&(!row.claim_expires_at||new Date(row.claim_expires_at)>new Date()));
  const unread=alerts.filter(a=>!a.is_read).length;
- const pendingReview=filtered.filter(row=>row.status==="pending_review"&&row.verification_status==="pending");
+ const pendingReview=filtered.filter(row=>row.status==="pending_review");
 
  async function claim(id:string){
   setBusyId(id);setError("");setNotice("");
