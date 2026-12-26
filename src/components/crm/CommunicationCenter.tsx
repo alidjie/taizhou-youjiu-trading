@@ -1,0 +1,168 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+const API = "https://fsqpeuulaglnnwfyxndj.supabase.co";
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_27Jb43sOATe3CJlIEP-zVQ_-QFD6HOB";
+
+type Channel = {
+  channel: "wecom" | "whatsapp" | "email";
+  account_label: string;
+  account_identifier: string | null;
+  connection_status: "disconnected" | "pending" | "connected" | "manual" | "error";
+  is_enabled: boolean;
+  is_default: boolean;
+  last_verified_at: string | null;
+  last_error: string | null;
+};
+type MessageLog = {
+  id: string;
+  channel: "wecom" | "whatsapp" | "email";
+  direction: "inbound" | "outbound";
+  recipient: string;
+  subject: string | null;
+  body_text: string;
+  status: string;
+  created_at: string;
+  sent_at: string | null;
+  customer_id: string | null;
+  prospect_lead_id: string | null;
+  order_id: string | null;
+};
+type Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
+const channelLabels: Record<Channel["channel"], string> = {
+  wecom: "企业微信 WeCom",
+  whatsapp: "WhatsApp Business",
+  email: "现有业务邮件"
+};
+const statusLabels: Record<Channel["connection_status"], string> = {
+  disconnected: "尚未连接",
+  pending: "等待授权",
+  connected: "已连接",
+  manual: "人工邮件客户端",
+  error: "连接异常"
+};
+const messageStatus: Record<string, string> = {
+  draft: "草稿", queued: "待发送", sending: "发送中", sent: "已发送",
+  delivered: "已送达", read: "已读", failed: "失败", blocked: "权限拦截"
+};
+const fmt = (value: string | null) => value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
+
+export default function CommunicationCenter({ token, role }: Props) {
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [logs, setLogs] = useState<MessageLog[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+
+  const request = useCallback(async <T,>(path: string): Promise<T> => {
+    const response = await fetch(API + "/rest/v1/" + path, {
+      headers: { apikey: KEY, Authorization: "Bearer " + token },
+      cache: "no-store"
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error(body || "读取消息中心数据失败");
+    return body ? JSON.parse(body) as T : [] as T;
+  }, [token]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [accountRows, logRows] = await Promise.all([
+        request<Channel[]>("crm_channel_accounts?select=*&order=channel.asc"),
+        request<MessageLog[]>("crm_message_logs?select=id,channel,direction,recipient,subject,body_text,status,created_at,sent_at,customer_id,prospect_lead_id,order_id&order=created_at.desc&limit=100")
+      ]);
+      setChannels(accountRows);
+      setLogs(logRows);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "消息中心加载失败");
+    } finally {
+      setLoading(false);
+    }
+  }, [request]);
+
+  useEffect(() => { if (token) void load(); }, [load, token]);
+
+  const visibleLogs = logs.filter(log => filter === "all" || log.channel === filter);
+  const connectedCount = channels.filter(row => row.connection_status === "connected" && row.is_enabled).length;
+
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-xl font-black">多渠道消息中心</h2>
+        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。当前阶段仅建立安全底座，不会触发真实外发。</p>
+      </div>
+      <button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50">
+        {loading ? "刷新中…" : "刷新"}
+      </button>
+    </div>
+
+    {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+
+    <div className="grid gap-3 md:grid-cols-3">
+      {channels.map(channel => <article key={channel.channel} className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-bold">{channelLabels[channel.channel]}</h3>
+          <span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (channel.connection_status === "connected" && channel.is_enabled ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800")}>
+            {statusLabels[channel.connection_status]}
+          </span>
+        </div>
+        <p className="mt-3 text-sm text-slate-600">{channel.account_label}</p>
+        <p className="mt-1 break-all text-xs text-slate-400">{channel.account_identifier || "尚未绑定账号标识"}</p>
+        <div className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
+          {channel.channel === "wecom" && "待接入企业微信自建应用及客户联系/消息 API。"}
+          {channel.channel === "whatsapp" && "待接入 Meta WhatsApp Cloud API、业务号码及 Webhook。"}
+          {channel.channel === "email" && "保留现有邮件客户端草稿流程；当前不把草稿误报为已发送。"}
+        </div>
+        <div className="mt-3 text-xs text-slate-400">
+          {channel.is_enabled ? "管理员已启用" : "发送功能未启用"}
+          {channel.last_verified_at ? " · 最近验证：" + fmt(channel.last_verified_at) : ""}
+        </div>
+      </article>)}
+      {!channels.length && !loading && <div className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">尚未初始化渠道配置，请检查数据库迁移是否已部署。</div>}
+    </div>
+
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-bold">消息发送权限状态</h3>
+          <p className="mt-1 text-sm text-slate-500">已连接且经管理员启用的渠道数：{connectedCount} / 3</p>
+        </div>
+        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">第一阶段：只读审计</span>
+      </div>
+      <ul className="mt-3 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
+        <li>• AI 线索必须审核通过、可信度达标并由当前销售人员认领。</li>
+        <li>• 已拒绝、待审核、未认领或认领过期线索禁止开发消息。</li>
+        <li>• 客户消息必须验证客户归属、CRM 角色及收件人有效性。</li>
+        <li>• 黑名单、退订和渠道政策限制优先于发送任务。</li>
+        <li>• 订单、物流、单据和财务通知需按事件配置授权规则。</li>
+        <li>• 所有发送结果必须由服务端回执确认并写入审计记录。</li>
+      </ul>
+    </div>
+
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+        <div><h3 className="font-bold">统一消息记录</h3><p className="mt-1 text-xs text-slate-500">仅显示当前账号按 CRM 数据权限可查看的记录。</p></div>
+        <select value={filter} onChange={event => setFilter(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="all">全部渠道</option><option value="wecom">企业微信</option><option value="whatsapp">WhatsApp</option><option value="email">邮件</option>
+        </select>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {visibleLogs.map(log => <article key={log.id} className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold">{channelLabels[log.channel]} · {log.direction === "outbound" ? "发出" : "收到"}</div>
+            <div className="text-xs text-slate-400">{fmt(log.created_at)}</div>
+          </div>
+          <div className="mt-1 text-sm text-slate-600">收件人：{log.recipient} · 状态：{messageStatus[log.status] || log.status}</div>
+          {log.subject && <div className="mt-1 text-sm font-medium">{log.subject}</div>}
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-500">{log.body_text.slice(0, 500)}</p>
+          <div className="mt-2 text-xs text-slate-400">{log.order_id ? "关联订单" : log.prospect_lead_id ? "关联 AI 线索" : log.customer_id ? "关联客户" : "未关联业务对象"}{log.sent_at ? " · 服务端确认时间：" + fmt(log.sent_at) : ""}</div>
+        </article>)}
+        {!visibleLogs.length && <div className="p-10 text-center text-sm text-slate-400">暂无消息记录。账号授权完成并启用发送后，消息状态与服务端回执将在此统一留痕。</div>}
+      </div>
+    </div>
+
+    {role === "admin" && <p className="text-xs leading-5 text-slate-400">账号凭证（企业微信 Secret、Meta App Secret、Access Token、Webhook Token）不会存入 CRM 业务表，也不会显示在浏览器。后续通过服务端环境变量或 Vault 管理。</p>}
+  </div>;
+}

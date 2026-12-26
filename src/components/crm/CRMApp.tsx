@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProductMarketingSections from "../ProductMarketingSections";
 import ProductBulkTools from "./ProductBulkTools";
 import ProspectPool from "./ProspectPool";
+import CommunicationCenter from "./CommunicationCenter";
 import WebsiteInquiryInbox from "./WebsiteInquiryInbox";
 import OrderPaymentManager from "./OrderPaymentManager";
 import FinanceDashboard from "./FinanceDashboard";
@@ -40,7 +41,7 @@ type Branding = { id:string; scope:"company"|"factory"; factory_id:string|null; 
 type Doc = { id:string; document_type:string; document_no:string; status:string; document_date:string; order_id:string; header_fields:Record<string,unknown>; terms_fields:Record<string,unknown>; shipping_fields:Record<string,unknown>; declaration_fields:Record<string,unknown>; buyer_snapshot:Record<string,unknown>; seller_snapshot:Record<string,unknown>; order_snapshot:Record<string,unknown>; branding_snapshot:Record<string,unknown> };
 type DocItem = { id:string; document_id:string; line_no:number; item_fields:Record<string,unknown> };
 type Perf = { sales_user_id:string; username:string; full_name:string; order_total_usd:number; order_total_cny:number; order_count:number; customer_count:number; won_customer_count:number; conversion_rate:number };
-type Module = "dashboard"|"customers"|"inquiries"|"prospects"|"products"|"website"|"seo"|"quotes"|"orders"|"finance"|"documents"|"accounts"|"branding"|"password";
+type Module = "dashboard"|"customers"|"inquiries"|"prospects"|"communication"|"products"|"website"|"seo"|"quotes"|"orders"|"finance"|"documents"|"accounts"|"branding"|"password";
 const labels:Record<string,string> = { prospect:"潜在客户",following:"跟进中",won:"已成交",lost:"已流失",draft:"草稿",sent:"已发送",accepted:"已接受",rejected:"已拒绝",expired:"已过期",converted:"已转订单",quoted:"已报价",ordered:"已下单",production:"生产中",shipped:"已发货",completed:"已完成",cancelled:"已取消",final:"已确认" };
 const roleLabels:Record<Role,string> = {admin:"管理员",finance:"财务",sales:"销售员",factory:"工厂用户"};
 const cats = [{value:"electric-motorcycles",label:"Electric Motorcycles"},{value:"electric-bicycles",label:"Electric Bicycles"},{value:"electric-motors",label:"Electric Motors"},{value:"suspension-systems",label:"Suspension Systems"}];
@@ -712,6 +713,7 @@ function addQuoteLine(){
   {id:"customers",label:"客户与跟进",icon:"◎",roles:["admin","sales"]},
   {id:"inquiries",label:"网站客户询盘",icon:"✉",roles:["admin","sales"]},
   {id:"prospects",label:"AI 海外客户公海",icon:"⌕",roles:["admin","sales"]},
+   {id:"communication",label:"多渠道消息中心",icon:"✉",roles:["admin","sales"]},
   {id:"products",label:"产品库",icon:"▣",roles:["admin","sales","factory"]},
   {id:"website",label:"网站内容管理",icon:"⌘",roles:["admin"]},
   {id:"seo",label:"SEO & GEO 情报中心",icon:"⌁",roles:["admin"]},
@@ -725,7 +727,7 @@ function addQuoteLine(){
  ];
  const navGroups:Array<{id:string;label:string;icon:string;items:Module[]}>=[
   {id:"workspace",label:"工作台",icon:"▦",items:["dashboard"]},
-  {id:"sales",label:"客户与销售",icon:"◎",items:["customers","inquiries","prospects"]},
+  {id:"sales",label:"客户与销售",icon:"◎",items:["customers","inquiries","prospects","communication"]},
   {id:"products",label:"产品管理",icon:"▣",items:["products"]},
   {id:"website",label:"网站运营",icon:"⌘",items:["website"]},
   {id:"seo",label:"SEO / GEO",icon:"⌁",items:["seo"]},
@@ -783,6 +785,7 @@ function addQuoteLine(){
 
     {module==="inquiries"&&profile.role!=="factory"&&<WebsiteInquiryInbox accessToken={token} userId={userId} role={profile.role==="sales"?"sales":"admin"} salesUsers={accounts.filter(a=>a.role==="sales"&&a.is_active).map(a=>({user_id:a.user_id,full_name:a.full_name,username:a.username}))}/>}
      {module==="prospects"&&profile.role!=="factory"&&<ProspectPool token={token} userId={userId} role={profile.role==="sales"?"sales":"admin"} onOpenCustomer={async(id)=>{try{const existing=customers.find(c=>c.id===id);const customer=existing||await req<Customer[]>("crm_customers?select=*&id=eq."+encodeURIComponent(id)+"&limit=1").then(rows=>rows[0]);if(!customer)throw new Error("客户档案不存在或当前账号无权查看");setModule("customers");await openCustomer(customer);}catch(e){setError(e instanceof Error?e.message:"打开客户档案失败");}}}/>}
+     {module==="communication"&&(profile.role==="admin"||profile.role==="sales")&&<CommunicationCenter token={token} role={profile.role}/> }
     {module==="customers"&&profile.role!=="factory"&&<div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">客户档案与跟进</h2><p className="mt-1 text-sm text-slate-500">维护客户资料、跟进时间线，并反查该客户关联的报价与订单。</p></div><button onClick={()=>{setCustomerOwnerId(userId);setCustomerOpen(!customerOpen);}} className={btn}>＋ 新建客户</button></div>
       {customerOpen&&<form onSubmit={saveCustomer} className={panel}><h3 className="mb-4 font-bold">新建客户档案</h3><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
