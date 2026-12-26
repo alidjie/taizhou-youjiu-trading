@@ -29,6 +29,7 @@ type MessageLog = {
   prospect_lead_id: string | null;
   order_id: string | null;
 };
+type WhatsAppInboxMessage = { id: string; provider_message_id: string; customer_phone: string; profile_name: string | null; body_text: string; message_type: string; provider_timestamp: string; customer_id: string | null; received_at: string };
 type Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
 const channelLabels: Record<Channel["channel"], string> = {
   wecom: "企业微信 WeCom",
@@ -44,15 +45,18 @@ const statusLabels: Record<Channel["connection_status"], string> = {
 };
 const messageStatus: Record<string, string> = {
   draft: "草稿", queued: "待发送", sending: "发送中", sent: "已发送",
-  delivered: "已送达", read: "已读", failed: "失败", blocked: "权限拦截"
+  delivered: "已送达", read: "已读", failed: "失败", blocked: "权限拦截", received: "已收到"
 };
 const fmt = (value: string | null) => value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
 
 export default function CommunicationCenter({ token, role }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [logs, setLogs] = useState<MessageLog[]>([]);
+  const [whatsappInbox, setWhatsappInbox] = useState<WhatsAppInboxMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [providerAction, setProviderAction] = useState("");
   const [filter, setFilter] = useState("all");
 
   const request = useCallback(async <T,>(path: string): Promise<T> => {
@@ -73,25 +77,50 @@ export default function CommunicationCenter({ token, role }: Props) {
         request<Channel[]>("crm_channel_accounts?select=*&order=channel.asc"),
         request<MessageLog[]>("crm_message_logs?select=id,channel,direction,recipient,subject,body_text,status,created_at,sent_at,customer_id,prospect_lead_id,order_id&order=created_at.desc&limit=100")
       ]);
+      const inboxResponse = await fetch("/api/crm/whatsapp/inbox", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      const inboxResult = await inboxResponse.json() as { ok?: boolean; messages?: WhatsAppInboxMessage[] };
+      if (!inboxResponse.ok || !inboxResult.ok) throw new Error("读取WhatsApp收件箱失败");
       setChannels(accountRows);
       setLogs(logRows);
+      setWhatsappInbox(inboxResult.messages || []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "消息中心加载失败");
     } finally {
       setLoading(false);
     }
-  }, [request]);
+  }, [request, token]);
 
   useEffect(() => { if (token) void load(); }, [load, token]);
 
   const visibleLogs = logs.filter(log => filter === "all" || log.channel === filter);
   const connectedCount = channels.filter(row => row.connection_status === "connected" && row.is_enabled).length;
+  const runWhatsAppAction = useCallback(async (action: "verify" | "enable" | "templates/sync" | "subscribe") => {
+    setProviderAction(action);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/crm/whatsapp/" + action, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: "{}"
+      });
+      const result = await response.json() as { ok?: boolean; message?: string; error?: string; total?: number; approved?: number };
+      if (!response.ok || !result.ok) throw new Error(result.error || "WhatsApp操作失败。");
+      setNotice(result.message || `已同步 ${result.total || 0} 个模板，其中 ${result.approved || 0} 个已获Meta批准。`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "WhatsApp操作失败。");
+    } finally {
+      setProviderAction("");
+    }
+  }, [load, token]);
+
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-xl font-black">多渠道消息中心</h2>
-        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。服务端权限网关已建立；当前仍关闭真实外发，发送请求只会被拦截并写入审计。</p>
+        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。WhatsApp Cloud API 服务端已接入；只有完成 Meta 账号验证并经管理员启用后才允许真实发送。</p>
       </div>
       <button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50">
         {loading ? "刷新中…" : "刷新"}
@@ -99,6 +128,7 @@ export default function CommunicationCenter({ token, role }: Props) {
     </div>
 
     {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+    {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
 
     <div className="grid gap-3 md:grid-cols-3">
       {channels.map(channel => <article key={channel.channel} className="rounded-xl border border-slate-200 bg-white p-4">
@@ -112,11 +142,25 @@ export default function CommunicationCenter({ token, role }: Props) {
         <p className="mt-1 break-all text-xs text-slate-400">{channel.account_identifier || "尚未绑定账号标识"}</p>
         <div className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
           {channel.channel === "wecom" && "待接入企业微信自建应用及客户联系/消息 API。正式发送必须使用已核验的 external_userid，不能把客户个人 WeChat ID 当作企业微信收件人。"}
-          {channel.channel === "whatsapp" && "待接入 Meta WhatsApp Cloud API、业务号码及 Webhook。WhatsApp 号码与普通电话字段严格分开。"}
+          {channel.channel === "whatsapp" && "Meta WhatsApp Cloud API 服务端接口已开发；等待配置账号凭证、验证号码、订阅 Webhook 并完成真实收发验收。WhatsApp 号码与普通电话字段严格分开。"}
           {channel.channel === "email" && "保留现有业务邮件账号；发送请求在邮件适配器完成验收前会被拦截，不会误报为已发送。"}
         </div>
         <div className="mt-3 text-xs text-slate-400">
-          {channel.is_enabled ? "管理员已启用" : "发送功能未启用"}
+          {channel.channel === "whatsapp" && role === "admin" && <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => void runWhatsAppAction("verify")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {providerAction === "verify" ? "验证中…" : "验证 Meta 账号"}
+          </button>
+          <button type="button" onClick={() => void runWhatsAppAction("subscribe")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {providerAction === "subscribe" ? "订阅中…" : "订阅 Webhook"}
+          </button>
+          <button type="button" onClick={() => void runWhatsAppAction("templates/sync")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {providerAction === "templates/sync" ? "同步中…" : "同步已批准模板"}
+          </button>
+          {channel.connection_status === "connected" && !channel.is_enabled && <button type="button" onClick={() => void runWhatsAppAction("enable")} disabled={Boolean(providerAction)} className="rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
+            {providerAction === "enable" ? "启用中…" : "管理员启用发送"}
+          </button>}
+        </div>}
+        {channel.is_enabled ? "管理员已启用" : "发送功能未启用"}
           {channel.last_verified_at ? " · 最近验证：" + fmt(channel.last_verified_at) : ""}
         </div>
       </article>)}
@@ -135,10 +179,28 @@ export default function CommunicationCenter({ token, role }: Props) {
         <li>• AI 线索必须审核通过、可信度达标并由当前销售人员认领。</li>
         <li>• 已拒绝、待审核、未认领或认领过期线索禁止开发消息。</li>
         <li>• 客户消息必须验证客户归属、CRM 角色及收件人有效性。</li>
-        <li>• 黑名单检查已接入网关；退订状态和渠道政策将在官方接口接入时纳入发送前校验。</li>
+        <li>• 黑名单和 WhatsApp 授权证据、24小时服务窗口、Meta批准模板均在发送前校验。</li>
         <li>• 订单、物流、单据和财务通知需按事件配置授权规则。</li>
-        <li>• 当前网关只保存草稿或记录拦截结果，不会调用任何外部发送接口。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
+        <li>• WhatsApp 仅在 Meta 账号验证、管理员启用、客户权限及会话/模板规则全部通过后调用官方 API；其他未验收渠道仍会拦截。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
       </ul>
+    </div>
+
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="border-b border-slate-100 p-4">
+        <h3 className="font-bold">WhatsApp 入站消息</h3>
+        <p className="mt-1 text-xs text-slate-500">通过 Meta Webhook 接收；未匹配 CRM 客户的消息仅管理员可见，不会自动变成已审核销售线索。</p>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {whatsappInbox.map(message => <article key={message.id} className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold">{message.profile_name || "WhatsApp 客户"} · {message.customer_phone}</div>
+            <span className="text-xs text-slate-400">{fmt(message.provider_timestamp)}</span>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{message.body_text}</p>
+          <div className="mt-2 text-xs text-slate-400">{message.customer_id ? "已匹配 CRM 客户" : "尚未匹配 CRM 客户"} · {message.message_type}</div>
+        </article>)}
+        {!whatsappInbox.length && <div className="p-8 text-center text-sm text-slate-400">暂无入站 WhatsApp 消息。</div>}
+      </div>
     </div>
 
     <div className="rounded-xl border border-slate-200 bg-white">

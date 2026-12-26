@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceFetch, verifyCrmActor } from "@/lib/track-order/server";
+import { sendWhatsAppTemplate, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 
 export const runtime = "nodejs";
 
@@ -131,6 +132,8 @@ export async function POST(request: NextRequest) {
     let prospectLeadId: string | null = null;
     let orderId: string | null = null;
     let allowedRecipient = "";
+    let consentCustomerId: string | null = null;
+    let consentProspectId: string | null = null;
 
     if (targetKey === "customer_id") {
       const rows = await serviceFetch<Customer[]>(
@@ -142,6 +145,7 @@ export async function POST(request: NextRequest) {
       if (channel === "wecom" && !customer.wecom_contact_verified_at) return jsonError("该客户尚未由管理员核验企业微信 external_userid，不能创建企业微信消息。", 409);
       allowedRecipient = String(customer[contactKey(channel)] || "");
       customerId = customer.id;
+      consentCustomerId = customer.id;
       if (intent === "prospecting") return jsonError("已建档客户不能使用AI新线索开发用途。", 400);
     } else if (targetKey === "prospect_lead_id") {
       if (intent !== "prospecting") return jsonError("AI线索只能使用新客户开发用途。", 400);
@@ -159,6 +163,7 @@ export async function POST(request: NextRequest) {
       }
       allowedRecipient = contactFromProspect(lead.contacts, channel);
       prospectLeadId = lead.id;
+      consentProspectId = lead.id;
     } else {
       if (intent !== "order_notification") return jsonError("订单消息必须使用订单通知用途。", 400);
       const rows = await serviceFetch<Order[]>(
@@ -175,6 +180,7 @@ export async function POST(request: NextRequest) {
       if (actor.role !== "admin" && customer.owner_id !== actor.user_id) return jsonError("该订单关联客户不属于当前销售员，禁止发送消息。", 403);
       if (channel === "wecom" && !customer.wecom_contact_verified_at) return jsonError("订单客户尚未由管理员核验企业微信 external_userid，不能发送企业微信通知。", 409);
       allowedRecipient = String(customer[contactKey(channel)] || "");
+      consentCustomerId = customer.id;
       orderId = order.id;
     }
 
@@ -185,9 +191,32 @@ export async function POST(request: NextRequest) {
     }
 
     const blacklist = await findBlacklist(channel, recipient);
-    let status: "draft" | "blocked" = mode === "draft" ? "draft" : "blocked";
+    let status: "draft" | "blocked" | "sent" | "failed" = mode === "draft" ? "draft" : "blocked";
     let errorCode: string | null = null;
     let errorMessage: string | null = null;
+    let providerMessageId: string | null = null;
+    let sentAt: string | null = null;
+
+    let providerDispatch = "disabled";
+    let providerMetadata: Record<string, unknown> = {};
+    const precreatedLog: { current: { id: string; status: string } | null } = { current: null };
+    const ensureSendingAudit = async () => {
+      if (precreatedLog.current) return;
+      const rows = await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          channel, direction: "outbound", customer_id: customerId,
+          prospect_lead_id: prospectLeadId, order_id: orderId,
+          recipient: recipientInput, subject: subject || null, body_text: bodyText,
+          status: "sending", created_by: actor.user_id,
+          metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: "meta_whatsapp_cloud_api" }
+        })
+      });
+      if (!rows[0]) throw new Error("发送前无法建立消息审计记录，已取消发送。");
+      precreatedLog.current = rows[0];
+    };
+
     if (blacklist) {
       status = "blocked";
       errorCode = "RECIPIENT_BLACKLISTED";
@@ -200,13 +229,96 @@ export async function POST(request: NextRequest) {
       if (!account?.is_enabled || account.connection_status !== "connected") {
         errorCode = "CHANNEL_NOT_CONNECTED";
         errorMessage = "渠道尚未完成官方授权或管理员启用，消息未发送。";
-      } else {
+      } else if (channel !== "whatsapp") {
         errorCode = "PROVIDER_ADAPTER_NOT_RELEASED";
-        errorMessage = "发送权限网关已拦截：该渠道的官方发送适配器尚未完成上线验收，消息未发送。";
+        errorMessage = "该渠道的官方发送适配器尚未完成上线验收，消息未发送。";
+      } else {
+        const templateName = String(body.template_name || "").trim();
+        const templateLanguage = String(body.template_language || "en_US").trim();
+        const templateParameters = Array.isArray(body.template_parameters)
+          ? body.template_parameters.map(value => String(value).slice(0, 1024)).slice(0, 20)
+          : [];
+        const inboundQuery = consentCustomerId
+          ? "customer_id=eq." + encodeURIComponent(consentCustomerId)
+          : "customer_phone=eq." + encodeURIComponent(recipient);
+        const inboundRows = await serviceFetch<Array<{ provider_timestamp: string }>>(
+          "crm_whatsapp_inbox?select=provider_timestamp&" + inboundQuery + "&order=provider_timestamp.desc&limit=1"
+        );
+        const lastInboundAt = inboundRows[0]?.provider_timestamp ? new Date(inboundRows[0].provider_timestamp).getTime() : 0;
+        const withinServiceWindow = lastInboundAt > 0 && Date.now() - lastInboundAt <= 24 * 60 * 60 * 1000;
+        const requiresTemplate = Boolean(templateName) || !withinServiceWindow || intent === "prospecting";
+
+        if (requiresTemplate && !templateName) {
+          errorCode = "WHATSAPP_TEMPLATE_REQUIRED";
+          errorMessage = "当前不在客户主动发消息后的24小时服务窗口内，或属于新客户开发；必须使用Meta已批准模板。";
+        } else if (requiresTemplate) {
+          const consentFilter = consentCustomerId
+            ? "customer_id=eq." + encodeURIComponent(consentCustomerId)
+            : "prospect_lead_id=eq." + encodeURIComponent(consentProspectId || "");
+          const consents = await serviceFetch<Array<{ consent_status: string; created_at: string }>>(
+            "crm_channel_consents?select=consent_status,created_at&channel=eq.whatsapp&" + consentFilter + "&order=created_at.desc&limit=1"
+          );
+          if (consents[0]?.consent_status !== "granted") {
+            errorCode = "WHATSAPP_OPT_IN_REQUIRED";
+            errorMessage = "主动模板消息必须有可追溯的WhatsApp接收授权；当前客户/线索没有有效授权记录。";
+          } else {
+            const templates = await serviceFetch<Array<{ id: string; provider_template_name: string; language: string; variables: unknown }>>(
+              "crm_message_templates?select=id,provider_template_name,language,variables&channel=eq.whatsapp&provider_template_name=eq." +
+              encodeURIComponent(templateName) + "&language=eq." + encodeURIComponent(templateLanguage) +
+              "&approval_status=eq.approved&is_active=eq.true&limit=1"
+            );
+            const approvedTemplate = templates[0];
+            if (!approvedTemplate) {
+              errorCode = "WHATSAPP_TEMPLATE_NOT_APPROVED";
+              errorMessage = "模板未在CRM登记为启用且Meta已批准的模板，禁止发送。";
+            } else {
+              try {
+                await ensureSendingAudit();
+                const result = await sendWhatsAppTemplate(recipient, templateName, templateLanguage, templateParameters);
+                providerMessageId = result.messageId;
+                providerDispatch = "meta_whatsapp_cloud_api";
+                providerMetadata = { template_id: approvedTemplate.id, template_name: templateName, template_language: templateLanguage };
+                status = "sent";
+                sentAt = new Date().toISOString();
+              } catch (error) {
+                status = "failed";
+                errorCode = (error as { code?: string }).code || "WHATSAPP_PROVIDER_ERROR";
+                errorMessage = error instanceof Error ? error.message : "Meta WhatsApp API发送失败。";
+                providerMetadata = { provider: "meta_whatsapp_cloud_api", provider_code: (error as { providerCode?: number }).providerCode || null };
+              }
+            }
+          }
+        } else {
+          try {
+            await ensureSendingAudit();
+            const result = await sendWhatsAppText(recipient, bodyText);
+            providerMessageId = result.messageId;
+            providerDispatch = "meta_whatsapp_cloud_api";
+            status = "sent";
+            sentAt = new Date().toISOString();
+          } catch (error) {
+            status = "failed";
+            errorCode = (error as { code?: string }).code || "WHATSAPP_PROVIDER_ERROR";
+            errorMessage = error instanceof Error ? error.message : "Meta WhatsApp API发送失败。";
+            providerMetadata = { provider: "meta_whatsapp_cloud_api", provider_code: (error as { providerCode?: number }).providerCode || null };
+          }
+        }
       }
     }
 
-    const inserted = await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
+    if (precreatedLog.current) {
+      await serviceFetch("crm_message_logs?id=eq." + encodeURIComponent(precreatedLog.current.id), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          status, provider_message_id: providerMessageId, sent_at: sentAt,
+          error_code: errorCode, error_message: errorMessage,
+          metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: providerDispatch, ...providerMetadata }
+        })
+      });
+    }
+
+    const inserted = precreatedLog.current ? [] : await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
@@ -220,23 +332,28 @@ export async function POST(request: NextRequest) {
         body_text: bodyText,
         status,
         created_by: actor.user_id,
+        provider_message_id: providerMessageId,
+        sent_at: sentAt,
         error_code: errorCode,
         error_message: errorMessage,
-        metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: "disabled" }
+        metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: providerDispatch, ...providerMetadata }
       })
     });
-    const log = inserted[0];
+    const log = precreatedLog.current || inserted[0];
     if (!log) return jsonError("消息审计记录未能保存，请稍后重试。", 502);
 
     return NextResponse.json({
       ok: true,
       message_id: log.id,
+      provider_message_id: providerMessageId,
       status: log.status,
-      sent: false,
+      sent: status === "sent",
       message: status === "draft"
         ? "草稿已保存，尚未发送。"
-        : errorMessage || "发送请求已被安全网关拦截；消息未发送。"
-    }, { status: status === "draft" ? 201 : 202 });
+        : status === "sent"
+          ? "Meta已接受WhatsApp发送请求，最终送达状态以Webhook回执为准。"
+          : errorMessage || "发送请求未执行。"
+    }, { status: status === "draft" ? 201 : status === "sent" ? 200 : 202 });
   } catch (error) {
     console.error("CRM message permission gateway failed:", error);
     return jsonError(error instanceof Error ? error.message : "消息处理失败。", 500);
