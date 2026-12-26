@@ -29,7 +29,8 @@ type MessageLog = {
   prospect_lead_id: string | null;
   order_id: string | null;
 };
-type WhatsAppInboxMessage = { id: string; provider_message_id: string; customer_phone: string; profile_name: string | null; body_text: string; message_type: string; provider_timestamp: string; customer_id: string | null; received_at: string };\ntype Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
+type WhatsAppInboxMessage = { id: string; provider_message_id: string; customer_phone: string; profile_name: string | null; body_text: string; message_type: string; provider_timestamp: string; customer_id: string | null; received_at: string };
+type Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
 const channelLabels: Record<Channel["channel"], string> = {
   wecom: "企业微信 WeCom",
   whatsapp: "WhatsApp Business",
@@ -50,7 +51,8 @@ const fmt = (value: string | null) => value ? new Date(value).toLocaleString("zh
 
 export default function CommunicationCenter({ token, role }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [logs, setLogs] = useState<MessageLog[]>([]);\n  const [whatsappInbox, setWhatsappInbox] = useState<WhatsAppInboxMessage[]>([]);
+  const [logs, setLogs] = useState<MessageLog[]>([]);
+  const [whatsappInbox, setWhatsappInbox] = useState<WhatsAppInboxMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -86,7 +88,7 @@ export default function CommunicationCenter({ token, role }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [request]);
+  }, [request, token]);
 
   useEffect(() => { if (token) void load(); }, [load, token]);
 
@@ -148,7 +150,10 @@ export default function CommunicationCenter({ token, role }: Props) {
           <button type="button" onClick={() => void runWhatsAppAction("verify")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
             {providerAction === "verify" ? "验证中…" : "验证 Meta 账号"}
           </button>
-          <button type="button" onClick={() => void runWhatsAppAction("subscribe")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">\n            {providerAction === "subscribe" ? "订阅中…" : "订阅 Webhook"}\n          </button>\n          <button type="button" onClick={() => void runWhatsAppAction("templates/sync")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+          <button type="button" onClick={() => void runWhatsAppAction("subscribe")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {providerAction === "subscribe" ? "订阅中…" : "订阅 Webhook"}
+          </button>
+          <button type="button" onClick={() => void runWhatsAppAction("templates/sync")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
             {providerAction === "templates/sync" ? "同步中…" : "同步已批准模板"}
           </button>
           {channel.connection_status === "connected" && !channel.is_enabled && <button type="button" onClick={() => void runWhatsAppAction("enable")} disabled={Boolean(providerAction)} className="rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
@@ -181,7 +186,6 @@ export default function CommunicationCenter({ token, role }: Props) {
     </div>
 
     <div className="rounded-xl border border-slate-200 bg-white">
-    <div className="rounded-xl border border-slate-200 bg-white">
       <div className="border-b border-slate-100 p-4">
         <h3 className="font-bold">WhatsApp 入站消息</h3>
         <p className="mt-1 text-xs text-slate-500">通过 Meta Webhook 接收；未匹配 CRM 客户的消息仅管理员可见，不会自动变成已审核销售线索。</p>
@@ -199,6 +203,7 @@ export default function CommunicationCenter({ token, role }: Props) {
       </div>
     </div>
 
+    <div className="rounded-xl border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
         <div><h3 className="font-bold">统一消息记录</h3><p className="mt-1 text-xs text-slate-500">仅显示当前账号按 CRM 数据权限可查看的记录。</p></div>
         <select value={filter} onChange={event => setFilter(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
