@@ -44,7 +44,7 @@ const statusLabels: Record<Channel["connection_status"], string> = {
 };
 const messageStatus: Record<string, string> = {
   draft: "草稿", queued: "待发送", sending: "发送中", sent: "已发送",
-  delivered: "已送达", read: "已读", failed: "失败", blocked: "权限拦截"
+  delivered: "已送达", read: "已读", failed: "失败", blocked: "权限拦截", received: "已收到"
 };
 const fmt = (value: string | null) => value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
 
@@ -88,7 +88,7 @@ export default function CommunicationCenter({ token, role }: Props) {
 
   const visibleLogs = logs.filter(log => filter === "all" || log.channel === filter);
   const connectedCount = channels.filter(row => row.connection_status === "connected" && row.is_enabled).length;
-  const runWhatsAppAction = useCallback(async (action: "verify" | "enable" | "templates/sync") => {
+  const runWhatsAppAction = useCallback(async (action: "verify" | "enable" | "templates/sync" | "subscribe") => {
     setProviderAction(action);
     setError("");
     setNotice("");
@@ -136,7 +136,7 @@ export default function CommunicationCenter({ token, role }: Props) {
         <p className="mt-1 break-all text-xs text-slate-400">{channel.account_identifier || "尚未绑定账号标识"}</p>
         <div className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
           {channel.channel === "wecom" && "待接入企业微信自建应用及客户联系/消息 API。正式发送必须使用已核验的 external_userid，不能把客户个人 WeChat ID 当作企业微信收件人。"}
-          {channel.channel === "whatsapp" && "待接入 Meta WhatsApp Cloud API、业务号码及 Webhook。WhatsApp 号码与普通电话字段严格分开。"}
+          {channel.channel === "whatsapp" && "Meta WhatsApp Cloud API 服务端接口已开发；等待配置账号凭证、验证号码、订阅 Webhook 并完成真实收发验收。WhatsApp 号码与普通电话字段严格分开。"}
           {channel.channel === "email" && "保留现有业务邮件账号；发送请求在邮件适配器完成验收前会被拦截，不会误报为已发送。"}
         </div>
         <div className="mt-3 text-xs text-slate-400">
@@ -144,7 +144,7 @@ export default function CommunicationCenter({ token, role }: Props) {
           <button type="button" onClick={() => void runWhatsAppAction("verify")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
             {providerAction === "verify" ? "验证中…" : "验证 Meta 账号"}
           </button>
-          <button type="button" onClick={() => void runWhatsAppAction("templates/sync")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+          <button type="button" onClick={() => void runWhatsAppAction("subscribe")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">\n            {providerAction === "subscribe" ? "订阅中…" : "订阅 Webhook"}\n          </button>\n          <button type="button" onClick={() => void runWhatsAppAction("templates/sync")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
             {providerAction === "templates/sync" ? "同步中…" : "同步已批准模板"}
           </button>
           {channel.connection_status === "connected" && !channel.is_enabled && <button type="button" onClick={() => void runWhatsAppAction("enable")} disabled={Boolean(providerAction)} className="rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
