@@ -15,6 +15,7 @@ type Customer = {
   whatsapp: string | null;
   wechat: string | null;
   wecom_external_userid: string | null;
+  wecom_contact_verified_at: string | null;
 };
 
 type Prospect = {
@@ -62,7 +63,7 @@ function contactKey(channel: Channel) {
 }
 
 function contactFromProspect(contacts: Contact[] | null, channel: Channel) {
-  const keys = channel === "email" ? ["email"] : channel === "whatsapp" ? ["whatsapp"] : ["wecom_external_userid"];
+  const keys = channel === "email" ? ["email"] : channel === "whatsapp" ? ["whatsapp"] : [];
   for (const contact of contacts || []) {
     for (const key of keys) {
       const value = String(contact[key] || "").trim();
@@ -120,7 +121,9 @@ export async function POST(request: NextRequest) {
     if (!mode) return jsonError("必须明确选择保存草稿或申请发送。", 400);
     if (!["customer_followup", "prospecting", "order_notification"].includes(intent)) return jsonError("无效的消息用途。", 400);
     if (targetIds.length !== 1) return jsonError("消息必须且只能关联一个客户、AI线索或订单。", 400);
-    if (!recipientInput || bodyText.length < 1 || (channel === "email" && !subject)) return jsonError("收件人、正文及邮件主题不能为空。", 400);
+    if (!recipientInput || bodyText.length < 1 || String(body.body_text || "").length > 5000 || (channel === "email" && !subject)) return jsonError("收件人、正文及邮件主题不能为空，正文不得超过5000字符。", 400);
+    if (channel === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientInput)) return jsonError("邮箱地址格式无效。", 400);
+    if (channel === "whatsapp" && (normalizeNumber(recipientInput).length < 8 || normalizeNumber(recipientInput).length > 15)) return jsonError("WhatsApp号码必须使用国际区号格式，数字长度应为8至15位。", 400);
 
     const targetKey = targetIds[0];
     const targetId = String(body[targetKey]);
@@ -131,16 +134,18 @@ export async function POST(request: NextRequest) {
 
     if (targetKey === "customer_id") {
       const rows = await serviceFetch<Customer[]>(
-        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat,wecom_external_userid&id=eq." + encodeURIComponent(targetId) + "&limit=1"
+        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat,wecom_external_userid,wecom_contact_verified_at&id=eq." + encodeURIComponent(targetId) + "&limit=1"
       );
       const customer = rows[0];
       if (!customer) return jsonError("客户记录不存在。", 404);
       if (actor.role !== "admin" && customer.owner_id !== actor.user_id) return jsonError("只能联系当前归属自己的客户。", 403);
+      if (channel === "wecom" && !customer.wecom_contact_verified_at) return jsonError("该客户尚未由管理员核验企业微信 external_userid，不能创建企业微信消息。", 409);
       allowedRecipient = String(customer[contactKey(channel)] || "");
       customerId = customer.id;
       if (intent === "prospecting") return jsonError("已建档客户不能使用AI新线索开发用途。", 400);
     } else if (targetKey === "prospect_lead_id") {
       if (intent !== "prospecting") return jsonError("AI线索只能使用新客户开发用途。", 400);
+      if (channel === "wecom") return jsonError("AI线索必须先转为CRM客户，并由管理员绑定企业微信 external_userid 后才能使用企业微信渠道。", 409);
       const rows = await serviceFetch<Prospect[]>(
         "ai_prospect_leads?select=id,status,verification_status,qualification_score,evidence_confidence,claimed_by,claim_expires_at,contacts&id=eq." + encodeURIComponent(targetId) + "&limit=1"
       );
@@ -167,6 +172,7 @@ export async function POST(request: NextRequest) {
       );
       const customer = customers[0];
       if (!customer) return jsonError("订单关联客户不存在。", 409);
+      if (channel === "wecom" && !customer.wecom_contact_verified_at) return jsonError("订单客户尚未由管理员核验企业微信 external_userid，不能发送企业微信通知。", 409);
       allowedRecipient = String(customer[contactKey(channel)] || "");
       customerId = customer.id;
       orderId = order.id;
