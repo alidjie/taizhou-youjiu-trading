@@ -70,3 +70,10 @@ revoke all on public.crm_whatsapp_webhook_events, public.crm_whatsapp_inbox, pub
 comment on table public.crm_whatsapp_webhook_events is 'Idempotent Meta WhatsApp Cloud API webhook event ledger. Server-side service role only.';
 comment on table public.crm_whatsapp_inbox is 'Inbound WhatsApp Cloud API messages, including unmatched contacts awaiting CRM assignment. Server-side service role only.';
 comment on table public.crm_channel_consents is 'Evidence-backed WhatsApp opt-in/opt-out records. Sending requires current granted consent; server-side service role only.';
+
+-- Inbound messages use an explicit received state in the shared audit log.
+alter table public.crm_message_logs
+  drop constraint if exists crm_message_logs_status_check;
+alter table public.crm_message_logs
+  add constraint crm_message_logs_status_check
+  check (status = any (array['draft','queued','sending','sent','delivered','read','failed','blocked','received']));
