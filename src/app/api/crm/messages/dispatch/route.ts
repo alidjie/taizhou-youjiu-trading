@@ -196,8 +196,26 @@ export async function POST(request: NextRequest) {
     let errorMessage: string | null = null;
     let providerMessageId: string | null = null;
     let sentAt: string | null = null;
+
     let providerDispatch = "disabled";
     let providerMetadata: Record<string, unknown> = {};
+    let precreatedLog: { id: string; status: string } | null = null;
+    const ensureSendingAudit = async () => {
+      if (precreatedLog) return;
+      const rows = await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          channel, direction: "outbound", customer_id: customerId,
+          prospect_lead_id: prospectLeadId, order_id: orderId,
+          recipient: recipientInput, subject: subject || null, body_text: bodyText,
+          status: "sending", created_by: actor.user_id,
+          metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: "meta_whatsapp_cloud_api" }
+        })
+      });
+      if (!rows[0]) throw new Error("发送前无法建立消息审计记录，已取消发送。");
+      precreatedLog = rows[0];
+    };
 
     if (blacklist) {
       status = "blocked";
@@ -255,6 +273,7 @@ export async function POST(request: NextRequest) {
               errorMessage = "模板未在CRM登记为启用且Meta已批准的模板，禁止发送。";
             } else {
               try {
+                await ensureSendingAudit();
                 const result = await sendWhatsAppTemplate(recipient, templateName, templateLanguage, templateParameters);
                 providerMessageId = result.messageId;
                 providerDispatch = "meta_whatsapp_cloud_api";
@@ -271,6 +290,7 @@ export async function POST(request: NextRequest) {
           }
         } else {
           try {
+            await ensureSendingAudit();
             const result = await sendWhatsAppText(recipient, bodyText);
             providerMessageId = result.messageId;
             providerDispatch = "meta_whatsapp_cloud_api";
@@ -286,7 +306,19 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const inserted = await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
+    if (precreatedLog) {
+      await serviceFetch("crm_message_logs?id=eq." + encodeURIComponent(precreatedLog.id), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          status, provider_message_id: providerMessageId, sent_at: sentAt,
+          error_code: errorCode, error_message: errorMessage,
+          metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: providerDispatch, ...providerMetadata }
+        })
+      });
+    }
+
+    const inserted = precreatedLog ? [] : await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
@@ -307,7 +339,7 @@ export async function POST(request: NextRequest) {
         metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: providerDispatch, ...providerMetadata }
       })
     });
-    const log = inserted[0];
+    const log = precreatedLog || inserted[0];
     if (!log) return jsonError("消息审计记录未能保存，请稍后重试。", 502);
 
     return NextResponse.json({
