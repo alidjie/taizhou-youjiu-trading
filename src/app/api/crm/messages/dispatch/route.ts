@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
       if (!order) return jsonError("订单记录不存在。", 404);
       if (actor.role !== "admin" && order.owner_id !== actor.user_id) return jsonError("只能发送自己负责订单的客户通知。", 403);
       const customers = await serviceFetch<Customer[]>(
-        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat,wecom_external_userid&id=eq." + encodeURIComponent(order.customer_id) + "&limit=1"
+        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat,wecom_external_userid,wecom_contact_verified_at&id=eq." + encodeURIComponent(order.customer_id) + "&limit=1"
       );
       const customer = customers[0];
       if (!customer) return jsonError("订单关联客户不存在。", 409);
