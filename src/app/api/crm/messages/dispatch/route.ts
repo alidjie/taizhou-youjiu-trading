@@ -1,0 +1,237 @@
+import { NextRequest, NextResponse } from "next/server";
+import { serviceFetch, verifyCrmActor } from "@/lib/track-order/server";
+
+export const runtime = "nodejs";
+
+type Channel = "wecom" | "whatsapp" | "email";
+type Target = "customer_id" | "prospect_lead_id" | "order_id";
+type Contact = Record<string, unknown>;
+
+type Customer = {
+  id: string;
+  owner_id: string | null;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  wechat: string | null;
+};
+
+type Prospect = {
+  id: string;
+  status: string;
+  verification_status: string;
+  qualification_score: number;
+  evidence_confidence: string;
+  claimed_by: string | null;
+  claim_expires_at: string | null;
+  contacts: Contact[] | null;
+};
+
+type Order = { id: string; owner_id: string | null; customer_id: string };
+
+type ChannelAccount = {
+  channel: Channel;
+  connection_status: string;
+  is_enabled: boolean;
+};
+
+type BlacklistEntry = {
+  id: string;
+  entry_type: string;
+  normalized_value: string;
+  is_permanent: boolean;
+  expires_at: string | null;
+};
+
+const jsonError = (message: string, status: number) =>
+  NextResponse.json({ ok: false, error: message }, { status });
+
+function normalizeNumber(value: string) {
+  return value.replace(/\\D/g, "");
+}
+
+function normalizeRecipient(channel: Channel, value: string) {
+  if (channel === "email") return value.trim().toLowerCase();
+  if (channel === "whatsapp") return normalizeNumber(value);
+  return value.trim();
+}
+
+function contactKey(channel: Channel) {
+  return channel === "email" ? "email" : channel === "whatsapp" ? "whatsapp" : "wechat";
+}
+
+function contactFromProspect(contacts: Contact[] | null, channel: Channel) {
+  const keys = channel === "email" ? ["email"] : channel === "whatsapp" ? ["whatsapp", "phone"] : ["wechat", "wechat_id"];
+  for (const contact of contacts || []) {
+    for (const key of keys) {
+      const value = String(contact[key] || "").trim();
+      if (value) return value;
+    }
+  }
+  return "";
+}
+
+async function findBlacklist(channel: Channel, recipient: string): Promise<BlacklistEntry | null> {
+  const now = Date.now();
+  const candidates: Array<{ type: string; value: string }> = [];
+  if (channel === "email") {
+    const email = recipient.toLowerCase();
+    candidates.push({ type: "email", value: email });
+    const domain = email.split("@").pop() || "";
+    if (domain) candidates.push({ type: "domain", value: domain });
+  } else if (channel === "whatsapp") {
+    candidates.push({ type: "phone", value: normalizeNumber(recipient) });
+  }
+
+  for (const candidate of candidates) {
+    if (!candidate.value) continue;
+    const rows = await serviceFetch<BlacklistEntry[]>(
+      "crm_inquiry_blacklist?select=id,entry_type,normalized_value,is_permanent,expires_at" +
+      "&is_active=eq.true&entry_type=eq." + encodeURIComponent(candidate.type) +
+      "&normalized_value=eq." + encodeURIComponent(candidate.value) + "&limit=1"
+    );
+    const entry = rows[0];
+    if (entry && (entry.is_permanent || !entry.expires_at || new Date(entry.expires_at).getTime() > now)) return entry;
+  }
+  return null;
+}
+
+export async function POST(request: NextRequest) {
+  let actor: Awaited<ReturnType<typeof verifyCrmActor>>;
+  try {
+    actor = await verifyCrmActor(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unauthorized";
+    return jsonError(message === "Forbidden" ? "当前账号没有消息发送权限。" : "登录状态无效或已过期。", message === "Forbidden" ? 403 : 401);
+  }
+
+  try {
+    const body = await request.json() as Record<string, unknown>;
+    const channel = String(body.channel || "") as Channel;
+    const mode = body.mode === "send" ? "send" : body.mode === "draft" ? "draft" : "";
+    const intent = String(body.intent || "customer_followup");
+    const recipientInput = String(body.recipient || "").trim();
+    const subject = String(body.subject || "").trim().slice(0, 180);
+    const bodyText = String(body.body_text || "").trim().slice(0, 5000);
+    const targetIds = (["customer_id", "prospect_lead_id", "order_id"] as Target[])
+      .filter((key) => typeof body[key] === "string" && String(body[key]).trim());
+    if (!["wecom", "whatsapp", "email"].includes(channel)) return jsonError("不支持的消息渠道。", 400);
+    if (!mode) return jsonError("必须明确选择保存草稿或申请发送。", 400);
+    if (!["customer_followup", "prospecting", "order_notification"].includes(intent)) return jsonError("无效的消息用途。", 400);
+    if (targetIds.length !== 1) return jsonError("消息必须且只能关联一个客户、AI线索或订单。", 400);
+    if (!recipientInput || bodyText.length < 1 || (channel === "email" && !subject)) return jsonError("收件人、正文及邮件主题不能为空。", 400);
+
+    const targetKey = targetIds[0];
+    const targetId = String(body[targetKey]);
+    let customerId: string | null = null;
+    let prospectLeadId: string | null = null;
+    let orderId: string | null = null;
+    let allowedRecipient = "";
+
+    if (targetKey === "customer_id") {
+      const rows = await serviceFetch<Customer[]>(
+        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat&id=eq." + encodeURIComponent(targetId) + "&limit=1"
+      );
+      const customer = rows[0];
+      if (!customer) return jsonError("客户记录不存在。", 404);
+      if (actor.role !== "admin" && customer.owner_id !== actor.user_id) return jsonError("只能联系当前归属自己的客户。", 403);
+      allowedRecipient = String(customer[contactKey(channel)] || "");
+      customerId = customer.id;
+      if (intent === "prospecting") return jsonError("已建档客户不能使用AI新线索开发用途。", 400);
+    } else if (targetKey === "prospect_lead_id") {
+      if (intent !== "prospecting") return jsonError("AI线索只能使用新客户开发用途。", 400);
+      const rows = await serviceFetch<Prospect[]>(
+        "ai_prospect_leads?select=id,status,verification_status,qualification_score,evidence_confidence,claimed_by,claim_expires_at,contacts&id=eq." + encodeURIComponent(targetId) + "&limit=1"
+      );
+      const lead = rows[0];
+      if (!lead) return jsonError("AI线索不存在。", 404);
+      const claimActive = !lead.claim_expires_at || new Date(lead.claim_expires_at).getTime() > Date.now();
+      if (lead.status !== "claimed" || lead.verification_status !== "approved" ||
+          lead.qualification_score < 50 || !["high", "medium"].includes(lead.evidence_confidence) ||
+          lead.claimed_by !== actor.user_id || !claimActive) {
+        return jsonError("该线索未通过管理员审核、资质评分不足、未由当前销售员认领或认领已过期，禁止发送开发消息。", 403);
+      }
+      allowedRecipient = contactFromProspect(lead.contacts, channel);
+      prospectLeadId = lead.id;
+    } else {
+      if (intent !== "order_notification") return jsonError("订单消息必须使用订单通知用途。", 400);
+      const rows = await serviceFetch<Order[]>(
+        "crm_orders?select=id,owner_id,customer_id&id=eq." + encodeURIComponent(targetId) + "&limit=1"
+      );
+      const order = rows[0];
+      if (!order) return jsonError("订单记录不存在。", 404);
+      if (actor.role !== "admin" && order.owner_id !== actor.user_id) return jsonError("只能发送自己负责订单的客户通知。", 403);
+      const customers = await serviceFetch<Customer[]>(
+        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat&id=eq." + encodeURIComponent(order.customer_id) + "&limit=1"
+      );
+      const customer = customers[0];
+      if (!customer) return jsonError("订单关联客户不存在。", 409);
+      allowedRecipient = String(customer[contactKey(channel)] || "");
+      customerId = customer.id;
+      orderId = order.id;
+    }
+
+    const recipient = normalizeRecipient(channel, recipientInput);
+    const expectedRecipient = normalizeRecipient(channel, allowedRecipient);
+    if (!expectedRecipient || recipient !== expectedRecipient) {
+      return jsonError("收件人必须与该客户/线索在CRM中保存的对应渠道联系方式一致。", 403);
+    }
+
+    const blacklist = await findBlacklist(channel, recipient);
+    let status: "draft" | "blocked" = mode === "draft" ? "draft" : "blocked";
+    let errorCode: string | null = null;
+    let errorMessage: string | null = null;
+    if (blacklist) {
+      status = "blocked";
+      errorCode = "RECIPIENT_BLACKLISTED";
+      errorMessage = "收件人或邮箱域名已在CRM黑名单中，禁止联系。";
+    } else if (mode === "send") {
+      const accounts = await serviceFetch<ChannelAccount[]>(
+        "crm_channel_accounts?select=channel,connection_status,is_enabled&channel=eq." + encodeURIComponent(channel) + "&limit=1"
+      );
+      const account = accounts[0];
+      if (!account?.is_enabled || account.connection_status !== "connected") {
+        errorCode = "CHANNEL_NOT_CONNECTED";
+        errorMessage = "渠道尚未完成官方授权或管理员启用，消息未发送。";
+      } else {
+        errorCode = "PROVIDER_ADAPTER_NOT_RELEASED";
+        errorMessage = "发送权限网关已拦截：该渠道的官方发送适配器尚未完成上线验收，消息未发送。";
+      }
+    }
+
+    const inserted = await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        channel,
+        direction: "outbound",
+        customer_id: customerId,
+        prospect_lead_id: prospectLeadId,
+        order_id: orderId,
+        recipient: recipientInput,
+        subject: subject || null,
+        body_text: bodyText,
+        status,
+        created_by: actor.user_id,
+        error_code: errorCode,
+        error_message: errorMessage,
+        metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: "disabled" }
+      })
+    });
+    const log = inserted[0];
+    if (!log) return jsonError("消息审计记录未能保存，请稍后重试。", 502);
+
+    return NextResponse.json({
+      ok: true,
+      message_id: log.id,
+      status: log.status,
+      sent: false,
+      message: status === "draft"
+        ? "草稿已保存，尚未发送。"
+        : errorMessage || "发送请求已被安全网关拦截；消息未发送。"
+    }, { status: status === "draft" ? 201 : 202 });
+  } catch (error) {
+    console.error("CRM message permission gateway failed:", error);
+    return jsonError(error instanceof Error ? error.message : "消息处理失败。", 500);
+  }
+}
