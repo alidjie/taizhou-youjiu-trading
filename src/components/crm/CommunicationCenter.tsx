@@ -91,7 +91,7 @@ export default function CommunicationCenter({ token, role }: Props) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-xl font-black">多渠道消息中心</h2>
-        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。当前阶段仅建立安全底座，不会触发真实外发。</p>
+        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。服务端权限网关已建立；当前仍关闭真实外发，发送请求只会被拦截并写入审计。</p>
       </div>
       <button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50">
         {loading ? "刷新中…" : "刷新"}
@@ -111,9 +111,9 @@ export default function CommunicationCenter({ token, role }: Props) {
         <p className="mt-3 text-sm text-slate-600">{channel.account_label}</p>
         <p className="mt-1 break-all text-xs text-slate-400">{channel.account_identifier || "尚未绑定账号标识"}</p>
         <div className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
-          {channel.channel === "wecom" && "待接入企业微信自建应用及客户联系/消息 API。"}
-          {channel.channel === "whatsapp" && "待接入 Meta WhatsApp Cloud API、业务号码及 Webhook。"}
-          {channel.channel === "email" && "保留现有邮件客户端草稿流程；当前不把草稿误报为已发送。"}
+          {channel.channel === "wecom" && "待接入企业微信自建应用及客户联系/消息 API。正式发送必须使用已核验的 external_userid，不能把客户个人 WeChat ID 当作企业微信收件人。"}
+          {channel.channel === "whatsapp" && "待接入 Meta WhatsApp Cloud API、业务号码及 Webhook。WhatsApp 号码与普通电话字段严格分开。"}
+          {channel.channel === "email" && "保留现有业务邮件账号；发送请求在邮件适配器完成验收前会被拦截，不会误报为已发送。"}
         </div>
         <div className="mt-3 text-xs text-slate-400">
           {channel.is_enabled ? "管理员已启用" : "发送功能未启用"}
@@ -129,7 +129,7 @@ export default function CommunicationCenter({ token, role }: Props) {
           <h3 className="font-bold">消息发送权限状态</h3>
           <p className="mt-1 text-sm text-slate-500">已连接且经管理员启用的渠道数：{connectedCount} / 3</p>
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">第一阶段：只读审计</span>
+        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">第二阶段：权限网关；真实发送关闭</span>
       </div>
       <ul className="mt-3 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
         <li>• AI 线索必须审核通过、可信度达标并由当前销售人员认领。</li>
@@ -137,7 +137,7 @@ export default function CommunicationCenter({ token, role }: Props) {
         <li>• 客户消息必须验证客户归属、CRM 角色及收件人有效性。</li>
         <li>• 黑名单、退订和渠道政策限制优先于发送任务。</li>
         <li>• 订单、物流、单据和财务通知需按事件配置授权规则。</li>
-        <li>• 所有发送结果必须由服务端回执确认并写入审计记录。</li>
+        <li>• 当前网关只保存草稿或记录拦截结果，不会调用任何外部发送接口。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
       </ul>
     </div>
 
