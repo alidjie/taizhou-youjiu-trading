@@ -48,12 +48,16 @@ function extractText(message: Record<string, unknown> & { text?: { body?: string
 }
 
 async function recordEvent(eventKey: string, eventType: string, providerMessageId: string | null, payload: unknown) {
-  const inserted = await serviceFetch<Array<{ id: string }>>("crm_whatsapp_webhook_events?on_conflict=event_key", {
+  const inserted = await serviceFetch<Array<{ id: string; processing_status: string }>>("crm_whatsapp_webhook_events?on_conflict=event_key", {
     method: "POST",
     headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
     body: JSON.stringify({ event_key: eventKey, event_type: eventType, provider_message_id: providerMessageId, payload, processing_status: "received" })
   });
-  return inserted.length > 0;
+  if (inserted[0]) return { id: inserted[0].id, shouldProcess: true };
+  const existing = await serviceFetch<Array<{ id: string; processing_status: string }>>(
+    "crm_whatsapp_webhook_events?select=id,processing_status&event_key=eq." + encodeURIComponent(eventKey) + "&limit=1"
+  );
+  return { id: existing[0]?.id || "", shouldProcess: Boolean(existing[0] && existing[0].processing_status !== "processed") };
 }
 
 async function matchCustomer(phone: string) {
@@ -107,7 +111,8 @@ export async function POST(request: NextRequest) {
           const from = String(message.from || "");
           if (!wamid || !from || !phoneNumberId) continue;
           const eventKey = "message:" + wamid;
-          if (!(await recordEvent(eventKey, "inbound_message", wamid, message))) continue;
+          const event = await recordEvent(eventKey, "inbound_message", wamid, message);
+          if (!event.shouldProcess) continue;
 
           const contact = (value.contacts || []).find(item => normalizePhone(String(item.wa_id || "")) === normalizePhone(from));
           const customerId = await matchCustomer(from);
@@ -151,10 +156,10 @@ export async function POST(request: NextRequest) {
               })
             });
           }
-          await serviceFetch("crm_whatsapp_webhook_events?id=eq." + encodeURIComponent((await serviceFetch<Array<{id:string}>>("crm_whatsapp_webhook_events?select=id&event_key=eq." + encodeURIComponent(eventKey) + "&limit=1"))[0]?.id || ""), {
+          if (event.id) await serviceFetch("crm_whatsapp_webhook_events?id=eq." + encodeURIComponent(event.id), {
             method: "PATCH",
             headers: { Prefer: "return=minimal" },
-            body: JSON.stringify({ processing_status: "processed", processed_at: new Date().toISOString() })
+            body: JSON.stringify({ processing_status: "processed", processed_at: new Date().toISOString(), processing_error: null })
           });
         }
 
@@ -164,7 +169,8 @@ export async function POST(request: NextRequest) {
           const timestamp = String(status.timestamp || "");
           if (!wamid || !state) continue;
           const eventKey = "status:" + wamid + ":" + state + ":" + timestamp;
-          if (!(await recordEvent(eventKey, "message_status", wamid, status))) continue;
+          const event = await recordEvent(eventKey, "message_status", wamid, status);
+          if (!event.shouldProcess) continue;
           const normalizedStatus = ["sent", "delivered", "read", "failed"].includes(state) ? state : null;
           if (normalizedStatus) {
             await serviceFetch("crm_message_logs?provider_message_id=eq." + encodeURIComponent(wamid), {
@@ -183,8 +189,7 @@ export async function POST(request: NextRequest) {
               body: JSON.stringify({ delivery_status: normalizedStatus })
             });
           }
-          const eventRows = await serviceFetch<Array<{id:string}>>("crm_whatsapp_webhook_events?select=id&event_key=eq." + encodeURIComponent(eventKey) + "&limit=1");
-          if (eventRows[0]) await serviceFetch("crm_whatsapp_webhook_events?id=eq." + encodeURIComponent(eventRows[0].id), {
+          if (event.id) await serviceFetch("crm_whatsapp_webhook_events?id=eq." + encodeURIComponent(event.id), {
             method: "PATCH",
             headers: { Prefer: "return=minimal" },
             body: JSON.stringify({ processing_status: "processed", processed_at: new Date().toISOString() })
