@@ -53,6 +53,8 @@ export default function CommunicationCenter({ token, role }: Props) {
   const [logs, setLogs] = useState<MessageLog[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [providerAction, setProviderAction] = useState("");
   const [filter, setFilter] = useState("all");
 
   const request = useCallback(async <T,>(path: string): Promise<T> => {
@@ -86,6 +88,27 @@ export default function CommunicationCenter({ token, role }: Props) {
 
   const visibleLogs = logs.filter(log => filter === "all" || log.channel === filter);
   const connectedCount = channels.filter(row => row.connection_status === "connected" && row.is_enabled).length;
+  const runWhatsAppAction = useCallback(async (action: "verify" | "enable" | "templates/sync") => {
+    setProviderAction(action);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/crm/whatsapp/" + action, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: "{}"
+      });
+      const result = await response.json() as { ok?: boolean; message?: string; error?: string; total?: number; approved?: number };
+      if (!response.ok || !result.ok) throw new Error(result.error || "WhatsApp操作失败。");
+      setNotice(result.message || `已同步 ${result.total || 0} 个模板，其中 ${result.approved || 0} 个已获Meta批准。`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "WhatsApp操作失败。");
+    } finally {
+      setProviderAction("");
+    }
+  }, [load, token]);
+
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -99,6 +122,7 @@ export default function CommunicationCenter({ token, role }: Props) {
     </div>
 
     {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+    {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
 
     <div className="grid gap-3 md:grid-cols-3">
       {channels.map(channel => <article key={channel.channel} className="rounded-xl border border-slate-200 bg-white p-4">
@@ -116,7 +140,18 @@ export default function CommunicationCenter({ token, role }: Props) {
           {channel.channel === "email" && "保留现有业务邮件账号；发送请求在邮件适配器完成验收前会被拦截，不会误报为已发送。"}
         </div>
         <div className="mt-3 text-xs text-slate-400">
-          {channel.is_enabled ? "管理员已启用" : "发送功能未启用"}
+          {channel.channel === "whatsapp" && role === "admin" && <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => void runWhatsAppAction("verify")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {providerAction === "verify" ? "验证中…" : "验证 Meta 账号"}
+          </button>
+          <button type="button" onClick={() => void runWhatsAppAction("templates/sync")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+            {providerAction === "templates/sync" ? "同步中…" : "同步已批准模板"}
+          </button>
+          {channel.connection_status === "connected" && !channel.is_enabled && <button type="button" onClick={() => void runWhatsAppAction("enable")} disabled={Boolean(providerAction)} className="rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
+            {providerAction === "enable" ? "启用中…" : "管理员启用发送"}
+          </button>}
+        </div>}
+        {channel.is_enabled ? "管理员已启用" : "发送功能未启用"}
           {channel.last_verified_at ? " · 最近验证：" + fmt(channel.last_verified_at) : ""}
         </div>
       </article>)}
