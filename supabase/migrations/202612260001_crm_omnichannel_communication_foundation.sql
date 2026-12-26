@@ -69,7 +69,7 @@ create table if not exists public.crm_message_logs (
   created_at timestamptz not null default now(),
   sent_at timestamptz,
   constraint crm_message_logs_one_recipient_target check (
-    num_nonnulls(customer_id,prospect_lead_id,order_id) >= 1
+    num_nonnulls(customer_id,prospect_lead_id,order_id) = 1
   )
 );
 
@@ -141,7 +141,9 @@ create policy "CRM users read permitted message logs"
 revoke all on public.crm_message_logs from anon, authenticated;
 grant select on public.crm_message_logs to authenticated;
 grant select on public.crm_channel_accounts, public.crm_message_templates to authenticated;
-grant insert, update, delete on public.crm_channel_accounts, public.crm_message_templates to authenticated;
+-- Channel connection state is changed only by trusted OAuth/webhook/server-side handlers.
+revoke insert, update, delete on public.crm_channel_accounts from anon, authenticated;
+grant insert, update, delete on public.crm_message_templates to authenticated;
 
 comment on table public.crm_channel_accounts is 'Public connection metadata only. Never store provider access tokens, app secrets, private keys, or webhook secrets here.';
 comment on table public.crm_message_logs is 'Append-oriented omnichannel audit log. Authenticated CRM users are read-only; trusted server dispatch owns writes.';
