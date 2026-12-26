@@ -77,3 +77,7 @@ alter table public.crm_message_logs
 alter table public.crm_message_logs
   add constraint crm_message_logs_status_check
   check (status = any (array['draft','queued','sending','sent','delivered','read','failed','blocked','received']));
+
+create unique index if not exists crm_message_logs_provider_message_id_uidx
+  on public.crm_message_logs(provider_message_id)
+  where provider_message_id is not null;
