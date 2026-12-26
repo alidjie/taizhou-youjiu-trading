@@ -120,7 +120,7 @@ export default function CommunicationCenter({ token, role }: Props) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-xl font-black">多渠道消息中心</h2>
-        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。服务端权限网关已建立；当前仍关闭真实外发，发送请求只会被拦截并写入审计。</p>
+        <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。WhatsApp Cloud API 服务端已接入；只有完成 Meta 账号验证并经管理员启用后才允许真实发送。</p>
       </div>
       <button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50">
         {loading ? "刷新中…" : "刷新"}
@@ -179,9 +179,9 @@ export default function CommunicationCenter({ token, role }: Props) {
         <li>• AI 线索必须审核通过、可信度达标并由当前销售人员认领。</li>
         <li>• 已拒绝、待审核、未认领或认领过期线索禁止开发消息。</li>
         <li>• 客户消息必须验证客户归属、CRM 角色及收件人有效性。</li>
-        <li>• 黑名单检查已接入网关；退订状态和渠道政策将在官方接口接入时纳入发送前校验。</li>
+        <li>• 黑名单和 WhatsApp 授权证据、24小时服务窗口、Meta批准模板均在发送前校验。</li>
         <li>• 订单、物流、单据和财务通知需按事件配置授权规则。</li>
-        <li>• 当前网关只保存草稿或记录拦截结果，不会调用任何外部发送接口。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
+        <li>• WhatsApp 仅在 Meta 账号验证、管理员启用、客户权限及会话/模板规则全部通过后调用官方 API；其他未验收渠道仍会拦截。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
       </ul>
     </div>
 
