@@ -179,8 +179,7 @@ export async function POST(request: NextRequest) {
               body: JSON.stringify({
                 status: normalizedStatus,
                 error_code: status.errors?.[0]?.code ? String(status.errors[0].code) : null,
-                error_message: status.errors?.[0]?.message || status.errors?.[0]?.title || null,
-                metadata: { provider: "meta_whatsapp_cloud_api", provider_status: state, provider_timestamp: timestamp }
+                error_message: status.errors?.[0]?.message || status.errors?.[0]?.title || null
               })
             });
             await serviceFetch("crm_whatsapp_inbox?provider_message_id=eq." + encodeURIComponent(wamid), {
