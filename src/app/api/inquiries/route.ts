@@ -176,8 +176,15 @@ export async function POST(request: NextRequest) {
     const productCategory = String(body.product_category || "").slice(0, 80);
     const productName = String(body.product_name || "").slice(0, 200);
     const quantity = String(body.quantity || "").slice(0, 100);
-    const phoneRaw = String(body.whatsapp || "").trim();
-    const normalizedPhone = phoneRaw ? (phoneRaw.startsWith("+") ? "+" : "") + phoneRaw.replace(/[^0-9]/g, "") : "";
+    const phoneRaw = String(body.phone || "").trim();
+    const whatsappRaw = String(body.whatsapp || "").trim();
+    const normalizeContactNumber = (value: string) => value ? (value.startsWith("+") ? "+" : "") + value.replace(/[^0-9]/g, "") : "";
+    const normalizedPhone = normalizeContactNumber(phoneRaw);
+    const normalizedWhatsapp = normalizeContactNumber(whatsappRaw);
+    const wechat = String(body.wechat || "").trim().slice(0, 100);
+    const preferredContactMethod = String(body.preferred_contact_method || "email").trim().toLowerCase();
+    if (!["email", "whatsapp", "wechat", "phone"].includes(preferredContactMethod)) return NextResponse.json({ error: "Invalid preferred contact method" }, { status: 400 });
+    if ((preferredContactMethod === "whatsapp" && !normalizedWhatsapp) || (preferredContactMethod === "wechat" && !wechat) || (preferredContactMethod === "phone" && !normalizedPhone)) return NextResponse.json({ error: "Please provide the contact detail for your preferred contact method" }, { status: 400 });
     const emailDomain = email.includes("@") ? email.split("@").pop()!.toLowerCase() : "";
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceKey) {
@@ -188,6 +195,7 @@ export async function POST(request: NextRequest) {
     const blacklistChecks: Array<{ type: "email" | "phone" | "domain"; value: string }> = [
       { type: "email", value: email },
       ...(normalizedPhone.length >= 7 ? [{ type: "phone" as const, value: normalizedPhone }] : []),
+      ...(normalizedWhatsapp.length >= 7 && normalizedWhatsapp !== normalizedPhone ? [{ type: "phone" as const, value: normalizedWhatsapp }] : []),
       ...(emailDomain ? [{ type: "domain" as const, value: emailDomain }] : [])
     ];
     let blacklistMatch: { id: string; entry_type: string; normalized_value: string } | null = null;
@@ -229,7 +237,10 @@ export async function POST(request: NextRequest) {
 
     const enquiry = {
       name, email, company, country,
-      whatsapp: String(body.whatsapp || "").slice(0, 100),
+      phone: phoneRaw.slice(0, 100),
+      whatsapp: whatsappRaw.slice(0, 100),
+      wechat,
+      preferred_contact_method: preferredContactMethod,
       product_category: productCategory, product_name: productName, quantity,
       message, source_path: request.headers.get("referer") || null,
       ai_review_status: aiReviewStatus, ai_risk_score: review.risk_score,
@@ -279,7 +290,7 @@ export async function POST(request: NextRequest) {
     const emailText = [
       "A new business enquiry has been submitted on the YOUJIU website.", "",
       "Name: " + name, "Email: " + email, "Company: " + (company || "Not provided"),
-      "Country: " + country, "WhatsApp / Phone: " + (enquiry.whatsapp || "Not provided"),
+      "Country: " + country, "Phone: " + (enquiry.phone || "Not provided"), "WhatsApp: " + (enquiry.whatsapp || "Not provided"), "WeChat: " + (enquiry.wechat || "Not provided"), "Preferred contact method: " + enquiry.preferred_contact_method,
       "Product category: " + (productCategory || "Not specified"),
       "Model / product: " + (productName || "Not specified"),
       "Estimated quantity: " + (quantity || "Not specified"), "", "Requirements:", message,
