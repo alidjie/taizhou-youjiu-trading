@@ -172,9 +172,9 @@ export async function POST(request: NextRequest) {
       );
       const customer = customers[0];
       if (!customer) return jsonError("订单关联客户不存在。", 409);
+      if (actor.role !== "admin" && customer.owner_id !== actor.user_id) return jsonError("该订单关联客户不属于当前销售员，禁止发送消息。", 403);
       if (channel === "wecom" && !customer.wecom_contact_verified_at) return jsonError("订单客户尚未由管理员核验企业微信 external_userid，不能发送企业微信通知。", 409);
       allowedRecipient = String(customer[contactKey(channel)] || "");
-      customerId = customer.id;
       orderId = order.id;
     }
 
