@@ -84,3 +84,23 @@ export async function getWhatsAppProviderStatus() {
   if (!response.ok || !result.id) throw new Error(result.error?.message || "Unable to verify WhatsApp phone number with Meta.");
   return result;
 }
+
+export async function listWhatsAppTemplates() {
+  const { accessToken, version } = config();
+  const businessAccountId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID;
+  if (!businessAccountId) throw new Error("Missing WHATSAPP_BUSINESS_ACCOUNT_ID.");
+  const url = new URL(`https://graph.facebook.com/${version}/${businessAccountId}/message_templates`);
+  url.searchParams.set("fields", "id,name,language,status,category,components,quality_score");
+  url.searchParams.set("limit", "100");
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json().catch(() => ({})) as {
+    data?: Array<{ id: string; name: string; language: string; status: string; category?: string; components?: unknown[]; quality_score?: unknown }>;
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.data) throw new Error(result.error?.message || "Unable to retrieve WhatsApp message templates.");
+  return result.data;
+}
