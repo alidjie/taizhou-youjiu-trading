@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
     if (!["customer_followup", "prospecting", "order_notification"].includes(intent)) return jsonError("无效的消息用途。", 400);
     if (targetIds.length !== 1) return jsonError("消息必须且只能关联一个客户、AI线索或订单。", 400);
     if (!recipientInput || bodyText.length < 1 || String(body.body_text || "").length > 5000 || (channel === "email" && !subject)) return jsonError("收件人、正文及邮件主题不能为空，正文不得超过5000字符。", 400);
-    if (channel === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientInput)) return jsonError("邮箱地址格式无效。", 400);
+    if (channel === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientInput)) return jsonError("邮箱地址格式无效。", 400);
     if (channel === "whatsapp" && (normalizeNumber(recipientInput).length < 8 || normalizeNumber(recipientInput).length > 15)) return jsonError("WhatsApp号码必须使用国际区号格式，数字长度应为8至15位。", 400);
 
     const targetKey = targetIds[0];
