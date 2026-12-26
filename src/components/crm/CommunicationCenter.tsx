@@ -29,7 +29,7 @@ type MessageLog = {
   prospect_lead_id: string | null;
   order_id: string | null;
 };
-type Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
+type WhatsAppInboxMessage = { id: string; provider_message_id: string; customer_phone: string; profile_name: string | null; body_text: string; message_type: string; provider_timestamp: string; customer_id: string | null; received_at: string };\ntype Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
 const channelLabels: Record<Channel["channel"], string> = {
   wecom: "企业微信 WeCom",
   whatsapp: "WhatsApp Business",
@@ -50,7 +50,7 @@ const fmt = (value: string | null) => value ? new Date(value).toLocaleString("zh
 
 export default function CommunicationCenter({ token, role }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [logs, setLogs] = useState<MessageLog[]>([]);
+  const [logs, setLogs] = useState<MessageLog[]>([]);\n  const [whatsappInbox, setWhatsappInbox] = useState<WhatsAppInboxMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -75,8 +75,12 @@ export default function CommunicationCenter({ token, role }: Props) {
         request<Channel[]>("crm_channel_accounts?select=*&order=channel.asc"),
         request<MessageLog[]>("crm_message_logs?select=id,channel,direction,recipient,subject,body_text,status,created_at,sent_at,customer_id,prospect_lead_id,order_id&order=created_at.desc&limit=100")
       ]);
+      const inboxResponse = await fetch("/api/crm/whatsapp/inbox", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      const inboxResult = await inboxResponse.json() as { ok?: boolean; messages?: WhatsAppInboxMessage[] };
+      if (!inboxResponse.ok || !inboxResult.ok) throw new Error("读取WhatsApp收件箱失败");
       setChannels(accountRows);
       setLogs(logRows);
+      setWhatsappInbox(inboxResult.messages || []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "消息中心加载失败");
     } finally {
@@ -177,6 +181,24 @@ export default function CommunicationCenter({ token, role }: Props) {
     </div>
 
     <div className="rounded-xl border border-slate-200 bg-white">
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="border-b border-slate-100 p-4">
+        <h3 className="font-bold">WhatsApp 入站消息</h3>
+        <p className="mt-1 text-xs text-slate-500">通过 Meta Webhook 接收；未匹配 CRM 客户的消息仅管理员可见，不会自动变成已审核销售线索。</p>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {whatsappInbox.map(message => <article key={message.id} className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold">{message.profile_name || "WhatsApp 客户"} · {message.customer_phone}</div>
+            <span className="text-xs text-slate-400">{fmt(message.provider_timestamp)}</span>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{message.body_text}</p>
+          <div className="mt-2 text-xs text-slate-400">{message.customer_id ? "已匹配 CRM 客户" : "尚未匹配 CRM 客户"} · {message.message_type}</div>
+        </article>)}
+        {!whatsappInbox.length && <div className="p-8 text-center text-sm text-slate-400">暂无入站 WhatsApp 消息。</div>}
+      </div>
+    </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
         <div><h3 className="font-bold">统一消息记录</h3><p className="mt-1 text-xs text-slate-500">仅显示当前账号按 CRM 数据权限可查看的记录。</p></div>
         <select value={filter} onChange={event => setFilter(event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
