@@ -140,9 +140,9 @@ export async function POST(request: NextRequest) {
           });
 
           if (customerId) {
-            await serviceFetch("crm_message_logs", {
+            await serviceFetch("crm_message_logs?on_conflict=provider_message_id", {
               method: "POST",
-              headers: { Prefer: "return=minimal" },
+              headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
               body: JSON.stringify({
                 channel: "whatsapp",
                 direction: "inbound",
