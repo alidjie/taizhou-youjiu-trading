@@ -199,9 +199,9 @@ export async function POST(request: NextRequest) {
 
     let providerDispatch = "disabled";
     let providerMetadata: Record<string, unknown> = {};
-    let precreatedLog: { id: string; status: string } | null = null;
+    const precreatedLog: { current: { id: string; status: string } | null } = { current: null };
     const ensureSendingAudit = async () => {
-      if (precreatedLog) return;
+      if (precreatedLog.current) return;
       const rows = await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
         method: "POST",
         headers: { Prefer: "return=representation" },
@@ -214,7 +214,7 @@ export async function POST(request: NextRequest) {
         })
       });
       if (!rows[0]) throw new Error("发送前无法建立消息审计记录，已取消发送。");
-      precreatedLog = rows[0];
+      precreatedLog.current = rows[0];
     };
 
     if (blacklist) {
@@ -306,8 +306,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (precreatedLog) {
-      await serviceFetch("crm_message_logs?id=eq." + encodeURIComponent(precreatedLog.id), {
+    if (precreatedLog.current) {
+      await serviceFetch("crm_message_logs?id=eq." + encodeURIComponent(precreatedLog.current.id), {
         method: "PATCH",
         headers: { Prefer: "return=minimal" },
         body: JSON.stringify({
@@ -318,7 +318,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const inserted = precreatedLog ? [] : await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
+    const inserted = precreatedLog.current ? [] : await serviceFetch<Array<{ id: string; status: string }>>("crm_message_logs", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({
@@ -339,7 +339,7 @@ export async function POST(request: NextRequest) {
         metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: providerDispatch, ...providerMetadata }
       })
     });
-    const log = precreatedLog || inserted[0];
+    const log = precreatedLog.current || inserted[0];
     if (!log) return jsonError("消息审计记录未能保存，请稍后重试。", 502);
 
     return NextResponse.json({
