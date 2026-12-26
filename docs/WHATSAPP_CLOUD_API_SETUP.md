@@ -35,7 +35,8 @@ Configure Preview first for testing, then Production after acceptance. Do not pa
 - `POST /api/crm/whatsapp/verify`: admin-only provider connectivity check; records public account metadata. Does not enable sending.
 - `POST /api/crm/whatsapp/enable`: explicit admin-only sending enablement; rechecks Meta phone-number access.
 - `POST /api/crm/whatsapp/templates/sync`: imports Meta templates; only Meta `APPROVED` templates become active in CRM.
-- `POST /api/crm/whatsapp/consent`: admin-only, evidence-backed opt-in / opt-out record.\n- `GET /api/crm/whatsapp/inbox`: permission-filtered inbound WhatsApp inbox for CRM admins and assigned sales owners.
+- `POST /api/crm/whatsapp/consent`: admin-only, evidence-backed opt-in / opt-out record.
+- `GET /api/crm/whatsapp/inbox`: permission-filtered inbound WhatsApp inbox for CRM admins and assigned sales owners.
 - `GET /api/webhooks/whatsapp`: Meta webhook challenge verification.
 - `POST /api/webhooks/whatsapp`: validates Meta HMAC SHA-256 signature, deduplicates events, stores inbound messages and updates delivery/read/failure statuses.
 - `POST /api/crm/messages/dispatch`: shared CRM permission gateway; WhatsApp Cloud API dispatch is available only when the channel is connected and explicitly enabled.
