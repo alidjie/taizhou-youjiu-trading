@@ -20,7 +20,7 @@ export default function GoogleAnalytics() {
   useEffect(() => {
     if (!ready || !pathname) return;
     // Keep internal CRM/admin traffic out of public website acquisition reports.
-    if (/^\/(crm|admin)(\/|$)/i.test(pathname)) return;
+    if (/^\\/(crm|admin)(\\/|$)/i.test(pathname)) return;
 
     window.gtag("event", "page_view", {
       page_path: pathname + window.location.search,
@@ -41,7 +41,9 @@ export default function GoogleAnalytics() {
       <Script
         id="youjiu-ga4-src"
         src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-        strategy="afterInteractive"
+        // Load analytics only after the browser's initial work has settled.
+        // The inline initializer queues config/page_view calls until gtag.js arrives.
+        strategy="lazyOnload"
         onLoad={() => setReady(true)}
       />
     </>
