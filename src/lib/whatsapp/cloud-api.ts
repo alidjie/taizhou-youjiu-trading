@@ -104,3 +104,21 @@ export async function listWhatsAppTemplates() {
   if (!response.ok || !result.data) throw new Error(result.error?.message || "Unable to retrieve WhatsApp message templates.");
   return result.data;
 }
+
+export async function subscribeWhatsAppWebhook() {
+  const { accessToken, version } = config();
+  const businessAccountId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID;
+  if (!businessAccountId) throw new Error("Missing WHATSAPP_BUSINESS_ACCOUNT_ID.");
+  const response = await fetch(
+    `https://graph.facebook.com/${version}/${businessAccountId}/subscribed_apps`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000)
+    }
+  );
+  const result = await response.json().catch(() => ({})) as { success?: boolean; error?: { message?: string } };
+  if (!response.ok || result.success !== true) throw new Error(result.error?.message || "Unable to subscribe the Meta app to this WhatsApp Business Account.");
+  return { success: true };
+}
