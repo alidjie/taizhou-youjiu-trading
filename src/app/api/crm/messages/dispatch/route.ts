@@ -49,7 +49,7 @@ const jsonError = (message: string, status: number) =>
   NextResponse.json({ ok: false, error: message }, { status });
 
 function normalizeNumber(value: string) {
-  return value.replace(/\\D/g, "");
+  return value.replace(/\D/g, "");
 }
 
 function normalizeRecipient(channel: Channel, value: string) {
