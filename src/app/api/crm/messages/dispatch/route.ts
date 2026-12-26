@@ -14,6 +14,7 @@ type Customer = {
   phone: string | null;
   whatsapp: string | null;
   wechat: string | null;
+  wecom_external_userid: string | null;
 };
 
 type Prospect = {
@@ -57,11 +58,11 @@ function normalizeRecipient(channel: Channel, value: string) {
 }
 
 function contactKey(channel: Channel) {
-  return channel === "email" ? "email" : channel === "whatsapp" ? "whatsapp" : "wechat";
+  return channel === "email" ? "email" : channel === "whatsapp" ? "whatsapp" : "wecom_external_userid";
 }
 
 function contactFromProspect(contacts: Contact[] | null, channel: Channel) {
-  const keys = channel === "email" ? ["email"] : channel === "whatsapp" ? ["whatsapp", "phone"] : ["wechat", "wechat_id"];
+  const keys = channel === "email" ? ["email"] : channel === "whatsapp" ? ["whatsapp"] : ["wecom_external_userid"];
   for (const contact of contacts || []) {
     for (const key of keys) {
       const value = String(contact[key] || "").trim();
@@ -130,7 +131,7 @@ export async function POST(request: NextRequest) {
 
     if (targetKey === "customer_id") {
       const rows = await serviceFetch<Customer[]>(
-        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat&id=eq." + encodeURIComponent(targetId) + "&limit=1"
+        "crm_customers?select=id,owner_id,email,phone,whatsapp,wechat,wecom_external_userid&id=eq." + encodeURIComponent(targetId) + "&limit=1"
       );
       const customer = rows[0];
       if (!customer) return jsonError("客户记录不存在。", 404);
