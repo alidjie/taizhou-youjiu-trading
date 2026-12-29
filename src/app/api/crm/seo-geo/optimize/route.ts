@@ -153,7 +153,8 @@ Return JSON only with this exact shape:
  "answer_summary":"one self-contained answer/abstract suitable for a search snippet or AI retrieval",
  "key_facts":["only facts supported by source"],
  "entities":["relevant product/category/market/technical entities"],
- "faq_suggestions":["natural-language questions grounded in the source"],\n "faq_items":[{"question":"grounded question","answer":"self-contained answer supported only by the supplied source"}],
+ "faq_suggestions":["natural-language questions grounded in the source"],
+ "faq_items":[{"question":"grounded question","answer":"self-contained answer supported only by the supplied source"}],
  "internal_link_topics":["relevant YOUJIU product/blog/FAQ topic suggestions, no URLs"],
  "citation_requirements":["claims or facts that require authoritative source verification"],
  "improvement_actions":["specific editorial actions; empty if none"],
@@ -197,7 +198,7 @@ Each subscore is an integer within its stated category maximum; the overall scor
     // Deterministic safeguards: an AI self-score is an editorial hint, never proof.
     const output = generated as Record<string, unknown>;
     const review = output.quality_review as Record<string, unknown>;
-    const sourceHasVerifiableLinks = /https?:\\/\\//i.test(sourceText);
+    const sourceHasVerifiableLinks = /https?:\/\//i.test(sourceText);
     const controls: string[] = [];
     if (!sourceHasVerifiableLinks) {
       review.factual_accuracy_sources = Math.min(Number(review.factual_accuracy_sources) || 0, 8);
