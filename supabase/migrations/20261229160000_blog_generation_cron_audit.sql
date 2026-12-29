@@ -1,5 +1,5 @@
 -- Durable audit trail for scheduled YOUJIU Blog generation.
--- Keeps the existing Supabase Cron schedule and Cloudflare/OpenAI provider policy.
+-- Preserves the existing Monday/Wednesday/Friday 01:00 UTC schedule.
 
 create table if not exists public.blog_generation_runs (
   id bigserial primary key,
@@ -8,7 +8,7 @@ create table if not exists public.blog_generation_runs (
   started_at timestamptz not null default now(),
   request_id bigint,
   status text not null default 'queued'
-    check (status in ('queued','succeeded','failed','timed_out','skipped')),
+    check (status in ('queued', 'succeeded', 'failed', 'timed_out')),
   http_status integer,
   response_body jsonb,
   article_id text,
@@ -16,7 +16,7 @@ create table if not exists public.blog_generation_runs (
   error_message text,
   completed_at timestamptz,
   created_at timestamptz not null default now(),
-  constraint blog_generation_runs_scheduled_at_key unique (task_name, scheduled_at)
+  constraint blog_generation_runs_schedule_key unique (task_name, scheduled_at)
 );
 
 create index if not exists blog_generation_runs_status_started_idx
@@ -31,19 +31,18 @@ returns bigint
 language plpgsql
 security definer
 set search_path = pg_catalog, public, vault, net
-as $$
+as $trigger$
 declare
   v_scheduled_at timestamptz := date_trunc('minute', now());
   v_run_id bigint;
   v_request_id bigint;
   v_secret text;
 begin
-  insert into public.blog_generation_runs (scheduled_at, status)
-  values (v_scheduled_at, 'queued')
+  insert into public.blog_generation_runs (scheduled_at)
+  values (v_scheduled_at)
   on conflict (task_name, scheduled_at) do nothing
   returning id into v_run_id;
 
-  -- A repeated invocation in the same scheduled minute must not create a second article.
   if v_run_id is null then
     select id into v_run_id
     from public.blog_generation_runs
@@ -82,16 +81,11 @@ begin
     ) into v_request_id;
 
     update public.blog_generation_runs
-    set request_id = v_request_id
+    set request_id = v_request_id,
+        status = case when v_request_id is null then 'failed' else 'queued' end,
+        error_message = case when v_request_id is null then 'net.http_post returned no request ID.' else null end,
+        completed_at = case when v_request_id is null then now() else null end
     where id = v_run_id;
-
-    if v_request_id is null then
-      update public.blog_generation_runs
-      set status = 'failed',
-          error_message = 'net.http_post returned no request ID.',
-          completed_at = now()
-      where id = v_run_id;
-    end if;
   exception when others then
     update public.blog_generation_runs
     set status = 'failed',
@@ -102,7 +96,7 @@ begin
 
   return v_run_id;
 end;
-$$;
+$trigger$;
 
 revoke all on function public.trigger_blog_generation() from public, anon, authenticated;
 grant execute on function public.trigger_blog_generation() to postgres;
@@ -112,14 +106,16 @@ returns jsonb
 language plpgsql
 immutable
 set search_path = pg_catalog
-as $
+as $parse$
 begin
-  if p_text is null or p_text = '' then return null; end if;
+  if p_text is null or p_text = '' then
+    return null;
+  end if;
   return p_text::jsonb;
 exception when others then
   return null;
 end;
-$;
+$parse$;
 
 revoke all on function public.try_parse_blog_generation_json(text) from public, anon, authenticated;
 grant execute on function public.try_parse_blog_generation_json(text) to postgres;
@@ -129,7 +125,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = pg_catalog, public, net
-as $$
+as $collect$
 declare
   v_count integer := 0;
 begin
@@ -146,7 +142,7 @@ begin
   ),
   parsed as (
     select m.*,
-      public.try_parse_blog_generation_json(m.content) as body_json
+           public.try_parse_blog_generation_json(m.content) as body_json
     from matched m
   )
   update public.blog_generation_runs r
@@ -162,97 +158,23 @@ begin
       end,
       article_id = nullif(p.body_json #>> '{article,id}', ''),
       media_id = case
-        when p.body_json->>'media_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-      error_message = case
-        when p.error_msg is not null then left(p.error_msg, 2000)
-        when p.timed_out then 'HTTP request timed out.'
-        when p.status_code < 200 or p.status_code >= 300
-          then coalesce(left(p.body_json->>'error', 2000), 'HTTP request failed.')
-        when coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
-          then coalesce(left(p.body_json->>'error', 2000), 'API response did not confirm success.')
-        else null
-      end,
-      status = case
-        when p.error_msg is not null or p.timed_out
-          or p.status_code < 200 or p.status_code >= 300
-          or coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
-          then 'failed'
-        else 'succeeded'
-      end,
-      completed_at = now()
-  from parsed p
-  where r.id = p.run_id;
-
-  get diagnostics v_count = row_count;
-
-  update public.blog_generation_runs
-  set status = 'timed_out',
-      error_message = 'No HTTP response was recorded within 10 minutes; inspect Vercel/API execution logs.',
-      completed_at = now()
-  where status = 'queued'
-    and request_id is not null
-    and started_at < now() - interval '10 minutes';
-
-  return v_count;
-end;
-$$;
-
-revoke all on function public.collect_blog_generation_http_results() from public, anon, authenticated;
-grant execute on function public.collect_blog_generation_http_results() to postgres;
-
--- Replace the untracked direct HTTP call with the auditable wrapper.
-do $$
-declare
-  v_job_id bigint;
-begin
-  select jobid into v_job_id
-  from cron.job
-  where jobname = 'youjiu-blog-ai-generation'
-  limit 1;
-
-  if v_job_id is not null then
-    perform cron.unschedule(v_job_id);
-  end if;
-
-  perform cron.schedule(
-    'youjiu-blog-ai-generation',
-    '0 1 * * 1,3,5',
-    'select public.trigger_blog_generation();'
-  );
-
-  select jobid into v_job_id
-  from cron.job
-  where jobname = 'youjiu-blog-generation-response-audit'
-  limit 1;
-
-  if v_job_id is not null then
-    perform cron.unschedule(v_job_id);
-  end if;
-
-  perform cron.schedule(
-    'youjiu-blog-generation-response-audit',
-    '* * * * *',
-    'select public.collect_blog_generation_http_results();'
-  );
-end;
-$$;
-
+        when (p.body_json->>'media_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           then (p.body_json->>'media_id')::uuid
         else null
       end,
       error_message = case
         when p.error_msg is not null then left(p.error_msg, 2000)
         when p.timed_out then 'HTTP request timed out.'
-        when p.status_code < 200 or p.status_code >= 300
+        when p.status_code is null or p.status_code < 200 or p.status_code >= 300
           then coalesce(left(p.body_json->>'error', 2000), 'HTTP request failed.')
-        when coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
+        when coalesce(p.body_json->'ok' = 'true'::jsonb, false) is not true
           then coalesce(left(p.body_json->>'error', 2000), 'API response did not confirm success.')
         else null
       end,
       status = case
         when p.error_msg is not null or p.timed_out
-          or p.status_code < 200 or p.status_code >= 300
-          or coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
+          or p.status_code is null or p.status_code < 200 or p.status_code >= 300
+          or coalesce(p.body_json->'ok' = 'true'::jsonb, false) is not true
           then 'failed'
         else 'succeeded'
       end,
@@ -272,13 +194,12 @@ $$;
 
   return v_count;
 end;
-$$;
+$collect$;
 
 revoke all on function public.collect_blog_generation_http_results() from public, anon, authenticated;
 grant execute on function public.collect_blog_generation_http_results() to postgres;
 
--- Replace the untracked direct HTTP call with the auditable wrapper.
-do $$
+do $schedule$
 declare
   v_job_id bigint;
 begin
@@ -312,4 +233,4 @@ begin
     'select public.collect_blog_generation_http_results();'
   );
 end;
-$$;
+$schedule$;
