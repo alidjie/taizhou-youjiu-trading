@@ -12,6 +12,7 @@ type Result = {
   key_facts: string[];
   entities: string[];
   faq_suggestions: string[];
+  faq_items: Array<{ question: string; answer: string }>;
   internal_link_topics: string[];
   citation_requirements: string[];
   improvement_actions: string[];
@@ -92,10 +93,11 @@ export default function SeoGeoOptimizer({ accessToken, contentType, source, onAp
       {result.citation_requirements.length > 0 && <div className="border-l-2 border-amber-500 bg-amber-50 p-3 text-xs"><b>需要核实的来源与事实</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.citation_requirements.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
       {result.quality_review.blocking_issues.length > 0 && <div className="border-l-2 border-red-500 bg-red-50 p-3 text-xs"><b>阻断问题</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.quality_review.blocking_issues.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
       {result.improvement_actions.length > 0 && <div className="text-xs"><b>建议修改</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.improvement_actions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
+      {result.faq_items?.length > 0 && <div className="bg-white border border-slate-200 p-3 text-xs"><b>可加入正文的 FAQ（答案须人工核对）</b><ul className="list-disc pl-5 mt-2 space-y-2">{result.faq_items.map((item,i)=><li key={i}><b>{item.question}</b><p className="mt-1 text-slate-600">{item.answer}</p></li>)}</ul></div>}
       {result.faq_suggestions.length > 0 && <div className="text-xs"><b>相关 FAQ 问题建议</b><ul className="list-disc pl-5 mt-2 space-y-1">{result.faq_suggestions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>}
       {result.internal_link_topics.length > 0 && <div className="text-xs"><b>建议内链主题</b><p className="mt-2 text-slate-600">{result.internal_link_topics.join(" · ")}</p></div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d8e5b4] pt-3"><p className="text-[10px] text-slate-500">Schema 建议：{result.schema_recommendation}</p><button type="button" disabled={!qualityGate?.can_apply || applied} onClick={() => { try { onApply(result); setApplied(true); } catch (e) { setError(e instanceof Error ? e.message : "应用建议失败，请重试。"); } }} className="bg-[#a3e635] text-[#101923] px-4 py-3 text-xs font-black disabled:opacity-40 disabled:cursor-not-allowed">{!qualityGate?.can_apply?"质量门禁未通过，暂不可应用":applied?"已应用到当前草稿":"应用建议到当前草稿"}</button></div>
-      {applied && <p role="status" aria-live="polite" className="border border-emerald-200 bg-emerald-50 px-3 py-3 text-xs font-bold text-emerald-800">应用成功：SEO Title 与 Meta Description 已填入上方当前草稿字段。尚未保存数据库；请检查内容后点击页面底部“保存文章”。</p>}
+      {applied && <p role="status" aria-live="polite" className="border border-emerald-200 bg-emerald-50 px-3 py-3 text-xs font-bold text-emerald-800">应用成功：SEO 元数据已填入草稿；Direct Answer、Key Facts 和 FAQ 已作为可见正文内容追加。请人工核对事实与来源，再点击“保存文章”。</p>}
     </div>}
   </section>;
 }
