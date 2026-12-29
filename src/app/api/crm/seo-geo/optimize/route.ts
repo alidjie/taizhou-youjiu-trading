@@ -67,6 +67,7 @@ function validOutput(value: unknown): value is Record<string, unknown> {
     typeof output.answer_summary === "string" &&
     output.answer_summary.trim().length > 0 &&
     isStringArray(output.key_facts) &&
+    Array.isArray(output.faq_items) && output.faq_items.every((item: unknown) => !!item && typeof item === "object" && typeof (item as Record<string, unknown>).question === "string" && typeof (item as Record<string, unknown>).answer === "string") &&
     isStringArray(output.entities) &&
     isStringArray(output.faq_suggestions) &&
     isStringArray(output.internal_link_topics) &&
@@ -139,7 +140,7 @@ STRICT EDITORIAL RULES:
 - If evidence is missing, say what needs verification in citation_requirements or improvement_actions. Never fabricate source URLs or pretend research was performed.
 - Write concise, specific, independently understandable answers. Put the direct answer first. Define technical acronyms on first use.
 - Avoid keyword stuffing, generic filler, fake expertise and unsupported superlatives.
-- Recommend internal-link TOPICS only, not URLs or pages that may not exist.
+- Recommend internal-link TOPICS only, not URLs or pages that may not exist.\n- Provide 2-4 FAQ question-and-answer pairs. Answers must be independently understandable and strictly grounded in the supplied source; if unsupported, return an empty faq_items array.\n- Keep key facts concise and traceable to the source text. Never transform an unverified claim into a confirmed fact.
 - Score the content with this fixed 100-point editorial rubric; each subscore is points earned, not a percentage: keyword/search intent 0-15; content depth and completeness 0-15; citation-worthiness and extractable answers 0-15; factual accuracy and authoritative source support 0-20; SEO metadata and structured-data readiness 0-15; internal-link usefulness 0-10; image/ALT and readability 0-5; freshness and updateability 0-5. The overall score MUST equal the exact sum of the eight subscores. Do not award factual-support points for claims without evidence. If image information is not supplied, assess only visible image/ALT references in the text and explain the limitation. The score is an editorial heuristic, not a search ranking prediction or guarantee of AI citation.
 
 Return JSON only with this exact shape:
@@ -152,7 +153,7 @@ Return JSON only with this exact shape:
  "answer_summary":"one self-contained answer/abstract suitable for a search snippet or AI retrieval",
  "key_facts":["only facts supported by source"],
  "entities":["relevant product/category/market/technical entities"],
- "faq_suggestions":["natural-language questions grounded in the source"],
+ "faq_suggestions":["natural-language questions grounded in the source"],\n "faq_items":[{"question":"grounded question","answer":"self-contained answer supported only by the supplied source"}],
  "internal_link_topics":["relevant YOUJIU product/blog/FAQ topic suggestions, no URLs"],
  "citation_requirements":["claims or facts that require authoritative source verification"],
  "improvement_actions":["specific editorial actions; empty if none"],
@@ -193,7 +194,29 @@ Each subscore is an integer within its stated category maximum; the overall scor
     catch { return NextResponse.json({ error: "AI returned invalid JSON. Retry optimization." }, { status: 502 }); }
     if (!validOutput(generated)) return NextResponse.json({ error: "AI output did not match the SEO/GEO response schema." }, { status: 502 });
 
-    const qualityGate = deriveQualityGate(generated);
+    // Deterministic safeguards: an AI self-score is an editorial hint, never proof.
+    const output = generated as Record<string, unknown>;
+    const review = output.quality_review as Record<string, unknown>;
+    const sourceHasVerifiableLinks = /https?:\\/\\//i.test(sourceText);
+    const controls: string[] = [];
+    if (!sourceHasVerifiableLinks) {
+      review.factual_accuracy_sources = Math.min(Number(review.factual_accuracy_sources) || 0, 8);
+      controls.push("No source URLs were supplied; factual/source score capped at 8/20 until evidence is added and checked.");
+    }
+    if (String(output.seo_title || "").trim().length < 30 || String(output.seo_title || "").trim().length > 65) {
+      controls.push("SEO title is outside the preferred 30–65 character editorial range.");
+    }
+    if (String(output.meta_description || "").trim().length < 120 || String(output.meta_description || "").trim().length > 170) {
+      controls.push("Meta description is outside the preferred 120–170 character editorial range.");
+    }
+    if (String(output.answer_summary || "").trim().length < 80) {
+      controls.push("Direct answer is too short to stand alone as a useful answer.");
+    }
+    const subscores = ["keyword_intent","content_depth","citability","factual_accuracy_sources","seo_schema","internal_linking","image_readability","freshness"];
+    review.score = subscores.reduce((sum, key) => sum + (Number(review[key]) || 0), 0);
+    review.notes = [String(review.notes || ""), ...controls].filter(Boolean).join(" ");
+    output.quality_review = review;
+    const qualityGate = deriveQualityGate(output);
     return NextResponse.json({
       success: true,
       content_type: contentType,
