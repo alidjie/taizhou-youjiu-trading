@@ -168,14 +168,14 @@ begin
         when p.timed_out then 'HTTP request timed out.'
         when p.status_code < 200 or p.status_code >= 300
           then coalesce(left(p.body_json->>'error', 2000), 'HTTP request failed.')
-        when coalesce((p.body_json->>'ok')::boolean, false) is not true
+        when coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
           then coalesce(left(p.body_json->>'error', 2000), 'API response did not confirm success.')
         else null
       end,
       status = case
         when p.error_msg is not null or p.timed_out
           or p.status_code < 200 or p.status_code >= 300
-          or coalesce((p.body_json->>'ok')::boolean, false) is not true
+          or coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
           then 'failed'
         else 'succeeded'
       end,
@@ -245,14 +245,14 @@ $$;
         when p.timed_out then 'HTTP request timed out.'
         when p.status_code < 200 or p.status_code >= 300
           then coalesce(left(p.body_json->>'error', 2000), 'HTTP request failed.')
-        when coalesce((p.body_json->>'ok')::boolean, false) is not true
+        when coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
           then coalesce(left(p.body_json->>'error', 2000), 'API response did not confirm success.')
         else null
       end,
       status = case
         when p.error_msg is not null or p.timed_out
           or p.status_code < 200 or p.status_code >= 300
-          or coalesce((p.body_json->>'ok')::boolean, false) is not true
+          or coalesce((p.body_json->'ok' = 'true'::jsonb), false) is not true
           then 'failed'
         else 'succeeded'
       end,
