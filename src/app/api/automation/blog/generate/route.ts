@@ -269,9 +269,31 @@ export async function POST(request: NextRequest) {
       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
-      "\n\nReturn ONLY valid JSON with keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-600 English words, at least four clear H2 headings, useful practical detail, and a final Sources section. Write for international B2B buyers whose first language may not be English. Keep most sentences between 12 and 22 words; never exceed 38 words per sentence. Use short paragraphs of 2-3 sentences and keep each prose paragraph under 100 words. Prefer plain English over jargon; explain a technical term briefly the first time it appears. Use descriptive H2/H3 headings, numbered steps, bullet lists, and a concise checklist/table where useful. Avoid long introductory passages, repeated ideas, filler, and complex nested clauses. Make the article easy to scan on mobile. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. Ensure excerpt is at least 90 characters, SEO title 35-60 characters WITHOUT the brand name YOUJIU or any brand suffix, SEO description 90-160 characters, and image_alt is plain descriptive alt text of 80-125 characters, with no Markdown, links, URLs, or keyword stuffing. Put source links only in the article's Sources section. Include a concise comparison/checklist table where it adds value. seo_title 35-60 chars and must not contain a trailing YOUJIU brand suffix; seo_description 70-170 chars; excerpt at least 70 chars; tags and seo_keywords arrays max 12. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
+      "\n\nReturn ONLY valid JSON with these exact keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-600 English words and at least FOUR H2 headings. Every H2 heading MUST begin on its own line with the Markdown H2 marker (two hash characters followed by a space) followed by a descriptive heading; use actual newline characters between all Markdown blocks. Do not replace H2 headings with bold text. Include useful practical detail and a final Sources section. Write for international B2B buyers whose first language may not be English. Keep most sentences between 12 and 22 words; never exceed 38 words per sentence. Use short paragraphs of 2-3 sentences and keep each prose paragraph under 100 words. Prefer plain English over jargon; explain a technical term briefly the first time it appears. Use numbered steps, bullet lists, and a concise checklist/table where useful. Avoid long introductions, repeated ideas, filler, and complex clauses. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. excerpt must be at least 90 characters. seo_title must be 35-60 characters and must not contain YOUJIU or a brand suffix. seo_description must be 90-160 characters inclusive. image_alt must be plain descriptive alt text of 80-125 characters, with no Markdown, links, URLs, or keyword stuffing. Put source links only in the article's Sources section. tags and seo_keywords arrays must each contain no more than 12 strings. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
     );
-    const article = parseArticle(drafting.text);
+    let article: Article;
+    try {
+      article = parseArticle(drafting.text);
+    } catch (firstError) {
+      const reason = firstError instanceof Error ? firstError.message : "Article validation failed.";
+      // One bounded repair pass: ask the configured provider to correct structure and
+      // SEO limits. This does not switch providers or bypass parseArticle validation.
+      const repaired = await providerText(
+        "You are correcting a YOUJIU B2B article draft that failed strict validation. " +
+        "Return ONLY one valid JSON object with the exact required keys and no Markdown code fence. " +
+        "Keep the original topic, factual meaning and useful detail. " +
+        "CRITICAL FORMAT: content must contain at least FOUR Markdown H2 headings. " +
+        "Each H2 must start at the beginning of its own line with exactly two hash characters and a space: ## Heading. " +
+        "Use actual newline characters between headings and paragraphs. Do not use bold text as a substitute for headings. " +
+        "SEO DESCRIPTION must be 90-160 characters inclusive. EXCERPT must be at least 90 characters. " +
+        "Write 450-600 English words, short paragraphs, and preserve all required metadata fields. " +
+        "Do not invent facts, numbers, laws, dates, certifications or sources. " +
+        "Original validation error: " + reason + "\\n\\nOriginal JSON draft:\\n" + drafting.text.slice(0, 22000),
+        false,
+        6000
+      );
+      article = parseArticle(repaired.text);
+    }
     const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
     if (duplicate.length) throw new Error("Generated slug already exists; duplicate article rejected.");
 
