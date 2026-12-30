@@ -68,16 +68,45 @@ async function providerText(prompt: string, useSearch = false, maxOutputTokens =
     if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: TEXT_MODEL, messages: [{ role: "user", content: prompt }], max_tokens: maxOutputTokens, temperature: 0.35 }),
+      body: JSON.stringify({
+        model: TEXT_MODEL,
+        messages: [{ role: "user", content: prompt }],
+        max_completion_tokens: maxOutputTokens,
+        temperature: 0.35,
+        // GLM-4.7-Flash defaults to reasoning mode; disable it for direct
+        // editorial output so the completion budget is spent on usable text.
+        chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
+      }),
       cache: "no-store", signal: AbortSignal.timeout(75000)
     });
-    const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; error?: { message?: string }; choices?: Array<{ message?: { content?: string } }> };
+    const data = await response.json() as {
+      success?: boolean; errors?: Array<{ message?: string }>; error?: { message?: string };
+      model?: string; usage?: { completion_tokens?: number };
+      choices?: Array<{ finish_reason?: string; message?: { content?: string | Array<{ type?: string; text?: string }>; reasoning_content?: string; reasoning?: string } }>;
+    };
     if (!response.ok || data.success === false) {
       const detail = data.errors?.map(x => x.message).filter(Boolean).join("; ") || data.error?.message;
       throw new Error(detail || "Cloudflare Workers AI text request failed (HTTP " + response.status + ").");
     }
-    const text = data.choices?.[0]?.message?.content?.trim() || "";
-    if (!text) throw new Error("Cloudflare Workers AI returned an empty text response.");
+    const rawContent = data.choices?.[0]?.message?.content;
+    const text = (typeof rawContent === "string"
+      ? rawContent
+      : Array.isArray(rawContent)
+        ? rawContent.map(part => typeof part === "string" ? part : part?.text || "").join("")
+        : "").trim();
+    if (!text) {
+      const choice = data.choices?.[0];
+      const message = choice?.message;
+      const diagnostics = [
+        "model=" + (data.model || TEXT_MODEL),
+        "choices=" + (data.choices?.length || 0),
+        "finish_reason=" + (choice?.finish_reason || "missing"),
+        "completion_tokens=" + (data.usage?.completion_tokens ?? "missing"),
+        "reasoning_present=" + Boolean(message?.reasoning_content || message?.reasoning),
+        "message_fields=" + Object.keys(message || {}).join(",")
+      ].join("; ");
+      throw new Error("Cloudflare Workers AI returned an empty text response (" + diagnostics + ").");
+    }
     return { text, sources: [] as Array<{ title: string; url: string }> };
   }
   if (AI_PROVIDER === "openai") {
