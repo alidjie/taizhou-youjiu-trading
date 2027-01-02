@@ -83,6 +83,14 @@ export default function CommunicationCenter({ token, role }: Props) {
       setChannels(accountRows);
       setLogs(logRows);
       setWhatsappInbox(inboxResult.messages || []);
+      if (role === "admin") {
+        const mailboxResponse = await fetch("/api/crm/email/connect", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+        const mailboxResult = await mailboxResponse.json() as { ok?:boolean; account?:Mailbox; error?:string };
+        if (mailboxResponse.ok && mailboxResult.ok) {
+          setMailbox(mailboxResult.account || null);
+          if (mailboxResult.account?.email_address) setEmailAddress(mailboxResult.account.email_address);
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "消息中心加载失败");
     } finally {
