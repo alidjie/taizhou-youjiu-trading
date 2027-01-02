@@ -67,28 +67,28 @@ async function smtpVerify(email: string, password: string) {
     let socket: TLSSocket | null = null;
     try {
       socket = await openTls(host, port);
-      const greeting = await readUntil(socket, /\\r?\\n$/);
+      const greeting = await readUntil(socket, /\r?\n$/);
       if (!/^220[ -]/m.test(greeting)) throw new Error("SMTP服务未返回有效欢迎响应");
-      socket.write("EHLO crm.almcp.com\\r\\n");
-      const hello = await readUntil(socket, /250 [^\\r\\n]*\\r?\\n$/m);
+      socket.write("EHLO crm.almcp.com\r\n");
+      const hello = await readUntil(socket, /250 [^\r\n]*\r?\n$/m);
       if (!/^250[ -]/m.test(hello)) throw new Error("SMTP EHLO协商失败");
-      if (/AUTH[^\\r\\n]*PLAIN/i.test(hello)) {
-        socket.write("AUTH PLAIN " + Buffer.from("\\0" + email + "\\0" + password).toString("base64") + "\\r\\n");
-        const auth = await readUntil(socket, /\\d{3}[ -][^\\r\\n]*\\r?\\n$/m);
+      if (/AUTH[^\r\n]*PLAIN/i.test(hello)) {
+        socket.write("AUTH PLAIN " + Buffer.from("\0" + email + "\0" + password).toString("base64") + "\r\n");
+        const auth = await readUntil(socket, /\d{3}[ -][^\r\n]*\r?\n$/m);
         if (!/^235[ -]/m.test(auth)) throw new Error("SMTP账号授权失败，请检查客户端授权码及SMTP权限");
-      } else if (/AUTH[^\\r\\n]*LOGIN/i.test(hello)) {
-        socket.write("AUTH LOGIN\\r\\n");
-        const userPrompt = await readUntil(socket, /334[^\\r\\n]*\\r?\\n$/m);
+      } else if (/AUTH[^\r\n]*LOGIN/i.test(hello)) {
+        socket.write("AUTH LOGIN\r\n");
+        const userPrompt = await readUntil(socket, /334[^\r\n]*\r?\n$/m);
         if (!/^334/m.test(userPrompt)) throw new Error("SMTP LOGIN认证协商失败");
-        socket.write(Buffer.from(email).toString("base64") + "\\r\\n");
-        await readUntil(socket, /334[^\\r\\n]*\\r?\\n$/m);
-        socket.write(Buffer.from(password).toString("base64") + "\\r\\n");
-        const auth = await readUntil(socket, /\\d{3}[ -][^\\r\\n]*\\r?\\n$/m);
+        socket.write(Buffer.from(email).toString("base64") + "\r\n");
+        await readUntil(socket, /334[^\r\n]*\r?\n$/m);
+        socket.write(Buffer.from(password).toString("base64") + "\r\n");
+        const auth = await readUntil(socket, /\d{3}[ -][^\r\n]*\r?\n$/m);
         if (!/^235[ -]/m.test(auth)) throw new Error("SMTP账号授权失败，请检查客户端授权码及SMTP权限");
       } else {
         throw new Error("SMTP服务器未提供支持的客户端认证方式");
       }
-      socket.write("QUIT\\r\\n");
+      socket.write("QUIT\r\n");
       return { host, port };
     } catch (error) {
       lastError = error instanceof Error ? error : new Error("SMTP连接失败");
@@ -161,8 +161,14 @@ export async function POST(request: NextRequest) {
   try {
     actor = await verifyCrmActor(request);
     if (actor.role !== "admin") return NextResponse.json({ ok: false, error: "仅管理员可以绑定企业邮箱。" }, { status: 403 });
-  } catch {
-    return NextResponse.json({ ok: false, error: "登录状态无效或没有管理员权限。" }, { status: 401 });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "unknown";
+    console.error("NetEase mailbox actor verification failed:", reason);
+    if (reason === "Forbidden") return NextResponse.json({ ok: false, error: "当前CRM账号有效，但用户资料未激活或不具备管理员权限。请检查CRM用户权限配置。" }, { status: 403 });
+    if (reason === "Unauthorized") return NextResponse.json({ ok: false, error: "CRM登录令牌无效或已过期。请退出CRM后重新登录，再尝试绑定邮箱。" }, { status: 401 });
+    if (reason.includes("server credentials") || reason.includes("SUPABASE_SERVICE_ROLE_KEY")) return NextResponse.json({ ok: false, error: "CRM服务端Supabase密钥未正确配置，请检查Vercel Production环境变量。" }, { status: 503 });
+    if (reason.includes("Supabase request failed")) return NextResponse.json({ ok: false, error: "CRM服务端权限校验数据库请求失败，请检查SUPABASE_SERVICE_ROLE_KEY是否有效。" }, { status: 503 });
+    return NextResponse.json({ ok: false, error: "CRM身份验证失败：" + reason.slice(0, 180) }, { status: 500 });
   }
 
   try {
