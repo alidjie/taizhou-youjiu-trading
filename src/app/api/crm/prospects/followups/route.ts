@@ -18,7 +18,8 @@ export async function GET(request:NextRequest){
   const now=Date.now();
   return NextResponse.json({ok:true,items:workflows.map(w=>({...w,lead:byId[String(w.prospect_lead_id)]||null,overdue:new Date(String(w.next_followup_at)).getTime()<now})),summary:{
    overdue:workflows.filter(w=>new Date(String(w.next_followup_at)).getTime()<now).length,
-   upcoming:workflows.filter(w=>new Date(String(w.next_followup_at)).getTime()>=now).length
+   upcoming:workflows.filter(w=>new Date(String(w.next_followup_at)).getTime()>=now).length,
+   total:allWorkflows.length,converted,closed,conversion_rate:allWorkflows.length?Math.round(converted/allWorkflows.length*1000)/10:0,stage_counts:stageCounts
   }});
  }catch(error){
   const message=error instanceof Error?error.message:"Unauthorized";
