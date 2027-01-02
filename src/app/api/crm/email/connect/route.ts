@@ -62,37 +62,42 @@ function readUntil(socket: TLSSocket, pattern: RegExp, timeoutMs = 9000): Promis
 
 async function smtpVerify(email: string, password: string) {
   const host = "smtp.ym.163.com";
-  const port = 465;
-  const socket = await openTls(host, port);
-  try {
-    const greeting = await readUntil(socket, /\r?\n$/);
-    if (!/^220[ -]/m.test(greeting)) throw new Error("SMTP服务未返回有效欢迎响应");
-    socket.write("EHLO crm.almcp.com\r\n");
-    const hello = await readUntil(socket, /250 [^\r\n]*\r?\n$/m);
-    if (!/^250[ -]/m.test(hello)) throw new Error("SMTP EHLO协商失败");
-    if (/AUTH[^\r\n]*PLAIN/i.test(hello)) {
-      socket.write("AUTH PLAIN " + Buffer.from("\0" + email + "\0" + password).toString("base64") + "\r\n");
-      const auth = await readUntil(socket, /\d{3}[ -][^\r\n]*\r?\n$/m);
-      if (!/^235[ -]/m.test(auth)) throw new Error("SMTP账号授权失败，请检查客户端授权码及SMTP权限");
-    } else if (/AUTH[^\r\n]*LOGIN/i.test(hello)) {
-      socket.write("AUTH LOGIN\r\n");
-      const userPrompt = await readUntil(socket, /334[^\r\n]*\r?\n$/m);
-      if (!/^334/m.test(userPrompt)) throw new Error("SMTP LOGIN认证协商失败");
-      socket.write(Buffer.from(email).toString("base64") + "\r\n");
-      await readUntil(socket, /334[^\r\n]*\r?\n$/m);
-      socket.write(Buffer.from(password).toString("base64") + "\r\n");
-      const auth = await readUntil(socket, /\d{3}[ -][^\r\n]*\r?\n$/m);
-      if (!/^235[ -]/m.test(auth)) throw new Error("SMTP账号授权失败，请检查客户端授权码及SMTP权限");
-    } else {
-      throw new Error("SMTP服务器未提供支持的客户端认证方式");
+  let lastError: Error = new Error("SMTP连接失败");
+  for (const port of [465, 994]) {
+    let socket: TLSSocket | null = null;
+    try {
+      socket = await openTls(host, port);
+      const greeting = await readUntil(socket, /\\r?\\n$/);
+      if (!/^220[ -]/m.test(greeting)) throw new Error("SMTP服务未返回有效欢迎响应");
+      socket.write("EHLO crm.almcp.com\\r\\n");
+      const hello = await readUntil(socket, /250 [^\\r\\n]*\\r?\\n$/m);
+      if (!/^250[ -]/m.test(hello)) throw new Error("SMTP EHLO协商失败");
+      if (/AUTH[^\\r\\n]*PLAIN/i.test(hello)) {
+        socket.write("AUTH PLAIN " + Buffer.from("\\0" + email + "\\0" + password).toString("base64") + "\\r\\n");
+        const auth = await readUntil(socket, /\\d{3}[ -][^\\r\\n]*\\r?\\n$/m);
+        if (!/^235[ -]/m.test(auth)) throw new Error("SMTP账号授权失败，请检查客户端授权码及SMTP权限");
+      } else if (/AUTH[^\\r\\n]*LOGIN/i.test(hello)) {
+        socket.write("AUTH LOGIN\\r\\n");
+        const userPrompt = await readUntil(socket, /334[^\\r\\n]*\\r?\\n$/m);
+        if (!/^334/m.test(userPrompt)) throw new Error("SMTP LOGIN认证协商失败");
+        socket.write(Buffer.from(email).toString("base64") + "\\r\\n");
+        await readUntil(socket, /334[^\\r\\n]*\\r?\\n$/m);
+        socket.write(Buffer.from(password).toString("base64") + "\\r\\n");
+        const auth = await readUntil(socket, /\\d{3}[ -][^\\r\\n]*\\r?\\n$/m);
+        if (!/^235[ -]/m.test(auth)) throw new Error("SMTP账号授权失败，请检查客户端授权码及SMTP权限");
+      } else {
+        throw new Error("SMTP服务器未提供支持的客户端认证方式");
+      }
+      socket.write("QUIT\\r\\n");
+      return { host, port };
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error("SMTP连接失败");
+    } finally {
+      socket?.destroy();
     }
-    socket.write("QUIT\r\n");
-    return { host, port };
-  } finally {
-    socket.destroy();
   }
+  throw lastError;
 }
-
 async function imapVerify(email: string, password: string): Promise<ProbeResult> {
   const host = "imap.ym.163.com";
   const port = 993;
