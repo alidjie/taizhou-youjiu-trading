@@ -46,14 +46,29 @@ export async function POST(request:NextRequest){
   if(payload.type!=="email.received")return NextResponse.json({ok:true,ignored:true});
   const data=payload.data||{};
   const providerId=String(data.email_id||data.id||"");
-  const sender=cleanEmail(String(data.from||""));
-  const toRaw=Array.isArray(data.to)?String(data.to[0]||""):String(data.to||"");
-  const recipient=cleanEmail(toRaw);
-  const subject=String(data.subject||"").slice(0,500);
-  const textBody=String(data.text||data.html||"").replace(/<[^>]*>/g," ").slice(0,20000);
-  if(!providerId||!sender||!recipient||!textBody)return NextResponse.json({ok:true,ignored:true,reason:"missing required inbound fields"});
+  if(!providerId)return NextResponse.json({ok:true,ignored:true,reason:"missing provider email id"});
   const existing=await serviceFetch<Array<{id:string}>>("crm_prospect_email_inbox?select=id&provider_message_id=eq."+encodeURIComponent(providerId)+"&limit=1");
   if(existing[0])return NextResponse.json({ok:true,duplicate:true});
+
+  // Resend's email.received webhook contains metadata only. Retrieve the
+  // actual message body from the Receiving API before matching or classifying.
+  const resendApiKey=process.env.RESEND_API_KEY;
+  if(!resendApiKey)throw new Error("RESEND_API_KEY is not configured for inbound email retrieval.");
+  const receivedResponse=await fetch("https://api.resend.com/emails/receiving/"+encodeURIComponent(providerId),{
+   method:"GET",headers:{Authorization:"Bearer "+resendApiKey},cache:"no-store",signal:AbortSignal.timeout(20000)
+  });
+  if(!receivedResponse.ok)throw new Error("Resend inbound email retrieval failed with HTTP "+receivedResponse.status);
+  const receivedEnvelope=await receivedResponse.json() as {data?:Record<string,unknown>};
+  const received=receivedEnvelope.data||receivedEnvelope as Record<string,unknown>;
+  const sender=cleanEmail(String(received.from||data.from||""));
+  const toValue=received.to??data.to;
+  const toRaw=Array.isArray(toValue)?String(toValue[0]||""):String(toValue||"");
+  const recipient=cleanEmail(toRaw);
+  const subject=String(received.subject||data.subject||"").slice(0,500);
+  const htmlBody=String(received.html||"");
+  const textBody=String(received.text||"").trim()||htmlBody.replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+  const normalizedBody=textBody.slice(0,20000);
+  if(!sender||!recipient||!normalizedBody)throw new Error("Resend returned incomplete inbound email content; webhook will be retried.");
   const leads=await serviceFetch<Array<{id:string;contacts:Array<Record<string,unknown>>;claimed_by:string;claim_expires_at:string|null;status:string;verification_status:string}>>(
    "ai_prospect_leads?select=id,contacts,claimed_by,claim_expires_at,status,verification_status&status=eq.claimed&verification_status=eq.approved&limit=5000"
   );
@@ -73,8 +88,8 @@ export async function POST(request:NextRequest){
   const stop=analysis.stop_contact===true||/unsubscribe|stop|remove me|do not contact|not interested/i.test(textBody);
   const replyBody=stop?"":String(analysis.reply_body||"").slice(0,8000);
   const rows=await serviceFetch<Array<{id:string}>>("crm_prospect_email_inbox",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({
-   provider_message_id:providerId,prospect_lead_id:lead.id,workflow_id:workflow.id,sender,recipient,subject,body_text:textBody,
-   received_at:data.created_at||new Date().toISOString(),intent:stop?"unsubscribe_or_reject":String(analysis.intent||"unclassified"),
+   provider_message_id:providerId,prospect_lead_id:lead.id,workflow_id:workflow.id,sender,recipient,subject,body_text:normalizedBody,
+   received_at:received.created_at||data.created_at||new Date().toISOString(),intent:stop?"unsubscribe_or_reject":String(analysis.intent||"unclassified"),
    intent_confidence:String(analysis.confidence||"low"),suggested_product_ids:suggested,
    reply_subject:String(analysis.reply_subject||"Re: "+subject),reply_body:replyBody,reply_status:replyBody?"draft":"none",raw_payload:{event_type:payload.type}
   })});
