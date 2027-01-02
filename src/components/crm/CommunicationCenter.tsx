@@ -194,7 +194,7 @@ export default function CommunicationCenter({ token, role }: Props) {
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-bold">{channelLabels[channel.channel]}</h3>
           <span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (channel.connection_status === "connected" && channel.is_enabled ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800")}>
-            {channel.channel === "email" && mailbox?.connection_status === "verified" ? "邮箱协议已验证 · 发送未启用" : statusLabels[channel.connection_status]}
+            {channel.channel === "email" && mailbox?.connection_status === "verified" ? (channel.is_enabled ? "网易邮箱已连接 · 发送已启用" : "邮箱协议已验证 · 发送未启用") : statusLabels[channel.connection_status]}
           </span>
         </div>
         <p className="mt-3 text-sm text-slate-600">{channel.account_label}</p>
@@ -202,7 +202,7 @@ export default function CommunicationCenter({ token, role }: Props) {
         <div className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
           {channel.channel === "wecom" && "待接入企业微信自建应用及客户联系/消息 API。正式发送必须使用已核验的 external_userid，不能把客户个人 WeChat ID 当作企业微信收件人。"}
           {channel.channel === "whatsapp" && "Meta WhatsApp Cloud API 服务端接口已开发；等待配置账号凭证、验证号码、订阅 Webhook 并完成真实收发验收。WhatsApp 号码与普通电话字段严格分开。"}
-          {channel.channel === "email" && "保留现有业务邮件账号；发送请求在邮件适配器完成验收前会被拦截，不会误报为已发送。"}
+          {channel.channel === "email" && "使用已验证的网易企业邮箱 SMTP；发送由业务员在 CRM 中明确提交，并写入服务端审计记录。"}
         </div>
         {channel.channel === "email" && role === "admin" && <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div className="text-sm font-bold text-slate-800">网易企业邮免费版 · 首期连接验证</div>
@@ -253,7 +253,7 @@ export default function CommunicationCenter({ token, role }: Props) {
           <h3 className="font-bold">消息发送权限状态</h3>
           <p className="mt-1 text-sm text-slate-500">已连接且经管理员启用的渠道数：{connectedCount} / 3</p>
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">第二阶段：权限网关；真实发送关闭</span>
+        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">权限网关已启用；发送需人工提交</span>
       </div>
       <ul className="mt-3 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
         <li>• AI 线索必须审核通过、可信度达标并由当前销售人员认领。</li>
@@ -301,7 +301,7 @@ export default function CommunicationCenter({ token, role }: Props) {
           <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-500">{log.body_text.slice(0, 500)}</p>
           <div className="mt-2 text-xs text-slate-400">{log.order_id ? "关联订单" : log.prospect_lead_id ? "关联 AI 线索" : log.customer_id ? "关联客户" : "未关联业务对象"}{log.sent_at ? " · 服务端确认时间：" + fmt(log.sent_at) : ""}</div>
         </article>)}
-        {!visibleLogs.length && <div className="p-10 text-center text-sm text-slate-400">暂无消息记录。账号授权完成并启用发送后，消息状态与服务端回执将在此统一留痕。</div>}
+        {!visibleLogs.length && <div className="p-10 text-center text-sm text-slate-400">暂无消息记录。各渠道消息会分别显示在对应页面，并保留统一审计记录。</div>}
       </div>
     </div>
 
