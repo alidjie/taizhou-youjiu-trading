@@ -15,7 +15,8 @@ type Channel = {
   last_verified_at: string | null;
   last_error: string | null;
 };
-type Mailbox = { email_address:string; inbound_protocol:"imap"|"pop3"; inbound_host:string; inbound_port:number; outbound_host:string; outbound_port:number; connection_status:string; last_verified_at:string|null; last_error:string|null } | null;\ntype MessageLog = {
+type Mailbox = { email_address:string; inbound_protocol:"imap"|"pop3"; inbound_host:string; inbound_port:number; outbound_host:string; outbound_port:number; connection_status:string; last_verified_at:string|null; last_error:string|null } | null;
+type MessageLog = {
   id: string;
   channel: "wecom" | "whatsapp" | "email";
   direction: "inbound" | "outbound";
