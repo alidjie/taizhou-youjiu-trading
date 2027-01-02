@@ -78,6 +78,10 @@ export async function POST(request:NextRequest){
    intent_confidence:String(analysis.confidence||"low"),suggested_product_ids:suggested,
    reply_subject:String(analysis.reply_subject||"Re: "+subject),reply_body:replyBody,reply_status:replyBody?"draft":"none",raw_payload:{event_type:payload.type}
   })});
+  if(stop){
+   const existingBlock=await serviceFetch<Array<{id:string}>>("crm_inquiry_blacklist?select=id&entry_type=eq.email&normalized_value=eq."+encodeURIComponent(sender)+"&is_active=eq.true&limit=1");
+   if(!existingBlock[0])await serviceFetch("crm_inquiry_blacklist",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({entry_type:"email",normalized_value:sender,is_active:true,is_permanent:true,reason:"Buyer email reply indicated unsubscribe or refusal; automatically suppressed from future outreach."})});
+  }
   const nextStage=stop?"paused":"replied";
   await serviceFetch("crm_prospect_workflows?id=eq."+encodeURIComponent(workflow.id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({
    stage:nextStage,last_replied_at:data.created_at||new Date().toISOString(),next_action:stop?"停止联系并记录客户拒绝/退订":"审核AI回复草稿并确认产品推荐",
