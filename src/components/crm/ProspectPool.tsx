@@ -14,7 +14,7 @@ type Prospect = {
  verification_notes:string|null; verified_at:string|null; last_scored_at:string|null;
 };
 type Alert = {id:string;customer_id:string;company_name:string;summary:string;contact_updates:Array<Record<string,string>>;source_urls:Array<Record<string,string>>;discovered_at:string;is_read:boolean};
-type Workflow = {id:string;prospect_lead_id:string;stage:string;company_profile:Record<string,unknown>;buying_needs:Record<string,unknown>;product_matches:Array<Record<string,unknown>>;match_status:string;draft_subject:string|null;draft_body:string|null;draft_type:string|null;draft_status:string;next_action:string|null;next_followup_at:string|null;ai_error:string|null;last_contacted_at:string|null;last_replied_at:string|null};
+type Workflow = {id:string;prospect_lead_id:string;owner_id:string;stage:string;company_profile:Record<string,unknown>;buying_needs:Record<string,unknown>;product_matches:Array<Record<string,unknown>>;match_status:string;draft_subject:string|null;draft_body:string|null;draft_type:string|null;draft_status:string;next_action:string|null;next_followup_at:string|null;ai_error:string|null;last_contacted_at:string|null;last_replied_at:string|null};
 type EmailReply = {id:string;workflow_id:string;prospect_lead_id:string;sender:string;subject:string|null;body_text:string;received_at:string;intent:string|null;reply_subject:string|null;reply_body:string|null;reply_status:string};
 type Followup = Workflow & {lead:{id:string;company_name:string;country:string;contacts:Array<Record<string,string>>}|null;overdue:boolean};
 type Props = {token:string;userId:string;role:"admin"|"sales"|"factory";onOpenCustomer?:(id:string)=>void};
