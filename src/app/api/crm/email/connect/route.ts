@@ -137,6 +137,20 @@ async function pop3Verify(email: string, password: string): Promise<ProbeResult>
   }
 }
 
+
+export async function GET(request: NextRequest) {
+  try {
+    const actor = await verifyCrmActor(request);
+    if (actor.role !== "admin") return NextResponse.json({ ok: false, error: "仅管理员可以查看邮箱连接状态。" }, { status: 403 });
+    const rows = await serviceFetch<Array<{ email_address: string; inbound_protocol: string; inbound_host: string; inbound_port: number; outbound_host: string; outbound_port: number; connection_status: string; last_verified_at: string | null; last_error: string | null }>>(
+      "crm_email_accounts?select=email_address,inbound_protocol,inbound_host,inbound_port,outbound_host,outbound_port,connection_status,last_verified_at,last_error&provider=eq.netease_free&order=updated_at.desc&limit=1"
+    );
+    return NextResponse.json({ ok: true, account: rows[0] || null });
+  } catch {
+    return NextResponse.json({ ok: false, error: "登录状态无效。" }, { status: 401 });
+  }
+}
+
 export async function POST(request: NextRequest) {
   let actor: Awaited<ReturnType<typeof verifyCrmActor>>;
   try {
