@@ -58,3 +58,28 @@ using ((select private.crm_current_role())='admin' or exists (
 revoke all on public.crm_prospect_workflows,public.crm_prospect_workflow_events from anon,authenticated;
 grant select on public.crm_prospect_workflows,public.crm_prospect_workflow_events to authenticated;
 comment on table public.crm_prospect_workflows is 'Sales workflow for claimed AI prospects. AI output is a draft; external messages require explicit human approval.';
+
+-- Inbound email replies and AI response drafts (Resend inbound webhook adapter).
+create table if not exists public.crm_prospect_email_inbox (
+ id uuid primary key default gen_random_uuid(),
+ provider_message_id text not null unique,
+ prospect_lead_id uuid not null references public.ai_prospect_leads(id) on delete cascade,
+ workflow_id uuid not null references public.crm_prospect_workflows(id) on delete cascade,
+ sender text not null,
+ recipient text not null,
+ subject text,
+ body_text text not null default '',
+ received_at timestamptz not null default now(),
+ intent text,
+ intent_confidence text,
+ suggested_product_ids jsonb not null default '[]'::jsonb,
+ reply_subject text,
+ reply_body text,
+ reply_status text not null default 'none' check(reply_status in ('none','draft','approved','sent','rejected')),
+ raw_payload jsonb not null default '{}'::jsonb,
+ created_at timestamptz not null default now()
+);
+create index if not exists crm_prospect_email_inbox_workflow_idx on public.crm_prospect_email_inbox(workflow_id,received_at desc);
+alter table public.crm_prospect_email_inbox enable row level security;
+revoke all on public.crm_prospect_email_inbox from anon,authenticated;
+comment on table public.crm_prospect_email_inbox is 'Inbound B2B email replies linked to an actively claimed prospect; webhook/service-role only.';
