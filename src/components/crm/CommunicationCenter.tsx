@@ -58,7 +58,11 @@ export default function CommunicationCenter({ token, role }: Props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [providerAction, setProviderAction] = useState("");
-  const [filter, setFilter] = useState("all");\n  const [mailbox, setMailbox] = useState<Mailbox>(null);\n  const [emailAddress, setEmailAddress] = useState("");\n  const [emailPassword, setEmailPassword] = useState("");\n  const [emailBusy, setEmailBusy] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [mailbox, setMailbox] = useState<Mailbox>(null);
+  const [emailAddress, setEmailAddress] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
 
   const request = useCallback(async <T,>(path: string): Promise<T> => {
     const response = await fetch(API + "/rest/v1/" + path, {
