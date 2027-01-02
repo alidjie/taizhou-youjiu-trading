@@ -334,14 +334,14 @@ export async function POST(request: NextRequest) {
     let imageBytes = 0;
     let imageStatus: "generated" | "pending" = "pending";
     let imageError: string | null = null;
+    const date = new Date().toISOString().slice(0, 10);
     try {
       const generated = await generateCover(article.image_prompt);
       const image = generated.bytes;
-      const date = new Date().toISOString().slice(0, 10);
       objectKey = "content/blog/" + date + "/" + randomUUID() + "." + generated.extension;
       const uploaded = await r2("PUT", objectKey, image, generated.mimeType);
       if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
-      publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\\/$/, "") + "/" + objectKey;
+      publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
       const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!check.ok) throw new Error("R2 public image verification failed (" + check.status + ").");
 
