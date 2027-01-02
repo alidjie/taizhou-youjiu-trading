@@ -63,6 +63,8 @@ export default function CommunicationCenter({ token, role }: Props) {
   const [emailAddress, setEmailAddress] = useState("");
   const [emailPassword, setEmailPassword] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
+  const [activePage, setActivePage] = useState<"overview"|"email"|"wecom"|"whatsapp">("overview");
+  const [emailEnableBusy, setEmailEnableBusy] = useState(false);
 
   const request = useCallback(async <T,>(path: string): Promise<T> => {
     const response = await fetch(API + "/rest/v1/" + path, {
@@ -105,7 +107,7 @@ export default function CommunicationCenter({ token, role }: Props) {
 
   useEffect(() => { if (token) void load(); }, [load, token]);
 
-  const visibleLogs = logs.filter(log => filter === "all" || log.channel === filter);
+  const visibleLogs = logs.filter(log => activePage === "overview" ? (filter === "all" || log.channel === filter) : log.channel === activePage);
   const connectedCount = channels.filter(row => row.connection_status === "connected" && row.is_enabled).length;
   const runWhatsAppAction = useCallback(async (action: "verify" | "enable" | "templates/sync" | "subscribe") => {
     setProviderAction(action);
@@ -149,11 +151,30 @@ export default function CommunicationCenter({ token, role }: Props) {
       setEmailBusy(false);
     }
   }, [emailAddress, emailPassword, load, token]);
+  const enableEmailSending = useCallback(async () => {
+    setEmailEnableBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/crm/email/enable", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: "{}"
+      });
+      const result = await response.json() as { ok?:boolean; message?:string; error?:string };
+      if (!response.ok || !result.ok) throw new Error(result.error || "启用邮件发送失败。");
+      setNotice(result.message || "网易企业邮发送渠道已启用。");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "启用邮件发送失败。");
+    } finally {
+      setEmailEnableBusy(false);
+    }
+  }, [load, token]);
+
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-xl font-black">多渠道消息中心</h2>
+        <h2 className="text-xl font-black">{activePage === "overview" ? "多渠道消息中心" : activePage === "email" ? "邮件消息" : activePage === "wecom" ? "企业微信消息" : "WhatsApp 消息"}</h2>
         <p className="mt-1 text-sm text-slate-500">统一管理客户沟通渠道、消息记录和后续自动化通知。WhatsApp Cloud API 服务端已接入；只有完成 Meta 账号验证并经管理员启用后才允许真实发送。</p>
       </div>
       <button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50">
@@ -164,8 +185,12 @@ export default function CommunicationCenter({ token, role }: Props) {
     {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
 
+    <nav className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2">
+      {([{id:"overview",label:"渠道总览"},{id:"email",label:"邮件"},{id:"wecom",label:"企业微信"},{id:"whatsapp",label:"WhatsApp"}] as const).map(item => <button key={item.id} type="button" onClick={() => setActivePage(item.id)} className={"rounded-lg px-4 py-2 text-sm font-semibold " + (activePage === item.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")}>{item.label}</button>)}
+    </nav>
+
     <div className="grid gap-3 md:grid-cols-3">
-      {channels.map(channel => <article key={channel.channel} className="rounded-xl border border-slate-200 bg-white p-4">
+      {channels.filter(channel => activePage === "overview" || channel.channel === activePage).map(channel => <article key={channel.channel} className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-bold">{channelLabels[channel.channel]}</h3>
           <span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (channel.connection_status === "connected" && channel.is_enabled ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800")}>
@@ -198,6 +223,8 @@ export default function CommunicationCenter({ token, role }: Props) {
             <span className="text-xs text-slate-500">不会触发真实客户邮件发送。</span>
           </div>
         </div>}
+        {channel.channel === "email" && role === "admin" && mailbox?.connection_status === "verified" && !channel.is_enabled && <button type="button" onClick={() => void enableEmailSending()} disabled={emailEnableBusy} className="mt-3 rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{emailEnableBusy ? "正在启用…" : "管理员启用邮件发送"}</button>}
+        {channel.channel === "email" && channel.is_enabled && <div className="mt-3 rounded-md bg-emerald-50 p-2 text-xs text-emerald-800">网易 SMTP 已启用。CRM 中由业务员明确提交的邮件将通过此邮箱发送；不会后台自动群发。</div>}
         <div className="mt-3 text-xs text-slate-400">
           {channel.channel === "whatsapp" && role === "admin" && <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => void runWhatsAppAction("verify")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
@@ -220,7 +247,7 @@ export default function CommunicationCenter({ token, role }: Props) {
       {!channels.length && !loading && <div className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">尚未初始化渠道配置，请检查数据库迁移是否已部署。</div>}
     </div>
 
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    {activePage === "overview" && <div className="rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-bold">消息发送权限状态</h3>
@@ -236,9 +263,9 @@ export default function CommunicationCenter({ token, role }: Props) {
         <li>• 订单、物流、单据和财务通知需按事件配置授权规则。</li>
         <li>• WhatsApp 仅在 Meta 账号验证、管理员启用、客户权限及会话/模板规则全部通过后调用官方 API；其他未验收渠道仍会拦截。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
       </ul>
-    </div>
+    </div>}
 
-    <div className="rounded-xl border border-slate-200 bg-white">
+    {(activePage === "overview" || activePage === "whatsapp") && <div className="rounded-xl border border-slate-200 bg-white">
       <div className="border-b border-slate-100 p-4">
         <h3 className="font-bold">WhatsApp 入站消息</h3>
         <p className="mt-1 text-xs text-slate-500">通过 Meta Webhook 接收；未匹配 CRM 客户的消息仅管理员可见，不会自动变成已审核销售线索。</p>
@@ -254,7 +281,7 @@ export default function CommunicationCenter({ token, role }: Props) {
         </article>)}
         {!whatsappInbox.length && <div className="p-8 text-center text-sm text-slate-400">暂无入站 WhatsApp 消息。</div>}
       </div>
-    </div>
+    </div>}
 
     <div className="rounded-xl border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
