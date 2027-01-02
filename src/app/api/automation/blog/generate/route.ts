@@ -298,12 +298,23 @@ export async function POST(request: NextRequest) {
       { title: "UNEP Electric Mobility", url: "https://www.unep.org/explore-topics/transport/what-we-do/electric-mobility" },
       { title: "International Energy Agency Global EV Outlook", url: "https://www.iea.org/reports/global-ev-outlook-2025" }
     ];
-    const drafting = await providerText(
-      "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
+    const draftingPrompt =       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
       "\n\nReturn ONLY valid JSON with these exact keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-600 English words and at least FOUR H2 headings. Every H2 heading MUST begin on its own line with the Markdown H2 marker (two hash characters followed by a space) followed by a descriptive heading; use actual newline characters between all Markdown blocks. Do not replace H2 headings with bold text. Include useful practical detail and a final Sources section. Write for international B2B buyers whose first language may not be English. Keep most sentences between 12 and 22 words; never exceed 38 words per sentence. Use short paragraphs of 2-3 sentences and keep each prose paragraph under 100 words. Prefer plain English over jargon; explain a technical term briefly the first time it appears. Use numbered steps, bullet lists, and a concise checklist/table where useful. Avoid long introductions, repeated ideas, filler, and complex clauses. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. excerpt must be at least 90 characters. seo_title must be 35-60 characters and must not contain YOUJIU or a brand suffix. seo_description must be 90-160 characters inclusive. image_alt must be plain descriptive alt text of 80-125 characters, with no Markdown, links, URLs, or keyword stuffing. Put source links only in the article's Sources section. tags and seo_keywords arrays must each contain no more than 12 strings. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
-    );
+;
+    const draftingStartedAt = Date.now();
+    let drafting: Awaited<ReturnType<typeof providerText>>;
+    try {
+      drafting = await providerText(draftingPrompt, false, 4500);
+    } catch (draftError) {
+      const message = draftError instanceof Error ? draftError.message : String(draftError);
+      const retryable = AI_PROVIDER === "cloudflare" && /timeout|aborted|fetch failed|HTTP (429|5\\d\\d)|empty text response/i.test(message);
+      if (!retryable) throw draftError;
+      console.warn("[blog-generation] retrying_transient_text_error", JSON.stringify({ error: message }));
+      drafting = await providerText(draftingPrompt, false, 4500);
+    }
+    console.info("[blog-generation] article_text_ready", JSON.stringify({ duration_ms: Date.now() - draftingStartedAt, provider: AI_PROVIDER }));
     let article: Article;
     try {
       article = parseArticle(drafting.text);
@@ -323,7 +334,7 @@ export async function POST(request: NextRequest) {
         "Do not invent facts, numbers, laws, dates, certifications or sources. " +
         "Original validation error: " + reason + "\\n\\nOriginal JSON draft:\\n" + drafting.text.slice(0, 22000),
         false,
-        6000
+        5000
       );
       article = parseArticle(repaired.text);
     }
