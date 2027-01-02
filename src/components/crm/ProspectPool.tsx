@@ -35,7 +35,9 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
  const [notice,setNotice]=useState("");
  const [workflows,setWorkflows]=useState<Record<string,Workflow>>({});
  const [workflowBusy,setWorkflowBusy]=useState("");
- const [expandedWorkflow,setExpandedWorkflow]=useState("");\n const [emailReplies,setEmailReplies]=useState<Record<string,EmailReply[]>>({});\n const [followups,setFollowups]=useState<Followup[]>([]);
+ const [expandedWorkflow,setExpandedWorkflow]=useState("");
+ const [emailReplies,setEmailReplies]=useState<Record<string,EmailReply[]>>({});
+ const [followups,setFollowups]=useState<Followup[]>([]);
 
  const request=useCallback(async<T,>(path:string,init?:RequestInit):Promise<T>=>{
   const response=await fetch(API+"/rest/v1/"+path,{...init,headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",...((init?.headers||{}) as Record<string,string>)}});
@@ -110,7 +112,8 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
   }catch(e){setError(e instanceof Error?e.message:"邮件发送失败");}
   finally{setWorkflowBusy("");}
  }
-\n async function updateWorkflow(id:string,stage:string){
+
+ async function updateWorkflow(id:string,stage:string){
   const current=workflows[id];if(!current)return;
   const nextAction=window.prompt("下一步跟进动作",current.next_action||"联系客户并确认采购计划");
   if(nextAction===null)return;
@@ -161,7 +164,8 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
   </div>
   <div className="flex flex-wrap gap-2">
    <button onClick={()=>setTab("pool")} className={tab==="pool"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>公共公海（{available.length}）</button>
-   <button onClick={()=>setTab("mine")} className={tab==="mine"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>我的认领（{mine.length}）</button>\n   <button onClick={()=>setTab("followups")} className={tab==="followups"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>跟进提醒（{followups.filter(x=>x.overdue).length}逾期 / {followups.length}）</button>
+   <button onClick={()=>setTab("mine")} className={tab==="mine"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>我的认领（{mine.length}）</button>
+   <button onClick={()=>setTab("followups")} className={tab==="followups"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>跟进提醒（{followups.filter(x=>x.overdue).length}逾期 / {followups.length}）</button>
    <button onClick={()=>setTab("alerts")} className={tab==="alerts"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>已有客户提醒（{unread}）</button>
    {role==="admin"&&<button onClick={()=>setTab("review")} className={tab==="review"?"rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white":input}>待审核（{pendingReview.length}）</button>}
   </div>
