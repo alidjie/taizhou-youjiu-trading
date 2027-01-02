@@ -8,6 +8,10 @@ export async function GET(request:NextRequest){
   const until=new Date(Date.now()+days*86400000).toISOString();
   const ownerFilter=actor.role==="admin"?"":"&owner_id=eq."+encodeURIComponent(actor.user_id);
   const workflows=await serviceFetch<Array<Record<string,unknown>>>("crm_prospect_workflows?select=*&next_followup_at=not.is.null&next_followup_at=lte."+encodeURIComponent(until)+ownerFilter+"&stage=not.in.(paused,converted,closed)&order=next_followup_at.asc&limit=500");
+  const allWorkflows=await serviceFetch<Array<{stage:string}>>("crm_prospect_workflows?select=stage"+ownerFilter+"&limit=5000");
+  const stageCounts=allWorkflows.reduce<Record<string,number>>((acc,item)=>{acc[item.stage]=(acc[item.stage]||0)+1;return acc;},{});
+  const converted=stageCounts.converted||0;
+  const closed=stageCounts.closed||0;
   const ids=workflows.map(x=>String(x.prospect_lead_id));
   const leads=ids.length?await serviceFetch<Array<{id:string;company_name:string;country:string;contacts:Array<Record<string,unknown>>}>>("ai_prospect_leads?select=id,company_name,country,contacts&id=in.("+ids.map(encodeURIComponent).join(",")+")"):[];
   const byId=Object.fromEntries(leads.map(x=>[x.id,x]));
