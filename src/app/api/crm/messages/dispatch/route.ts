@@ -363,6 +363,10 @@ export async function POST(request: NextRequest) {
         method:"PATCH", headers:{Prefer:"return=minimal"},
         body:JSON.stringify({stage:"email_sent",draft_status:"sent",last_contacted_at:sentAt,next_action:"等待客户回复并按计划跟进",updated_at:new Date().toISOString()})
       });
+      if(channel==="email"){
+        const replies=await serviceFetch<Array<{id:string}>>("crm_prospect_email_inbox?select=id&prospect_lead_id=eq."+encodeURIComponent(prospectLeadId)+"&sender=eq."+encodeURIComponent(recipient)+"&reply_status=eq.draft&order=received_at.desc&limit=1");
+        if(replies[0])await serviceFetch("crm_prospect_email_inbox?id=eq."+encodeURIComponent(replies[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({reply_status:"sent"})});
+      }
     }
 
     return NextResponse.json({
