@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { escapeHtml, sendTrackOrderEmail, serviceFetch, verifyCrmActor } from "@/lib/track-order/server";
+import { escapeHtml, serviceFetch, verifyCrmActor } from "@/lib/track-order/server";
+import { sendNetEaseEmail } from "@/lib/email/netease-smtp";
 import { sendWhatsAppTemplate, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 
 export const runtime = "nodejs";
@@ -231,17 +232,32 @@ export async function POST(request: NextRequest) {
         errorMessage = "渠道尚未完成官方授权或管理员启用，消息未发送。";
       } else if (channel === "email") {
         try {
+          const mailboxes = await serviceFetch<Array<{ encrypted_credentials: string; outbound_host: string; outbound_port: number; connection_status: string; email_address: string }>>(
+            "crm_email_accounts?select=encrypted_credentials,outbound_host,outbound_port,connection_status,email_address&provider=eq.netease_free&order=updated_at.desc&limit=1"
+          );
+          const mailbox = mailboxes[0];
+          if (!mailbox || mailbox.connection_status !== "verified") {
+            throw new Error("网易企业邮箱尚未完成SMTP授权验证，已阻止发送。");
+          }
           await ensureSendingAudit();
-          const html = "<div style=\"font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65\">" + escapeHtml(bodyText).replace(/\\n/g,"<br>") + "</div>";
-          providerMessageId = await sendTrackOrderEmail(recipient, subject, html);
-          providerDispatch = "resend";
-          providerMetadata = { provider: "resend", account: "existing_resend_sender" };
+          const html = "<div style=\\"font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65\\">" + escapeHtml(bodyText).replace(/\\\\n/g,"<br>") + "</div>";
+          const result = await sendNetEaseEmail({
+            encryptedCredentials: mailbox.encrypted_credentials,
+            smtpHost: mailbox.outbound_host,
+            smtpPort: mailbox.outbound_port,
+            to: recipient,
+            subject,
+            html
+          });
+          providerMessageId = result.messageId;
+          providerDispatch = "netease_smtp";
+          providerMetadata = { provider: "netease_smtp", sender: mailbox.email_address };
           status = "sent";
           sentAt = new Date().toISOString();
         } catch (error) {
           status = "failed";
           errorCode = "EMAIL_PROVIDER_ERROR";
-          errorMessage = error instanceof Error ? error.message : "邮件服务发送失败；未确认发送。";
+          errorMessage = error instanceof Error ? error.message : "网易企业邮发送失败；未确认发送。";
         }
       } else if (channel !== "whatsapp") {
         errorCode = "PROVIDER_ADAPTER_NOT_RELEASED";
