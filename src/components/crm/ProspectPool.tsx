@@ -30,7 +30,10 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
  const [loading,setLoading]=useState(false);
  const [busyId,setBusyId]=useState("");
  const [error,setError]=useState("");
- const [notice,setNotice]=useState("");\n const [workflows,setWorkflows]=useState<Record<string,Workflow>>({});\n const [workflowBusy,setWorkflowBusy]=useState("");\n const [expandedWorkflow,setExpandedWorkflow]=useState("");
+ const [notice,setNotice]=useState("");
+ const [workflows,setWorkflows]=useState<Record<string,Workflow>>({});
+ const [workflowBusy,setWorkflowBusy]=useState("");
+ const [expandedWorkflow,setExpandedWorkflow]=useState("");
 
  const request=useCallback(async<T,>(path:string,init?:RequestInit):Promise<T>=>{
   const response=await fetch(API+"/rest/v1/"+path,{...init,headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",...((init?.headers||{}) as Record<string,string>)}});
