@@ -32,6 +32,19 @@ async function cloudflareGenerate(prompt: string) {
 }
 const jsonError=(message:string,status:number)=>NextResponse.json({ok:false,error:message},{status});
 
+
+export async function GET(request:NextRequest){
+ try{
+  const actor=await verifyCrmActor(request);
+  const filter=actor.role==="admin"?"":"&owner_id=eq."+encodeURIComponent(actor.user_id);
+  const workflows=await serviceFetch<Array<Record<string,unknown>>>("crm_prospect_workflows?select=*&"+(actor.role==="admin"?"":"owner_id=eq."+encodeURIComponent(actor.user_id)+"&")+"order=next_followup_at.asc.nullslast,updated_at.desc&limit=500");
+  return NextResponse.json({ok:true,workflows});
+ }catch(error){
+  const message=error instanceof Error?error.message:"Unauthorized";
+  return jsonError(message==="Forbidden"?"无权查看客户跟进档案。":"登录状态无效。",message==="Forbidden"?403:401);
+ }
+}
+
 export async function POST(request:NextRequest){
  let actor:Awaited<ReturnType<typeof verifyCrmActor>>;
  try{actor=await verifyCrmActor(request);}catch(e){const m=e instanceof Error?e.message:"Unauthorized";return jsonError(m==="Forbidden"?"无权操作AI客户开发。":"登录状态无效。",m==="Forbidden"?403:401);}
