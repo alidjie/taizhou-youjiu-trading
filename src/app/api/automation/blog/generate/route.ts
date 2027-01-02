@@ -68,16 +68,46 @@ async function providerText(prompt: string, useSearch = false, maxOutputTokens =
     if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/v1/chat/completions", {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: TEXT_MODEL, messages: [{ role: "user", content: prompt }], max_tokens: maxOutputTokens, temperature: 0.35 }),
-      cache: "no-store", signal: AbortSignal.timeout(75000)
+      body: JSON.stringify({
+        model: TEXT_MODEL,
+        messages: [{ role: "user", content: prompt }],
+        max_completion_tokens: maxOutputTokens,
+        temperature: 0.35,
+        response_format: { type: "json_object" },
+        // GLM-4.7-Flash defaults to reasoning mode; disable it for direct
+        // editorial output so the completion budget is spent on usable text.
+        chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
+      }),
+      cache: "no-store", signal: AbortSignal.timeout(60000)
     });
-    const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; error?: { message?: string }; choices?: Array<{ message?: { content?: string } }> };
+    const data = await response.json() as {
+      success?: boolean; errors?: Array<{ message?: string }>; error?: { message?: string };
+      model?: string; usage?: { completion_tokens?: number };
+      choices?: Array<{ finish_reason?: string; message?: { content?: string | Array<{ type?: string; text?: string }>; reasoning_content?: string; reasoning?: string } }>;
+    };
     if (!response.ok || data.success === false) {
       const detail = data.errors?.map(x => x.message).filter(Boolean).join("; ") || data.error?.message;
       throw new Error(detail || "Cloudflare Workers AI text request failed (HTTP " + response.status + ").");
     }
-    const text = data.choices?.[0]?.message?.content?.trim() || "";
-    if (!text) throw new Error("Cloudflare Workers AI returned an empty text response.");
+    const rawContent = data.choices?.[0]?.message?.content;
+    const text = (typeof rawContent === "string"
+      ? rawContent
+      : Array.isArray(rawContent)
+        ? rawContent.map(part => typeof part === "string" ? part : part?.text || "").join("")
+        : "").trim();
+    if (!text) {
+      const choice = data.choices?.[0];
+      const message = choice?.message;
+      const diagnostics = [
+        "model=" + (data.model || TEXT_MODEL),
+        "choices=" + (data.choices?.length || 0),
+        "finish_reason=" + (choice?.finish_reason || "missing"),
+        "completion_tokens=" + (data.usage?.completion_tokens ?? "missing"),
+        "reasoning_present=" + Boolean(message?.reasoning_content || message?.reasoning),
+        "message_fields=" + Object.keys(message || {}).join(",")
+      ].join("; ");
+      throw new Error("Cloudflare Workers AI returned an empty text response (" + diagnostics + ").");
+    }
     return { text, sources: [] as Array<{ title: string; url: string }> };
   }
   if (AI_PROVIDER === "openai") {
@@ -183,7 +213,7 @@ async function generateCover(prompt: string) {
     if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/" + IMAGE_MODEL, {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(120000)
+      body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(90000)
     });
     const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; result?: { image?: string } };
     if (!response.ok || data.success === false) {
@@ -258,19 +288,33 @@ export async function POST(request: NextRequest) {
     const recentTitles = recent.map(x => x.title + " [" + x.slug + "]").join("\n");
     const research = AI_PROVIDER === "openai"
       ? await providerText("Research current, verifiable developments relevant to YOUJIU's B2B export audience: electric motorcycles, electric scooters, e-motorcycle CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and import/compliance opportunities in Africa, Pakistan and selected export markets. Focus on developments from the last 90 days where possible. Return concise factual findings, dates, numeric evidence only when sourced, and source titles plus URLs. Avoid speculation. Recent published article titles to avoid duplicating: " + recentTitles, true)
-      : await providerText("Prepare an evergreen technical and commercial research brief for YOUJIU's B2B export audience: electric motorcycles, electric scooters, CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and export-market buyer qualification in Africa and Pakistan. This is NOT live web research. Do not claim current market figures, recent developments, legal requirements, tariffs, dates, or certification status. Identify practical buyer decision factors, technical trade-offs, sourcing risks and questions an importer should verify against current official sources. Recently published titles to avoid: " + recentTitles, false, 5000);
+      : {
+          text: "Evergreen editorial brief: explain practical B2B sourcing, engineering, quality-control, importer qualification and after-sales considerations for electric motorcycles, electric scooters, CKD/SKD assembly, BLDC motors, batteries and motorcycle shock absorbers. Do not claim live market figures, current legal requirements, tariffs, dates or certification status. Clearly identify items buyers must verify with current official authorities and suppliers.",
+          sources: [] as Array<{ title: string; url: string }>
+        };
     if (AI_PROVIDER === "cloudflare") research.sources = [
       { title: "UN Comtrade international trade database", url: "https://comtradeplus.un.org/" },
       { title: "International Trade Centre Market Access Map", url: "https://www.macmap.org/" },
       { title: "UNEP Electric Mobility", url: "https://www.unep.org/explore-topics/transport/what-we-do/electric-mobility" },
       { title: "International Energy Agency Global EV Outlook", url: "https://www.iea.org/reports/global-ev-outlook-2025" }
     ];
-    const drafting = await providerText(
+    const draftingPrompt =
       "You are YOUJIU's senior B2B export editor. Based on the research below, create one original, commercially useful English Blog article for overseas electric mobility importers, assemblers, distributors and OEM buyers. Prioritize concrete sourcing, technical, regulatory or market decision value. Do not invent statistics, laws, dates, certifications or quotations. If a point cannot be verified, qualify it or omit it. Use only the supplied sources for current factual claims.\n\nResearch notes:\n" + research.text.slice(0, 18000) +
       "\n\nSource list:\n" + JSON.stringify(research.sources.slice(0, 12)) +
       "\n\nRecently published titles to avoid:\n" + recentTitles +
-      "\n\nReturn ONLY valid JSON with these exact keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-600 English words and at least FOUR H2 headings. Every H2 heading MUST begin on its own line with the Markdown H2 marker (two hash characters followed by a space) followed by a descriptive heading; use actual newline characters between all Markdown blocks. Do not replace H2 headings with bold text. Include useful practical detail and a final Sources section. Write for international B2B buyers whose first language may not be English. Keep most sentences between 12 and 22 words; never exceed 38 words per sentence. Use short paragraphs of 2-3 sentences and keep each prose paragraph under 100 words. Prefer plain English over jargon; explain a technical term briefly the first time it appears. Use numbered steps, bullet lists, and a concise checklist/table where useful. Avoid long introductions, repeated ideas, filler, and complex clauses. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. excerpt must be at least 90 characters. seo_title must be 35-60 characters and must not contain YOUJIU or a brand suffix. seo_description must be 90-160 characters inclusive. image_alt must be plain descriptive alt text of 80-125 characters, with no Markdown, links, URLs, or keyword stuffing. Put source links only in the article's Sources section. tags and seo_keywords arrays must each contain no more than 12 strings. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates."
-    );
+      "\n\nReturn ONLY valid JSON with these exact keys: title, slug, excerpt, content, seo_title, seo_description, category, tags, image_prompt, image_alt, image_title, image_caption, image_description, seo_keywords. content must be Markdown with 450-600 English words and at least FOUR H2 headings. Every H2 heading MUST begin on its own line with the Markdown H2 marker (two hash characters followed by a space) followed by a descriptive heading; use actual newline characters between all Markdown blocks. Do not replace H2 headings with bold text. Include useful practical detail and a final Sources section. Write for international B2B buyers whose first language may not be English. Keep most sentences between 12 and 22 words; never exceed 38 words per sentence. Use short paragraphs of 2-3 sentences and keep each prose paragraph under 100 words. Prefer plain English over jargon; explain a technical term briefly the first time it appears. Use numbered steps, bullet lists, and a concise checklist/table where useful. Avoid long introductions, repeated ideas, filler, and complex clauses. Keep title, excerpt, content, SEO fields and image metadata as strings; tags and seo_keywords must be arrays of strings. excerpt must be at least 90 characters. seo_title must be 35-60 characters and must not contain YOUJIU or a brand suffix. seo_description must be 90-160 characters inclusive. image_alt must be plain descriptive alt text of 80-125 characters, with no Markdown, links, URLs, or keyword stuffing. Put source links only in the article's Sources section. tags and seo_keywords arrays must each contain no more than 12 strings. image_prompt must request a premium realistic editorial photograph for an international electric-mobility B2B publication, no logos, no text, landscape composition. Ensure the topic and slug are not duplicates.";
+    const draftingStartedAt = Date.now();
+    let drafting: Awaited<ReturnType<typeof providerText>>;
+    try {
+      drafting = await providerText(draftingPrompt, false, 4500);
+    } catch (draftError) {
+      const message = draftError instanceof Error ? draftError.message : String(draftError);
+      const retryable = AI_PROVIDER === "cloudflare" && /timeout|aborted|fetch failed|HTTP (429|5\d\d)|empty text response/i.test(message);
+      if (!retryable) throw draftError;
+      console.warn("[blog-generation] retrying_transient_text_error", JSON.stringify({ error: message }));
+      drafting = await providerText(draftingPrompt, false, 4500);
+    }
+    console.info("[blog-generation] article_text_ready", JSON.stringify({ duration_ms: Date.now() - draftingStartedAt, provider: AI_PROVIDER }));
     let article: Article;
     try {
       article = parseArticle(drafting.text);
@@ -290,48 +334,69 @@ export async function POST(request: NextRequest) {
         "Do not invent facts, numbers, laws, dates, certifications or sources. " +
         "Original validation error: " + reason + "\\n\\nOriginal JSON draft:\\n" + drafting.text.slice(0, 22000),
         false,
-        6000
+        5000
       );
       article = parseArticle(repaired.text);
     }
     const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
     if (duplicate.length) throw new Error("Generated slug already exists; duplicate article rejected.");
 
-    const generated = await generateCover(article.image_prompt);
-    const image = generated.bytes;
+    let publicUrl = "";
+    let imageBytes = 0;
+    let imageStatus: "generated" | "pending" = "pending";
+    let imageError: string | null = null;
     const date = new Date().toISOString().slice(0, 10);
-    objectKey = "content/blog/" + date + "/" + randomUUID() + "." + generated.extension;
-    const uploaded = await r2("PUT", objectKey, image, generated.mimeType);
-    if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
-    const publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
-    const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
-    if (!check.ok) throw new Error("R2 public image verification failed (" + check.status + ").");
+    try {
+      const generated = await generateCover(article.image_prompt);
+      const image = generated.bytes;
+      objectKey = "content/blog/" + date + "/" + randomUUID() + "." + generated.extension;
+      const uploaded = await r2("PUT", objectKey, image, generated.mimeType);
+      if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
+      publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
+      const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
+      if (!check.ok) throw new Error("R2 public image verification failed (" + check.status + ").");
 
-    const media = await db("crm_media_assets?select=id", {
-      method: "POST", headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        object_key: objectKey, public_url: publicUrl, original_name: article.slug + "." + generated.extension,
-        mime_type: generated.mimeType, file_size: image.length, collection: "content", source: "ai-generated",
-        uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
-        image_title: article.image_title, caption: article.image_caption, description: article.image_description,
-        seo_keywords: article.seo_keywords, image_role: "blog-cover", optimization_status: "optimized"
-      })
-    }) as Array<{ id: string }>;
-    mediaId = media?.[0]?.id || "";
-    if (!mediaId) throw new Error("R2 image uploaded but CRM media registration returned no ID.");
+      const media = await db("crm_media_assets?select=id", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          object_key: objectKey, public_url: publicUrl, original_name: article.slug + "." + generated.extension,
+          mime_type: generated.mimeType, file_size: image.length, collection: "content", source: "ai-generated",
+          uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
+          image_title: article.image_title, caption: article.image_caption, description: article.image_description,
+          seo_keywords: article.seo_keywords, image_role: "blog-cover", optimization_status: "optimized"
+        })
+      }) as Array<{ id: string }>;
+      mediaId = media?.[0]?.id || "";
+      if (!mediaId) throw new Error("R2 image uploaded but CRM media registration returned no ID.");
+      imageBytes = image.length;
+      imageStatus = "generated";
+    } catch (coverError) {
+      imageError = coverError instanceof Error ? coverError.message : "Cover image generation failed.";
+      console.warn("[blog-generation] cover_image_failed", JSON.stringify({ error: imageError }));
+      if (mediaId) {
+        await db("crm_media_assets?id=eq." + encodeURIComponent(mediaId), { method: "DELETE" }).catch(() => null);
+        mediaId = "";
+      }
+      if (objectKey) {
+        await r2("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => null);
+        objectKey = "";
+      }
+      publicUrl = "";
+    }
 
     const postId = "blog-" + date.replace(/-/g, "") + "-" + randomUUID().slice(0, 8);
     const saved = await db("blog_posts?select=id,slug,title,status,cover_image", {
       method: "POST", headers: { Prefer: "return=representation" },
       body: JSON.stringify({
         id: postId, slug: article.slug, title: article.title, excerpt: article.excerpt, content: article.content,
-        image: publicUrl, cover_image: publicUrl, author: "YOUJIU Editorial Team", date,
+        image: publicUrl || null, cover_image: publicUrl || null, author: "YOUJIU Editorial Team", date,
         category: article.category, tags: article.tags, status: "draft", featured: false,
         seo_title: article.seo_title, seo_description: article.seo_description
       })
     }) as Array<{ id: string; slug: string; title: string; status: string; cover_image: string }>;
     if (!saved?.[0]) throw new Error("Blog draft insert returned no record.");
-    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId, image_bytes: image.length, research_sources: research.sources.length, ai_provider: AI_PROVIDER, research_mode: AI_PROVIDER === "openai" ? "live_web_search" : "evergreen_model_knowledge_with_official_reference_links" }, { status: 201 });
+    console.info("[blog-generation] completed", JSON.stringify({ article_id: saved[0].id, image_status: imageStatus, image_bytes: imageBytes, research_sources: research.sources.length }));
+    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId || null, image_bytes: imageBytes, image_status: imageStatus, image_error: imageError, research_sources: research.sources.length, ai_provider: AI_PROVIDER, research_mode: AI_PROVIDER === "openai" ? "live_web_search" : "evergreen_model_knowledge_with_official_reference_links" }, { status: 201 });
   } catch (error) {
     if (mediaId) await db("crm_media_assets?id=eq." + encodeURIComponent(mediaId), { method: "DELETE" }).catch(() => null);
     if (objectKey) await r2("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => null);
