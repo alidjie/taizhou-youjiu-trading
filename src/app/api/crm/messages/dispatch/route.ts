@@ -240,7 +240,7 @@ export async function POST(request: NextRequest) {
             throw new Error("网易企业邮箱尚未完成SMTP授权验证，已阻止发送。");
           }
           await ensureSendingAudit();
-          const html = "<div style=\\"font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65\\">" + escapeHtml(bodyText).replace(/\n/g,"<br>") + "</div>";
+          const html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65">${escapeHtml(bodyText).replace(/\n/g, "<br>")}</div>`;
           const result = await sendNetEaseEmail({
             encryptedCredentials: mailbox.encrypted_credentials,
             smtpHost: mailbox.outbound_host,
