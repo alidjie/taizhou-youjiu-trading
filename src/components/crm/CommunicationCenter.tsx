@@ -31,6 +31,7 @@ type MessageLog = {
   order_id: string | null;
 };
 type WhatsAppInboxMessage = { id: string; provider_message_id: string; customer_phone: string; profile_name: string | null; body_text: string; message_type: string; provider_timestamp: string; customer_id: string | null; received_at: string };
+type EmailInboxMessage = { id:string; provider_message_id:string; prospect_lead_id:string; sender:string; recipient:string; subject:string; body_text:string; received_at:string; intent:string|null; intent_confidence:string|null; reply_subject:string|null; reply_body:string|null; reply_status:string|null };
 type Props = { token: string; role: "admin" | "finance" | "sales" | "factory" };
 const channelLabels: Record<Channel["channel"], string> = {
   wecom: "企业微信 WeCom",
@@ -54,6 +55,7 @@ export default function CommunicationCenter({ token, role }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [logs, setLogs] = useState<MessageLog[]>([]);
   const [whatsappInbox, setWhatsappInbox] = useState<WhatsAppInboxMessage[]>([]);
+  const [emailInbox, setEmailInbox] = useState<EmailInboxMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,9 +89,13 @@ export default function CommunicationCenter({ token, role }: Props) {
       const inboxResponse = await fetch("/api/crm/whatsapp/inbox", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
       const inboxResult = await inboxResponse.json() as { ok?: boolean; messages?: WhatsAppInboxMessage[] };
       if (!inboxResponse.ok || !inboxResult.ok) throw new Error("读取WhatsApp收件箱失败");
+      const emailInboxResponse = await fetch("/api/crm/email/inbox", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      const emailInboxResult = await emailInboxResponse.json() as { ok?:boolean; messages?:EmailInboxMessage[] };
+      if (!emailInboxResponse.ok || !emailInboxResult.ok) throw new Error("读取邮件收件箱失败");
       setChannels(accountRows);
       setLogs(logRows);
       setWhatsappInbox(inboxResult.messages || []);
+      setEmailInbox(emailInboxResult.messages || []);
       if (role === "admin") {
         const mailboxResponse = await fetch("/api/crm/email/connect", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
         const mailboxResult = await mailboxResponse.json() as { ok?:boolean; account?:Mailbox; error?:string };
@@ -263,6 +269,26 @@ export default function CommunicationCenter({ token, role }: Props) {
         <li>• 订单、物流、单据和财务通知需按事件配置授权规则。</li>
         <li>• WhatsApp 仅在 Meta 账号验证、管理员启用、客户权限及会话/模板规则全部通过后调用官方 API；其他未验收渠道仍会拦截。</li><li>• 所有未来真实发送必须取得服务端回执并写入审计记录。</li>
       </ul>
+    </div>}
+
+    {(activePage === "overview" || activePage === "email") && <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="border-b border-slate-100 p-4">
+        <h3 className="font-bold">邮件收件箱</h3>
+        <p className="mt-1 text-xs text-slate-500">显示已进入 CRM 邮件收件记录的客户回复；网易 IMAP 新邮件自动同步将在下一阶段接入。当前不会导入绑定前的历史邮件。</p>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {emailInbox.map(message => <article key={message.id} className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold">{message.subject || "（无主题）"}</div>
+            <span className="text-xs text-slate-400">{fmt(message.received_at)}</span>
+          </div>
+          <div className="mt-1 text-xs text-slate-500">发件人：{message.sender} · 收件人：{message.recipient}</div>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{message.body_text.slice(0,3000)}</p>
+          <div className="mt-2 text-xs text-slate-400">AI意图：{message.intent || "待分析"}{message.intent_confidence ? " · 可信度：" + message.intent_confidence : ""} · 回复状态：{message.reply_status || "未生成"}</div>
+          {message.reply_body && <div className="mt-3 rounded-lg bg-slate-50 p-3"><div className="text-xs font-semibold text-slate-500">{message.reply_subject || "AI回复草稿"}</div><p className="mt-1 whitespace-pre-wrap text-sm">{message.reply_body.slice(0,2000)}</p></div>}
+        </article>)}
+        {!emailInbox.length && <div className="p-8 text-center text-sm text-slate-400">暂无已同步的客户邮件。完成网易 IMAP 新邮件同步后，这里将显示收件内容与 AI 回复草稿。</div>}
+      </div>
     </div>}
 
     {(activePage === "overview" || activePage === "whatsapp") && <div className="rounded-xl border border-slate-200 bg-white">
