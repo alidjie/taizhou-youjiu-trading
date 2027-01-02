@@ -66,7 +66,7 @@ export async function POST(request:NextRequest){
   const recipient=cleanEmail(toRaw);
   const subject=String(received.subject||data.subject||"").slice(0,500);
   const htmlBody=String(received.html||"");
-  const textBody=String(received.text||"").trim()||htmlBody.replace(/<style[\\s\\S]*?<\\/style>/gi," ").replace(/<script[\\s\\S]*?<\\/script>/gi," ").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim();
+  const textBody=String(received.text||"").trim()||htmlBody.replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
   const normalizedBody=textBody.slice(0,20000);
   if(!sender||!recipient||!normalizedBody)throw new Error("Resend returned incomplete inbound email content; webhook will be retried.");
   const leads=await serviceFetch<Array<{id:string;contacts:Array<Record<string,unknown>>;claimed_by:string;claim_expires_at:string|null;status:string;verification_status:string}>>(
