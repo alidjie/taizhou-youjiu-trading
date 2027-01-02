@@ -211,7 +211,7 @@ export async function POST(request: NextRequest) {
           prospect_lead_id: prospectLeadId, order_id: orderId,
           recipient: recipientInput, subject: subject || null, body_text: bodyText,
           status: "sending", created_by: actor.user_id, approved_by: actor.user_id, approved_at: new Date().toISOString(),
-          metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: "meta_whatsapp_cloud_api" }
+          metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: channel === "email" ? "netease_smtp" : "meta_whatsapp_cloud_api" }
         })
       });
       if (!rows[0]) throw new Error("发送前无法建立消息审计记录，已取消发送。");
@@ -240,7 +240,7 @@ export async function POST(request: NextRequest) {
             throw new Error("网易企业邮箱尚未完成SMTP授权验证，已阻止发送。");
           }
           await ensureSendingAudit();
-          const html = "<div style=\\"font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65\\">" + escapeHtml(bodyText).replace(/\\\\n/g,"<br>") + "</div>";
+          const html = "<div style=\\"font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65\\">" + escapeHtml(bodyText).replace(/\n/g,"<br>") + "</div>";
           const result = await sendNetEaseEmail({
             encryptedCredentials: mailbox.encrypted_credentials,
             smtpHost: mailbox.outbound_host,
