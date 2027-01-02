@@ -14,7 +14,8 @@ type Prospect = {
  verification_notes:string|null; verified_at:string|null; last_scored_at:string|null;
 };
 type Alert = {id:string;customer_id:string;company_name:string;summary:string;contact_updates:Array<Record<string,string>>;source_urls:Array<Record<string,string>>;discovered_at:string;is_read:boolean};
-type Workflow = {id:string;prospect_lead_id:string;stage:string;company_profile:Record<string,unknown>;buying_needs:Record<string,unknown>;product_matches:Array<Record<string,unknown>>;match_status:string;draft_subject:string|null;draft_body:string|null;draft_type:string|null;draft_status:string;next_action:string|null;next_followup_at:string|null;ai_error:string|null};
+type Workflow = {id:string;prospect_lead_id:string;stage:string;company_profile:Record<string,unknown>;buying_needs:Record<string,unknown>;product_matches:Array<Record<string,unknown>>;match_status:string;draft_subject:string|null;draft_body:string|null;draft_type:string|null;draft_status:string;next_action:string|null;next_followup_at:string|null;ai_error:string|null;last_contacted_at:string|null;last_replied_at:string|null};
+type EmailReply = {id:string;workflow_id:string;prospect_lead_id:string;sender:string;subject:string|null;body_text:string;received_at:string;intent:string|null;reply_subject:string|null;reply_body:string|null;reply_status:string};
 type Props = {token:string;userId:string;role:"admin"|"sales"|"factory";onOpenCustomer?:(id:string)=>void};
 const input="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const fmt=(s?:string|null)=>s?new Date(s).toLocaleString("zh-CN",{hour12:false}):"—";
@@ -33,7 +34,7 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
  const [notice,setNotice]=useState("");
  const [workflows,setWorkflows]=useState<Record<string,Workflow>>({});
  const [workflowBusy,setWorkflowBusy]=useState("");
- const [expandedWorkflow,setExpandedWorkflow]=useState("");
+ const [expandedWorkflow,setExpandedWorkflow]=useState("");\n const [emailReplies,setEmailReplies]=useState<Record<string,EmailReply[]>>({});
 
  const request=useCallback(async<T,>(path:string,init?:RequestInit):Promise<T>=>{
   const response=await fetch(API+"/rest/v1/"+path,{...init,headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",...((init?.headers||{}) as Record<string,string>)}});
@@ -50,6 +51,14 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
     request<Alert[]>("crm_ai_customer_alerts?select=*&order=discovered_at.desc&limit=500")
    ]);
    setRows(leads);setAlerts(notices);
+   const wfResponse=await fetch("/api/crm/prospects/workflow",{headers:{Authorization:"Bearer "+token}});
+   if(wfResponse.ok){
+    const wfData=await wfResponse.json() as {workflows?:Workflow[];replies?:EmailReply[]};
+    const mapped:Record<string,Workflow>={};(wfData.workflows||[]).forEach(item=>{mapped[item.prospect_lead_id]=item;});
+    setWorkflows(mapped);
+    const grouped:Record<string,EmailReply[]>={};(wfData.replies||[]).forEach(item=>{(grouped[item.prospect_lead_id] ||= []).push(item);});
+    setEmailReplies(grouped);
+   }
   }catch(e){setError(e instanceof Error?e.message:"线索加载失败");}
   finally{setLoading(false);}
  },[request]);
@@ -84,7 +93,21 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
   }catch(e){setError(e instanceof Error?e.message:"AI客户分析失败");}
   finally{setWorkflowBusy("");}
  }
- async function updateWorkflow(id:string,stage:string){
+
+ async function sendProspectEmail(leadId:string,recipient:string,subject:string,bodyText:string){
+  if(!recipient||!/^\\S+@\\S+\\.\\S+$/.test(recipient)){setError("该线索没有有效邮箱地址，不能发送邮件。");return;}
+  if(!window.confirm("确认由你本人审核并发送这封邮件给 "+recipient+"？发送后将写入CRM审计记录。"))return;
+  setWorkflowBusy(leadId);setError("");setNotice("");
+  try{
+   const response=await fetch("/api/crm/messages/dispatch",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({channel:"email",mode:"send",intent:"prospecting",prospect_lead_id:leadId,recipient,subject,body_text:bodyText})});
+   const result=await response.json();
+   if(!response.ok||!result.ok)throw new Error(result.error||"邮件发送失败");
+   if(result.sent){setWorkflows(current=>({...current,[leadId]:{...current[leadId],stage:"email_sent",draft_status:"sent",last_contacted_at:new Date().toISOString()}}));setNotice("邮件已由邮件服务接受发送请求；最终送达状态以邮件服务回执为准。");}
+   else throw new Error(result.message||"邮件未发送。");
+  }catch(e){setError(e instanceof Error?e.message:"邮件发送失败");}
+  finally{setWorkflowBusy("");}
+ }
+\n async function updateWorkflow(id:string,stage:string){
   const current=workflows[id];if(!current)return;
   const nextAction=window.prompt("下一步跟进动作",current.next_action||"联系客户并确认采购计划");
   if(nextAction===null)return;
@@ -166,7 +189,7 @@ export default function ProspectPool({token,userId,role,onOpenCustomer}:Props){
    {row.qualification_notes&&<p className="mt-3 text-xs text-slate-500">{row.qualification_notes}</p>}
    <div className="mt-3 flex flex-wrap gap-2 text-xs">{sourceLinks(row.source_urls)}</div>
   </article>)}{!available.length&&<div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">暂无可认领线索。等待 AI 客户开发任务导入新的企业信息。</div>}</div>}
-  {tab==="mine"&&<div className="space-y-3">{mine.map(row=><article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-black">{row.company_name}</h3><p className="text-sm text-slate-500">{row.country} · 认领到期：{fmt(row.claim_expires_at)}</p></div><div className="flex gap-2"><button onClick={()=>void renew(row.id)} disabled={busyId===row.id} className={input}>续期 30 天</button><button onClick={()=>void analyzeLead(row.id)} disabled={workflowBusy===row.id} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white">{workflowBusy===row.id?"AI分析中…":"AI分析并生成开发信"}</button></div></div><p className="mt-2 text-sm">{row.company_profile}</p><div className="mt-3 flex flex-wrap gap-3 text-sm">{row.contacts.map((c,i)=><span key={i}>{contactLabel(c)} {c.email||c.whatsapp||c.phone||c.wechat||""}</span>)}</div><div className="mt-3 flex flex-wrap gap-2 text-xs">{sourceLinks(row.source_urls)}</div>{workflows[row.id]&&<div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><strong>AI开发档案 · {workflows[row.id].stage}</strong><button onClick={()=>setExpandedWorkflow(expandedWorkflow===row.id?"":row.id)} className="text-sm text-emerald-700">{expandedWorkflow===row.id?"收起":"查看画像与开发信"}</button></div>{expandedWorkflow===row.id&&<><p className="mt-2 text-sm">产品匹配：{workflows[row.id].match_status==="matched"?"已匹配已发布产品":"无合适的已发布产品，使用公司介绍信"}</p><p className="mt-2 text-sm font-semibold">{workflows[row.id].draft_subject}</p><pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-3 text-sm">{workflows[row.id].draft_body}</pre><p className="mt-2 text-xs text-amber-700">草稿仅供审核，系统不会自动发送。请在消息中心审核后发送。</p><div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>void updateWorkflow(row.id,"following_up")} className={input}>标记持续跟进</button><button onClick={()=>void updateWorkflow(row.id,"paused")} className={input}>暂缓跟进</button><button onClick={()=>void updateWorkflow(row.id,"closed")} className={input}>关闭线索</button></div></>}</div>}</article>)}{!mine.length&&<div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">你目前没有认领中的线索。</div>}</div>}
+  {tab==="mine"&&<div className="space-y-3">{mine.map(row=><article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-black">{row.company_name}</h3><p className="text-sm text-slate-500">{row.country} · 认领到期：{fmt(row.claim_expires_at)}</p></div><div className="flex gap-2"><button onClick={()=>void renew(row.id)} disabled={busyId===row.id} className={input}>续期 30 天</button><button onClick={()=>void analyzeLead(row.id)} disabled={workflowBusy===row.id} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white">{workflowBusy===row.id?"AI分析中…":"AI分析并生成开发信"}</button></div></div><p className="mt-2 text-sm">{row.company_profile}</p><div className="mt-3 flex flex-wrap gap-3 text-sm">{row.contacts.map((c,i)=><span key={i}>{contactLabel(c)} {c.email||c.whatsapp||c.phone||c.wechat||""}</span>)}</div><div className="mt-3 flex flex-wrap gap-2 text-xs">{sourceLinks(row.source_urls)}</div>{workflows[row.id]&&<div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><strong>AI开发档案 · {workflows[row.id].stage}</strong><button onClick={()=>setExpandedWorkflow(expandedWorkflow===row.id?"":row.id)} className="text-sm text-emerald-700">{expandedWorkflow===row.id?"收起":"查看画像与开发信"}</button></div>{expandedWorkflow===row.id&&<><p className="mt-2 text-sm">产品匹配：{workflows[row.id].match_status==="matched"?"已匹配已发布产品":"无合适的已发布产品，使用公司介绍信"}</p><p className="mt-2 text-sm font-semibold">{workflows[row.id].draft_subject}</p><pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-3 text-sm">{workflows[row.id].draft_body}</pre><p className="mt-2 text-xs text-amber-700">草稿仅供你审核。点击发送前会再次确认；系统不会自动发送。</p><div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>void sendProspectEmail(row.id,row.contacts.find(x=>x.email)?.email||"",workflows[row.id].draft_subject||"Business cooperation with YOUJIU",workflows[row.id].draft_body||"")} disabled={workflowBusy===row.id||workflows[row.id].draft_status==="sent"} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">人工审核并发送开发信</button><button onClick={()=>void updateWorkflow(row.id,"following_up")} className={input}>安排跟进</button><button onClick={()=>void updateWorkflow(row.id,"paused")} className={input}>暂缓跟进</button><button onClick={()=>void updateWorkflow(row.id,"closed")} className={input}>关闭线索</button></div>{(emailReplies[row.id]||[]).map(reply=><div key={reply.id} className="mt-3 rounded-lg border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">客户回复 · {fmt(reply.received_at)} · {reply.intent||"待识别"}</div><p className="mt-1 text-sm font-semibold">{reply.subject}</p><p className="mt-2 whitespace-pre-wrap text-sm">{reply.body_text}</p>{reply.reply_body&&<><p className="mt-3 text-xs font-bold text-emerald-700">AI回复草稿（需人工审核）</p><p className="mt-1 text-sm font-semibold">{reply.reply_subject}</p><pre className="mt-1 whitespace-pre-wrap text-sm">{reply.reply_body}</pre><button onClick={()=>void sendProspectEmail(row.id,reply.sender,reply.reply_subject||("Re: "+(reply.subject||"")),reply.reply_body||"")} disabled={workflowBusy===row.id||reply.reply_status==="sent"} className="mt-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">人工审核并发送回复</button></>}</div>)}</>}</div>}</article>)}{!mine.length&&<div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">你目前没有认领中的线索。</div>}</div>}
   {tab==="alerts"&&<div className="space-y-3">{alerts.map(alert=><article key={alert.id} className={"rounded-xl border bg-white p-4 "+(alert.is_read?"border-slate-200":"border-amber-300 bg-amber-50/40")}><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-black">{alert.company_name}</h3><p className="mt-1 text-xs text-slate-500">情报时间：{fmt(alert.discovered_at)} · 客户 ID：{alert.customer_id}</p></div><div className="flex gap-2">{onOpenCustomer&&<button onClick={()=>onOpenCustomer(alert.customer_id)} className="text-sm font-bold text-emerald-700">打开客户档案</button>}{!alert.is_read&&<button onClick={()=>void markRead(alert)} className="text-sm font-bold text-slate-600">标记已读</button>}</div></div><p className="mt-3 whitespace-pre-line text-sm leading-6">{alert.summary}</p>{alert.contact_updates.map((c,i)=><div key={i} className="mt-2 text-sm">{contactLabel(c)} · {c.email||c.whatsapp||c.phone||c.wechat||"无公开联系方式"}</div>)}<div className="mt-2 flex flex-wrap gap-2 text-xs">{sourceLinks(alert.source_urls)}</div></article>)}{!alerts.length&&<div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">暂无已有客户的新情报提醒。</div>}</div>}
   <p className="text-xs leading-5 text-slate-400">线索认领期限为 30 天，业务员可续期。若线索已匹配 CRM 中的客户，不重复进入公海，而是进入该客户负责人的情报提醒。联系人信息必须有公开来源；未查到的字段留空，不猜测、不补造。</p>
  </div>;
