@@ -15,7 +15,7 @@ type Channel = {
   last_verified_at: string | null;
   last_error: string | null;
 };
-type MessageLog = {
+type Mailbox = { email_address:string; inbound_protocol:"imap"|"pop3"; inbound_host:string; inbound_port:number; outbound_host:string; outbound_port:number; connection_status:string; last_verified_at:string|null; last_error:string|null } | null;\ntype MessageLog = {
   id: string;
   channel: "wecom" | "whatsapp" | "email";
   direction: "inbound" | "outbound";
@@ -57,7 +57,7 @@ export default function CommunicationCenter({ token, role }: Props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [providerAction, setProviderAction] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("all");\n  const [mailbox, setMailbox] = useState<Mailbox>(null);\n  const [emailAddress, setEmailAddress] = useState("");\n  const [emailPassword, setEmailPassword] = useState("");\n  const [emailBusy, setEmailBusy] = useState(false);
 
   const request = useCallback(async <T,>(path: string): Promise<T> => {
     const response = await fetch(API + "/rest/v1/" + path, {
@@ -88,7 +88,7 @@ export default function CommunicationCenter({ token, role }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [request, token]);
+  }, [request, token, role]);
 
   useEffect(() => { if (token) void load(); }, [load, token]);
 
@@ -115,6 +115,27 @@ export default function CommunicationCenter({ token, role }: Props) {
     }
   }, [load, token]);
 
+
+  const connectNetEase = useCallback(async () => {
+    setEmailBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/crm/email/connect", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailAddress, password: emailPassword })
+      });
+      const result = await response.json() as { ok?:boolean; message?:string; error?:string; account?:Mailbox; imap_fallback_reason?:string|null };
+      if (!response.ok || !result.ok) throw new Error(result.error || "网易邮箱验证失败。");
+      setMailbox(result.account || null);
+      setEmailPassword("");
+      setNotice((result.message || "网易邮箱授权验证通过。") + (result.account?.inbound_protocol === "pop3" ? " 当前账号未通过IMAP验证，已回退为POP3；后续同步能力会受限。" : " 已通过IMAP验证。"));
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "网易邮箱验证失败。");
+    } finally {
+      setEmailBusy(false);
+    }
+  }, [emailAddress, emailPassword, load, token]);
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -145,6 +166,25 @@ export default function CommunicationCenter({ token, role }: Props) {
           {channel.channel === "whatsapp" && "Meta WhatsApp Cloud API 服务端接口已开发；等待配置账号凭证、验证号码、订阅 Webhook 并完成真实收发验收。WhatsApp 号码与普通电话字段严格分开。"}
           {channel.channel === "email" && "保留现有业务邮件账号；发送请求在邮件适配器完成验收前会被拦截，不会误报为已发送。"}
         </div>
+        {channel.channel === "email" && role === "admin" && <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div className="text-sm font-bold text-slate-800">网易企业邮免费版 · 首期连接验证</div>
+          <p className="mt-1 text-xs leading-5 text-slate-500">只验证SMTP授权及IMAP/POP3收件协议，不发送邮件、不读取邮件正文、不导入历史邮件。凭据仅在服务端加密保存，浏览器不会读取已保存密码。</p>
+          {mailbox && <div className="mt-2 rounded-md bg-white p-2 text-xs text-slate-700">
+            <div>验证账号：{mailbox.email_address}</div>
+            <div>收件协议：{mailbox.inbound_protocol.toUpperCase()} · {mailbox.inbound_host}:{mailbox.inbound_port}</div>
+            <div>发件协议：SMTP · {mailbox.outbound_host}:{mailbox.outbound_port}</div>
+            <div>验证状态：{mailbox.connection_status === "verified" ? "协议与授权验证通过" : mailbox.connection_status}</div>
+            <div>最近验证：{fmt(mailbox.last_verified_at)}</div>
+          </div>}
+          <div className="mt-3 grid gap-2 md:grid-cols-2">
+            <input type="email" autoComplete="username" value={emailAddress} onChange={event => setEmailAddress(event.target.value)} placeholder="网易企业邮箱完整地址" className="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+            <input type="password" autoComplete="new-password" value={emailPassword} onChange={event => setEmailPassword(event.target.value)} placeholder="客户端授权码 / 邮箱密码" className="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => void connectNetEase()} disabled={emailBusy || !emailAddress || !emailPassword} className="rounded-lg bg-lime-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{emailBusy ? "正在验证协议…" : "验证并安全保存邮箱授权"}</button>
+            <span className="text-xs text-slate-500">不会触发真实客户邮件发送。</span>
+          </div>
+        </div>}
         <div className="mt-3 text-xs text-slate-400">
           {channel.channel === "whatsapp" && role === "admin" && <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => void runWhatsAppAction("verify")} disabled={Boolean(providerAction)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">
