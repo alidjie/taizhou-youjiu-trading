@@ -73,11 +73,12 @@ async function providerText(prompt: string, useSearch = false, maxOutputTokens =
         messages: [{ role: "user", content: prompt }],
         max_completion_tokens: maxOutputTokens,
         temperature: 0.35,
+        response_format: { type: "json_object" },
         // GLM-4.7-Flash defaults to reasoning mode; disable it for direct
         // editorial output so the completion budget is spent on usable text.
         chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
       }),
-      cache: "no-store", signal: AbortSignal.timeout(75000)
+      cache: "no-store", signal: AbortSignal.timeout(60000)
     });
     const data = await response.json() as {
       success?: boolean; errors?: Array<{ message?: string }>; error?: { message?: string };
@@ -212,7 +213,7 @@ async function generateCover(prompt: string) {
     if (!account || !token) throw new Error("Cloudflare Workers AI credentials are not configured.");
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/ai/run/" + IMAGE_MODEL, {
       method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(120000)
+      body: JSON.stringify({ prompt: prompt.slice(0, 2048), steps: 4 }), cache: "no-store", signal: AbortSignal.timeout(90000)
     });
     const data = await response.json() as { success?: boolean; errors?: Array<{ message?: string }>; result?: { image?: string } };
     if (!response.ok || data.success === false) {
@@ -287,7 +288,10 @@ export async function POST(request: NextRequest) {
     const recentTitles = recent.map(x => x.title + " [" + x.slug + "]").join("\n");
     const research = AI_PROVIDER === "openai"
       ? await providerText("Research current, verifiable developments relevant to YOUJIU's B2B export audience: electric motorcycles, electric scooters, e-motorcycle CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and import/compliance opportunities in Africa, Pakistan and selected export markets. Focus on developments from the last 90 days where possible. Return concise factual findings, dates, numeric evidence only when sourced, and source titles plus URLs. Avoid speculation. Recent published article titles to avoid duplicating: " + recentTitles, true)
-      : await providerText("Prepare an evergreen technical and commercial research brief for YOUJIU's B2B export audience: electric motorcycles, electric scooters, CKD/SKD assembly, BLDC motors, batteries, motorcycle shock absorbers, and export-market buyer qualification in Africa and Pakistan. This is NOT live web research. Do not claim current market figures, recent developments, legal requirements, tariffs, dates, or certification status. Identify practical buyer decision factors, technical trade-offs, sourcing risks and questions an importer should verify against current official sources. Recently published titles to avoid: " + recentTitles, false, 5000);
+      : {
+          text: "Evergreen editorial brief: explain practical B2B sourcing, engineering, quality-control, importer qualification and after-sales considerations for electric motorcycles, electric scooters, CKD/SKD assembly, BLDC motors, batteries and motorcycle shock absorbers. Do not claim live market figures, current legal requirements, tariffs, dates or certification status. Clearly identify items buyers must verify with current official authorities and suppliers.",
+          sources: [] as Array<{ title: string; url: string }>
+        };
     if (AI_PROVIDER === "cloudflare") research.sources = [
       { title: "UN Comtrade international trade database", url: "https://comtradeplus.un.org/" },
       { title: "International Trade Centre Market Access Map", url: "https://www.macmap.org/" },
@@ -326,41 +330,62 @@ export async function POST(request: NextRequest) {
     const duplicate = await db("blog_posts?select=id&slug=eq." + encodeURIComponent(article.slug) + "&limit=1") as Array<{ id: string }>;
     if (duplicate.length) throw new Error("Generated slug already exists; duplicate article rejected.");
 
-    const generated = await generateCover(article.image_prompt);
-    const image = generated.bytes;
-    const date = new Date().toISOString().slice(0, 10);
-    objectKey = "content/blog/" + date + "/" + randomUUID() + "." + generated.extension;
-    const uploaded = await r2("PUT", objectKey, image, generated.mimeType);
-    if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
-    const publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\/$/, "") + "/" + objectKey;
-    const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
-    if (!check.ok) throw new Error("R2 public image verification failed (" + check.status + ").");
+    let publicUrl = "";
+    let imageBytes = 0;
+    let imageStatus: "generated" | "pending" = "pending";
+    let imageError: string | null = null;
+    try {
+      const generated = await generateCover(article.image_prompt);
+      const image = generated.bytes;
+      const date = new Date().toISOString().slice(0, 10);
+      objectKey = "content/blog/" + date + "/" + randomUUID() + "." + generated.extension;
+      const uploaded = await r2("PUT", objectKey, image, generated.mimeType);
+      if (!uploaded.ok) throw new Error("R2 upload failed (" + uploaded.status + "): " + (await uploaded.text()).slice(0, 300));
+      publicUrl = (process.env.R2_PUBLIC_URL || "https://img.almcp.com").replace(/\\/$/, "") + "/" + objectKey;
+      const check = await fetch(publicUrl, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) });
+      if (!check.ok) throw new Error("R2 public image verification failed (" + check.status + ").");
 
-    const media = await db("crm_media_assets?select=id", {
-      method: "POST", headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        object_key: objectKey, public_url: publicUrl, original_name: article.slug + "." + generated.extension,
-        mime_type: generated.mimeType, file_size: image.length, collection: "content", source: "ai-generated",
-        uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
-        image_title: article.image_title, caption: article.image_caption, description: article.image_description,
-        seo_keywords: article.seo_keywords, image_role: "blog-cover", optimization_status: "optimized"
-      })
-    }) as Array<{ id: string }>;
-    mediaId = media?.[0]?.id || "";
-    if (!mediaId) throw new Error("R2 image uploaded but CRM media registration returned no ID.");
+      const media = await db("crm_media_assets?select=id", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          object_key: objectKey, public_url: publicUrl, original_name: article.slug + "." + generated.extension,
+          mime_type: generated.mimeType, file_size: image.length, collection: "content", source: "ai-generated",
+          uploaded_by: null, status: "active", tags: article.tags, alt_text: article.image_alt,
+          image_title: article.image_title, caption: article.image_caption, description: article.image_description,
+          seo_keywords: article.seo_keywords, image_role: "blog-cover", optimization_status: "optimized"
+        })
+      }) as Array<{ id: string }>;
+      mediaId = media?.[0]?.id || "";
+      if (!mediaId) throw new Error("R2 image uploaded but CRM media registration returned no ID.");
+      imageBytes = image.length;
+      imageStatus = "generated";
+    } catch (coverError) {
+      imageError = coverError instanceof Error ? coverError.message : "Cover image generation failed.";
+      console.warn("[blog-generation] cover_image_failed", JSON.stringify({ error: imageError }));
+      if (mediaId) {
+        await db("crm_media_assets?id=eq." + encodeURIComponent(mediaId), { method: "DELETE" }).catch(() => null);
+        mediaId = "";
+      }
+      if (objectKey) {
+        await r2("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => null);
+        objectKey = "";
+      }
+      publicUrl = "";
+    }
 
     const postId = "blog-" + date.replace(/-/g, "") + "-" + randomUUID().slice(0, 8);
     const saved = await db("blog_posts?select=id,slug,title,status,cover_image", {
       method: "POST", headers: { Prefer: "return=representation" },
       body: JSON.stringify({
         id: postId, slug: article.slug, title: article.title, excerpt: article.excerpt, content: article.content,
-        image: publicUrl, cover_image: publicUrl, author: "YOUJIU Editorial Team", date,
+        image: publicUrl || null, cover_image: publicUrl || null, author: "YOUJIU Editorial Team", date,
         category: article.category, tags: article.tags, status: "draft", featured: false,
         seo_title: article.seo_title, seo_description: article.seo_description
       })
     }) as Array<{ id: string; slug: string; title: string; status: string; cover_image: string }>;
     if (!saved?.[0]) throw new Error("Blog draft insert returned no record.");
-    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId, image_bytes: image.length, research_sources: research.sources.length, ai_provider: AI_PROVIDER, research_mode: AI_PROVIDER === "openai" ? "live_web_search" : "evergreen_model_knowledge_with_official_reference_links" }, { status: 201 });
+    console.info("[blog-generation] completed", JSON.stringify({ article_id: saved[0].id, image_status: imageStatus, image_bytes: imageBytes, research_sources: research.sources.length }));
+    return NextResponse.json({ ok: true, status: "draft", article: saved[0], media_id: mediaId || null, image_bytes: imageBytes, image_status: imageStatus, image_error: imageError, research_sources: research.sources.length, ai_provider: AI_PROVIDER, research_mode: AI_PROVIDER === "openai" ? "live_web_search" : "evergreen_model_knowledge_with_official_reference_links" }, { status: 201 });
   } catch (error) {
     if (mediaId) await db("crm_media_assets?id=eq." + encodeURIComponent(mediaId), { method: "DELETE" }).catch(() => null);
     if (objectKey) await r2("DELETE", objectKey, Buffer.alloc(0), "application/octet-stream").catch(() => null);
