@@ -169,7 +169,7 @@ export default function CommunicationCenter({ token, role }: Props) {
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-bold">{channelLabels[channel.channel]}</h3>
           <span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (channel.connection_status === "connected" && channel.is_enabled ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800")}>
-            {statusLabels[channel.connection_status]}
+            {channel.channel === "email" && mailbox?.connection_status === "verified" ? "邮箱协议已验证 · 发送未启用" : statusLabels[channel.connection_status]}
           </span>
         </div>
         <p className="mt-3 text-sm text-slate-600">{channel.account_label}</p>
