@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { serviceFetch, verifyCrmActor } from "@/lib/track-order/server";
+import { escapeHtml, sendTrackOrderEmail, serviceFetch, verifyCrmActor } from "@/lib/track-order/server";
 import { sendWhatsAppTemplate, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 
 export const runtime = "nodejs";
@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
           channel, direction: "outbound", customer_id: customerId,
           prospect_lead_id: prospectLeadId, order_id: orderId,
           recipient: recipientInput, subject: subject || null, body_text: bodyText,
-          status: "sending", created_by: actor.user_id,
+          status: "sending", created_by: actor.user_id, approved_by: actor.user_id, approved_at: new Date().toISOString(),
           metadata: { intent, mode, permission_gateway: "phase2", provider_dispatch: "meta_whatsapp_cloud_api" }
         })
       });
@@ -229,6 +229,20 @@ export async function POST(request: NextRequest) {
       if (!account?.is_enabled || account.connection_status !== "connected") {
         errorCode = "CHANNEL_NOT_CONNECTED";
         errorMessage = "渠道尚未完成官方授权或管理员启用，消息未发送。";
+      } else if (channel === "email") {
+        try {
+          await ensureSendingAudit();
+          const html = "<div style=\"font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.65\">" + escapeHtml(bodyText).replace(/\\n/g,"<br>") + "</div>";
+          providerMessageId = await sendTrackOrderEmail(recipient, subject, html);
+          providerDispatch = "resend";
+          providerMetadata = { provider: "resend", account: "existing_resend_sender" };
+          status = "sent";
+          sentAt = new Date().toISOString();
+        } catch (error) {
+          status = "failed";
+          errorCode = "EMAIL_PROVIDER_ERROR";
+          errorMessage = error instanceof Error ? error.message : "邮件服务发送失败；未确认发送。";
+        }
       } else if (channel !== "whatsapp") {
         errorCode = "PROVIDER_ADAPTER_NOT_RELEASED";
         errorMessage = "该渠道的官方发送适配器尚未完成上线验收，消息未发送。";
@@ -332,6 +346,8 @@ export async function POST(request: NextRequest) {
         body_text: bodyText,
         status,
         created_by: actor.user_id,
+        approved_by: mode === "send" ? actor.user_id : null,
+        approved_at: mode === "send" ? new Date().toISOString() : null,
         provider_message_id: providerMessageId,
         sent_at: sentAt,
         error_code: errorCode,
@@ -341,6 +357,17 @@ export async function POST(request: NextRequest) {
     });
     const log = precreatedLog.current || inserted[0];
     if (!log) return jsonError("消息审计记录未能保存，请稍后重试。", 502);
+    if (prospectLeadId && status === "sent") {
+      const workflows = await serviceFetch<Array<{id:string}>>("crm_prospect_workflows?select=id&prospect_lead_id=eq."+encodeURIComponent(prospectLeadId)+"&limit=1");
+      if (workflows[0]) await serviceFetch("crm_prospect_workflows?id=eq."+encodeURIComponent(workflows[0].id), {
+        method:"PATCH", headers:{Prefer:"return=minimal"},
+        body:JSON.stringify({stage:"email_sent",draft_status:"sent",last_contacted_at:sentAt,next_action:"等待客户回复并按计划跟进",updated_at:new Date().toISOString()})
+      });
+      if(channel==="email"){
+        const replies=await serviceFetch<Array<{id:string}>>("crm_prospect_email_inbox?select=id&prospect_lead_id=eq."+encodeURIComponent(prospectLeadId)+"&sender=eq."+encodeURIComponent(recipient)+"&reply_status=eq.draft&order=received_at.desc&limit=1");
+        if(replies[0])await serviceFetch("crm_prospect_email_inbox?id=eq."+encodeURIComponent(replies[0].id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({reply_status:"sent"})});
+      }
+    }
 
     return NextResponse.json({
       ok: true,
